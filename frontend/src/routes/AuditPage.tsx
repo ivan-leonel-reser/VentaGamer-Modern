@@ -1,52 +1,46 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../lib/api";
+import { classifyAuditEvent, searchAuditLogs } from "../features/audit/audit.api";
+import { EMPTY_AUDIT_FILTERS } from "../features/audit/audit.types";
+import type { AuditFilters } from "../features/audit/audit.types";
+import { useAutoRefreshInterval } from "../features/preferences/preferences.store";
+import { formatUtcStamp } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Field } from "../components/ui/Field";
 import { PageHeader } from "../components/ui/PageHeader";
+import { Pagination } from "../components/ui/Pagination";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 
-type AuditLog = {
-  id: number;
-  eventUtc: string;
-  module: string;
-  message: string;
-  userId: number | null;
-  username: string | null;
-};
+const PAGE_SIZE = 30;
 
-type Paged = {
-  items: AuditLog[];
-  page: number;
-  pageSize: number;
-  totalItems: number;
-  totalPages: number;
-};
-
-function inferTone(msg: string): "cyan" | "magenta" | "red" | "green" {
-  const m = msg.toUpperCase();
-  if (m.includes("DELETE")) return "red";
-  if (m.includes("CREATE") || m.includes("INSERT")) return "green";
-  if (m.includes("UPDATE") || m.includes("MODIFY")) return "magenta";
-  return "cyan";
+function hasAnyFilter(filters: AuditFilters): boolean {
+  return Object.values(filters).some((v) => (v ?? "").trim().length > 0);
 }
 
 export function AuditPage() {
-  const [filters, setFilters] = useState({ username: "", module: "" });
-  const [applied, setApplied] = useState({ username: "", module: "" });
+  const [filters, setFilters] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS);
+  const [applied, setApplied] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS);
   const [page, setPage] = useState(1);
+  const refetchInterval = useAutoRefreshInterval();
 
   const auditQ = useQuery({
-    queryKey: ["audit", page, applied],
-    queryFn: async () => {
-      const { data } = await api.get<Paged>("/audit", {
-        params: { page, pageSize: 30, ...applied },
-      });
-      return data;
-    },
+    queryKey: ["audit", { page, ...applied }],
+    queryFn: () => searchAuditLogs({ ...applied, page, pageSize: PAGE_SIZE }),
+    placeholderData: (prev) => prev,
+    refetchInterval,
   });
+
+  const setFilter = (key: keyof AuditFilters, value: string) =>
+    setFilters((f) => ({ ...f, [key]: value }));
+
+  function clear() {
+    setFilters(EMPTY_AUDIT_FILTERS);
+    setApplied(EMPTY_AUDIT_FILTERS);
+    setPage(1);
+  }
 
   return (
     <div className="space-y-6">
@@ -65,41 +59,46 @@ export function AuditPage() {
             setApplied(filters);
           }}
         >
-          <div className="flex-1 min-w-[200px]">
-            <label className="label">Usuario</label>
+          <Field label="Usuario" className="flex-1 min-w-[180px]">
             <input
-              value={filters.username}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, username: e.target.value }))
-              }
+              value={filters.username ?? ""}
+              onChange={(e) => setFilter("username", e.target.value)}
               className="input font-mono"
               placeholder="player.handle"
             />
-          </div>
-          <div className="flex-1 min-w-[200px]">
-            <label className="label">Módulo</label>
+          </Field>
+          <Field label="Módulo" className="flex-1 min-w-[180px]">
             <input
+              value={filters.module ?? ""}
+              onChange={(e) => setFilter("module", e.target.value)}
+              className="input font-mono"
               placeholder="Product · Role · AppUser..."
-              value={filters.module}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, module: e.target.value }))
-              }
+            />
+          </Field>
+          {/* Mejora 6.5: el backend ya aceptaba from/to; nadie los exponía. */}
+          <Field label="Desde" className="min-w-[150px]">
+            <input
+              type="date"
+              value={filters.from ?? ""}
+              max={filters.to || undefined}
+              onChange={(e) => setFilter("from", e.target.value)}
               className="input font-mono"
             />
-          </div>
+          </Field>
+          <Field label="Hasta" className="min-w-[150px]">
+            <input
+              type="date"
+              value={filters.to ?? ""}
+              min={filters.from || undefined}
+              onChange={(e) => setFilter("to", e.target.value)}
+              className="input font-mono"
+            />
+          </Field>
           <Button variant="primary" type="submit">
             ▶ Filtrar
           </Button>
-          {(applied.username || applied.module) && (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                setFilters({ username: "", module: "" });
-                setApplied({ username: "", module: "" });
-                setPage(1);
-              }}
-            >
+          {hasAnyFilter(applied) && (
+            <Button variant="ghost" type="button" onClick={clear}>
               Limpiar
             </Button>
           )}
@@ -112,15 +111,30 @@ export function AuditPage() {
         </div>
       )}
 
+      {/* Mejora 1.6: antes un 403/500 dejaba la página en blanco bajo los filtros. */}
+      {auditQ.isError && (
+        <EmptyState
+          icon="⚠"
+          title="No se pudo leer la bitácora"
+          description="El servidor rechazó la consulta o no respondió. Probá de nuevo."
+          action={
+            <Button variant="primary" onClick={() => auditQ.refetch()}>
+              ↻ Reintentar
+            </Button>
+          }
+        />
+      )}
+
       {auditQ.data && (
         <>
           <div className="flex items-center justify-between font-mono text-xs uppercase tracking-widest2 text-fg-muted">
             <span>
-              <span className="text-neon-cyan">{auditQ.data.totalItems}</span>{" "}
-              eventos · página {auditQ.data.page} / {auditQ.data.totalPages}
+              <span className="text-neon-cyan">{auditQ.data.totalItems}</span> eventos ·
+              página {auditQ.data.page} / {Math.max(1, auditQ.data.totalPages)}
             </span>
             <span className="hidden md:inline">
-              <span className="text-neon-green">●</span> stream live
+              <span className="text-neon-green">●</span>{" "}
+              {refetchInterval ? "auto-refresh on" : "stream live"}
             </span>
           </div>
 
@@ -144,20 +158,19 @@ export function AuditPage() {
                   </thead>
                   <tbody>
                     {auditQ.data.items.map((log) => {
-                      const tone = inferTone(log.message);
+                      const style = classifyAuditEvent(log.message);
                       return (
                         <tr key={log.id}>
                           <td className="font-mono text-xs whitespace-nowrap text-fg-muted">
-                            {new Date(log.eventUtc)
-                              .toISOString()
-                              .slice(0, 19)
-                              .replace("T", " ")}
+                            {/* Bug M6: el backend serializa sin `Z`; formatUtcStamp
+                                lo asume UTC en vez de correrlo 3 horas. */}
+                            {formatUtcStamp(log.eventUtc)}
                           </td>
-                          <td className="font-mono text-xs">
-                            {log.username ?? "—"}
-                          </td>
-                          <td>
-                            <Chip tone={tone}>{log.module}</Chip>
+                          <td className="font-mono text-xs">{log.username ?? "—"}</td>
+                          <td className="whitespace-nowrap">
+                            <Chip tone={style.tone}>
+                              {style.label} · {log.module}
+                            </Chip>
                           </td>
                           <td className="font-mono text-xs break-all text-fg">
                             {log.message}
@@ -171,32 +184,12 @@ export function AuditPage() {
             </Panel>
           )}
 
-          {auditQ.data.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2 font-mono text-xs uppercase tracking-widest2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                ← prev
-              </Button>
-              <span className="text-neon-cyan">
-                PAGE {page.toString().padStart(2, "0")} /{" "}
-                {auditQ.data.totalPages.toString().padStart(2, "0")}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(auditQ.data!.totalPages, p + 1))
-                }
-                disabled={page === auditQ.data.totalPages}
-              >
-                next →
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={auditQ.data.totalPages}
+            disabled={auditQ.isFetching}
+            onPageChange={setPage}
+          />
         </>
       )}
     </div>

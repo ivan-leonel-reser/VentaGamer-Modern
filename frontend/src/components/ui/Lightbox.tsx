@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useDialogA11y } from "./Modal";
 
 type Props = {
   open: boolean;
@@ -29,53 +30,61 @@ const FALLBACK_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
 )}`;
 
 export function Lightbox({ open, src, alt, caption, onClose }: Props) {
-  const [errored, setErrored] = useState(false);
+  // Guardamos QUE src fallo (en vez de un boolean + efecto de reset):
+  // al cambiar de imagen el estado deja de aplicar solo.
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
+  const errored = src !== null && erroredSrc === src;
 
-  useEffect(() => {
-    setErrored(false);
-  }, [src]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = `lightbox-title-${useId()}`;
 
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", handler);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
+  useDialogA11y(open && !!src, onClose, dialogRef, closeRef);
 
   if (!open || !src) return null;
+
+  const label = caption ?? alt ?? "Vista ampliada de la imagen";
 
   return (
     <div
       className="fixed inset-0 z-[60] bg-ink-900/95 backdrop-blur-md flex items-center justify-center p-4 cursor-zoom-out animate-rise"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-5 right-5 font-mono text-xs uppercase tracking-widest2 text-fg-muted hover:text-neon-cyan z-10"
-        aria-label="Cerrar"
-      >
-        [ESC] ✕
-      </button>
-
       <div
-        className="relative max-w-[92vw] max-h-[88vh] panel corners panel-glow"
-        onClick={(e) => e.stopPropagation()}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative max-w-[92vw] max-h-[88vh] panel corners panel-glow outline-none cursor-default"
         style={{ padding: 0 }}
       >
-        <div className="absolute -top-3 left-4 font-mono text-[0.6rem] uppercase tracking-widest2 text-neon-cyan bg-ink-900 px-2 py-0.5 z-10">
+        <span id={titleId} className="sr-only">
+          {label}
+        </span>
+
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          className="absolute -top-9 right-0 font-mono text-xs uppercase tracking-widest2 text-fg-muted hover:text-neon-cyan z-10"
+          aria-label="Cerrar vista ampliada"
+        >
+          [ESC] ✕
+        </button>
+
+        <div
+          aria-hidden
+          className="absolute -top-3 left-4 font-mono text-[0.6rem] uppercase tracking-widest2 text-neon-cyan bg-ink-900 px-2 py-0.5 z-10"
+        >
           ZOOM_VIEW · 1.00x
         </div>
         <img
           src={errored ? FALLBACK_SVG : src}
           alt={alt ?? ""}
-          onError={() => setErrored(true)}
+          onError={() => setErroredSrc(src)}
           className="block max-w-[92vw] max-h-[80vh] w-auto h-auto object-contain"
         />
         {caption && (
@@ -83,9 +92,7 @@ export function Lightbox({ open, src, alt, caption, onClose }: Props) {
             <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-dim">
               CAPTION
             </div>
-            <div className="font-display font-semibold text-neon-cyan">
-              {caption}
-            </div>
+            <div className="font-display font-semibold text-neon-cyan">{caption}</div>
           </div>
         )}
       </div>

@@ -18,25 +18,31 @@ export default {
           400: "#2a3358",
           300: "#3a4578",
         },
+        // Idem neon: leen las CSS vars para que el tema tambien cambie las
+        // lineas (los paneles ya usaban var(--line) directo).
         line: {
-          DEFAULT: "#1f2942",
-          strong: "#2a3766",
-          glow: "#3855a8",
+          DEFAULT: "rgb(var(--line-rgb) / <alpha-value>)",
+          strong: "rgb(var(--line-strong-rgb) / <alpha-value>)",
+          glow: "rgb(var(--line-glow-rgb) / <alpha-value>)",
         },
         fg: {
           DEFAULT: "#e6ecff",
           muted: "#8a96c5",
-          dim: "#5b6794",
+          // subido de #5b6794: no llegaba a 4.5:1 sobre #05060a (WCAG AA)
+          dim: "#6e7bab",
         },
+        // Leen las CSS vars de src/index.css (mejora 2.1): una sola fuente de
+        // verdad para la paleta, y el switch de tema de /config repinta
+        // tambien todas las utilidades `text-neon-*` / `border-neon-*`.
         neon: {
-          cyan: "#00f0ff",
+          cyan: "rgb(var(--neon-cyan-rgb) / <alpha-value>)",
           "cyan-soft": "#3df2ff",
-          magenta: "#ff2d95",
+          magenta: "rgb(var(--neon-magenta-rgb) / <alpha-value>)",
           "magenta-soft": "#ff6bb5",
-          violet: "#9b5cff",
-          green: "#39ff7a",
-          yellow: "#ffd23f",
-          red: "#ff3b6b",
+          violet: "rgb(var(--neon-violet-rgb) / <alpha-value>)",
+          green: "rgb(var(--neon-green-rgb) / <alpha-value>)",
+          yellow: "rgb(var(--neon-yellow-rgb) / <alpha-value>)",
+          red: "rgb(var(--neon-red-rgb) / <alpha-value>)",
         },
         // legacy alias used by some pages — map to new palette
         brand: {
@@ -49,19 +55,19 @@ export default {
       },
       boxShadow: {
         "glow-cyan":
-          "0 0 0 1px rgba(0,240,255,0.35), 0 0 24px -4px rgba(0,240,255,0.55)",
+          "0 0 0 1px rgb(var(--neon-cyan-rgb) / 0.35), 0 0 24px -4px rgb(var(--neon-cyan-rgb) / 0.55)",
         "glow-magenta":
-          "0 0 0 1px rgba(255,45,149,0.4), 0 0 24px -4px rgba(255,45,149,0.55)",
+          "0 0 0 1px rgb(var(--neon-magenta-rgb) / 0.4), 0 0 24px -4px rgb(var(--neon-magenta-rgb) / 0.55)",
         "glow-soft":
-          "0 0 18px -2px rgba(0,240,255,0.25), inset 0 0 0 1px rgba(0,240,255,0.18)",
+          "0 0 18px -2px rgb(var(--neon-cyan-rgb) / 0.25), inset 0 0 0 1px rgb(var(--neon-cyan-rgb) / 0.18)",
         panel:
           "inset 0 1px 0 rgba(255,255,255,0.04), 0 12px 40px -16px rgba(0,0,0,0.7)",
       },
       backgroundImage: {
         "grid-faint":
-          "linear-gradient(rgba(56,85,168,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(56,85,168,0.08) 1px, transparent 1px)",
+          "linear-gradient(rgb(var(--line-glow-rgb) / 0.08) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line-glow-rgb) / 0.08) 1px, transparent 1px)",
         "grid-strong":
-          "linear-gradient(rgba(0,240,255,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.18) 1px, transparent 1px)",
+          "linear-gradient(rgb(var(--neon-cyan-rgb) / 0.18) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--neon-cyan-rgb) / 0.18) 1px, transparent 1px)",
         "scanlines":
           "repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 3px)",
         "neon-fade":

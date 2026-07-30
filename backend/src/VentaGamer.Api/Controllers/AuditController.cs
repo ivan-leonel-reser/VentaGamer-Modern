@@ -22,8 +22,19 @@ public class AuditController : ControllerBase
         [FromQuery] int pageSize = 50,
         CancellationToken ct = default)
     {
+        // M6 (lado consulta): AuditLog.EventUtc se guarda en UTC, pero el model binder entrega
+        // "...Z" como Kind=Local y una fecha sin zona como Unspecified. Comparar eso contra la
+        // columna corria el filtro el offset del server. Se normaliza todo a UTC antes de filtrar.
         var result = await _service.SearchAsync(
-            new AuditFilterRequest(username, module, from, to, page, pageSize), ct);
+            new AuditFilterRequest(username, module, ToUtc(from), ToUtc(to), page, pageSize), ct);
         return Ok(result);
     }
+
+    private static DateTime? ToUtc(DateTime? value) => value?.Kind switch
+    {
+        null => null,
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.Value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)
+    };
 }

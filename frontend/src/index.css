@@ -1,4 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+/* Las fuentes se cargan con <link rel="preconnect"> + <link rel="stylesheet">
+   desde index.html: el @import encadenaba CSS → CSS → woff2 y bloqueaba el
+   primer render (mejora 4.2). */
 
 @tailwind base;
 @tailwind components;
@@ -9,16 +11,67 @@
   --bg-base: #0a0d18;
   --bg-panel: #0e1322;
   --bg-elev: #141a2e;
-  --line: #1f2942;
-  --line-strong: #2a3766;
-  --neon-cyan: #00f0ff;
-  --neon-magenta: #ff2d95;
-  --neon-violet: #9b5cff;
-  --neon-green: #39ff7a;
-  --neon-red: #ff3b6b;
+  --line-rgb: 31 41 66;
+  --line-strong-rgb: 42 55 102;
+  --line-glow-rgb: 56 85 168;
+  --line: rgb(var(--line-rgb));
+  --line-strong: rgb(var(--line-strong-rgb));
+
+  /* ----- Acentos: UNA sola fuente de verdad (mejora 2.1) -----
+     Se declaran como triplete RGB para poder aplicarles alpha con
+     `rgb(var(--x) / 0.35)`. tailwind.config.js consume los mismos tripletes,
+     asi que `text-neon-cyan` y `var(--neon-cyan)` nunca mas se desincronizan
+     — y cambiar el tema (abajo) alcanza para repintar toda la UI. */
+  --neon-cyan-rgb: 0 240 255;
+  --neon-magenta-rgb: 255 45 149;
+  --neon-violet-rgb: 155 92 255;
+  --neon-green-rgb: 57 255 122;
+  --neon-red-rgb: 255 59 107;
+  --neon-yellow-rgb: 255 210 63;
+
+  --neon-cyan: rgb(var(--neon-cyan-rgb));
+  --neon-magenta: rgb(var(--neon-magenta-rgb));
+  --neon-violet: rgb(var(--neon-violet-rgb));
+  --neon-green: rgb(var(--neon-green-rgb));
+  --neon-red: rgb(var(--neon-red-rgb));
+  --neon-yellow: rgb(var(--neon-yellow-rgb));
+
   --fg: #e6ecff;
   --fg-muted: #8a96c5;
+  /* #5b6794 daba 3.7:1 sobre #05060a y no pasaba WCAG AA (a11y 3.4) */
+  --fg-dim: #6e7bab;
+  --focus-ring: var(--neon-cyan);
   color-scheme: dark;
+}
+
+/* ----- Temas (mejora 1.10 / 2.6) -----
+   `html[data-theme]` lo escribe `features/preferences/preferences.store.ts`.
+   Re-mapean acentos y lineas y nada mas: los fondos, la tipografia y el
+   layout no se tocan, asi que el sitio sigue siendo el mismo sitio. */
+html[data-theme="synthwave"] {
+  --neon-cyan-rgb: 255 110 199; /* hot pink */
+  --neon-magenta-rgb: 255 182 72; /* sunset amber */
+  --neon-violet-rgb: 122 92 255;
+  --line-rgb: 51 34 74;
+  --line-strong-rgb: 89 56 111;
+  --line-glow-rgb: 140 72 168;
+}
+
+html[data-theme="void"] {
+  --neon-cyan-rgb: 159 180 255; /* acero palido */
+  --neon-magenta-rgb: 124 141 181; /* gris azulado */
+  --neon-violet-rgb: 91 107 214;
+  --line-rgb: 27 32 51;
+  --line-strong-rgb: 45 52 80;
+  --line-glow-rgb: 70 84 140;
+}
+
+/* Trama ambiente del fondo: apagable desde /config. */
+html[data-scanlines="false"] body::after {
+  display: none;
+}
+html[data-scanlines="false"] .scanlines-overlay::after {
+  display: none;
 }
 
 html,
@@ -49,9 +102,9 @@ body::before {
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(ellipse 60% 45% at 12% 0%, rgba(0, 240, 255, 0.13), transparent 70%),
-    radial-gradient(ellipse 55% 50% at 95% 110%, rgba(255, 45, 149, 0.12), transparent 65%),
-    radial-gradient(ellipse 80% 50% at 50% 50%, rgba(155, 92, 255, 0.05), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 12% 0%, rgb(var(--neon-cyan-rgb) / 0.13), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 95% 110%, rgb(var(--neon-magenta-rgb) / 0.12), transparent 65%),
+    radial-gradient(ellipse 80% 50% at 50% 50%, rgb(var(--neon-violet-rgb) / 0.05), transparent 70%),
     linear-gradient(180deg, #05060a 0%, #07091a 100%);
   pointer-events: none;
 }
@@ -62,8 +115,8 @@ body::after {
   inset: 0;
   z-index: -1;
   background-image:
-    linear-gradient(rgba(56, 85, 168, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 85, 168, 0.07) 1px, transparent 1px);
+    linear-gradient(rgb(var(--line-glow-rgb) / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--line-glow-rgb) / 0.07) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%);
   -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%);
@@ -71,8 +124,53 @@ body::after {
 }
 
 ::selection {
-  background: rgba(0, 240, 255, 0.35);
+  background: rgb(var(--neon-cyan-rgb) / 0.35);
   color: #ffffff;
+}
+
+/* ----- Foco visible global (a11y 2.2) -----
+   `.btn` no tenia ningun estilo de foco: navegando con teclado no se veia
+   donde estabas. El glow cyan ya es el lenguaje visual del sitio. */
+:where(a, button, select, summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+.btn:focus-visible,
+.tab:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 0;
+}
+
+/* Solo para lectores de pantalla */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: invisible hasta que recibe foco por teclado */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--neon-cyan);
+  color: var(--neon-cyan);
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.skip-link:focus {
+  left: 0.5rem;
+  top: 0.5rem;
 }
 
 ::-webkit-scrollbar {
@@ -105,11 +203,11 @@ body::after {
     backdrop-filter: blur(6px);
   }
   .panel-glow {
-    border-color: rgba(0, 240, 255, 0.35);
+    border-color: rgb(var(--neon-cyan-rgb) / 0.35);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 0 0 1px rgba(0, 240, 255, 0.15),
-      0 0 32px -6px rgba(0, 240, 255, 0.35);
+      0 0 0 1px rgb(var(--neon-cyan-rgb) / 0.15),
+      0 0 32px -6px rgb(var(--neon-cyan-rgb) / 0.35);
   }
 
   /* Decorative corner brackets — apply with .corners */
@@ -157,30 +255,30 @@ body::after {
   .btn:hover:not(:disabled) {
     border-color: var(--neon-cyan);
     color: var(--neon-cyan);
-    box-shadow: 0 0 18px -4px rgba(0, 240, 255, 0.55);
+    box-shadow: 0 0 18px -4px rgb(var(--neon-cyan-rgb) / 0.55);
   }
   .btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }
   .btn-primary {
-    background: linear-gradient(180deg, rgba(0, 240, 255, 0.15), rgba(0, 240, 255, 0.04));
+    background: linear-gradient(180deg, rgb(var(--neon-cyan-rgb) / 0.15), rgb(var(--neon-cyan-rgb) / 0.04));
     border-color: var(--neon-cyan);
     color: var(--neon-cyan);
-    text-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+    text-shadow: 0 0 8px rgb(var(--neon-cyan-rgb) / 0.6);
   }
   .btn-primary:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(0, 240, 255, 0.3), rgba(0, 240, 255, 0.1));
-    box-shadow: 0 0 24px -2px rgba(0, 240, 255, 0.7);
+    background: linear-gradient(180deg, rgb(var(--neon-cyan-rgb) / 0.3), rgb(var(--neon-cyan-rgb) / 0.1));
+    box-shadow: 0 0 24px -2px rgb(var(--neon-cyan-rgb) / 0.7);
   }
   .btn-magenta {
-    background: linear-gradient(180deg, rgba(255, 45, 149, 0.15), rgba(255, 45, 149, 0.04));
+    background: linear-gradient(180deg, rgb(var(--neon-magenta-rgb) / 0.15), rgb(var(--neon-magenta-rgb) / 0.04));
     border-color: var(--neon-magenta);
     color: var(--neon-magenta);
   }
   .btn-magenta:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(255, 45, 149, 0.3), rgba(255, 45, 149, 0.08));
-    box-shadow: 0 0 22px -2px rgba(255, 45, 149, 0.65);
+    background: linear-gradient(180deg, rgb(var(--neon-magenta-rgb) / 0.3), rgb(var(--neon-magenta-rgb) / 0.08));
+    box-shadow: 0 0 22px -2px rgb(var(--neon-magenta-rgb) / 0.65);
   }
   .btn-danger {
     border-color: var(--neon-red);
@@ -225,8 +323,8 @@ body::after {
   }
   .input:focus {
     border-color: var(--neon-cyan);
-    box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.15);
-    background: rgba(0, 240, 255, 0.04);
+    box-shadow: 0 0 0 2px rgb(var(--neon-cyan-rgb) / 0.15);
+    background: rgb(var(--neon-cyan-rgb) / 0.04);
   }
   textarea.input {
     resize: vertical;
@@ -274,13 +372,13 @@ body::after {
     font-weight: 500;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    background: rgba(0, 240, 255, 0.08);
-    border: 1px solid rgba(0, 240, 255, 0.3);
+    background: rgb(var(--neon-cyan-rgb) / 0.08);
+    border: 1px solid rgb(var(--neon-cyan-rgb) / 0.3);
     color: var(--neon-cyan);
   }
   .chip-magenta {
-    background: rgba(255, 45, 149, 0.08);
-    border-color: rgba(255, 45, 149, 0.35);
+    background: rgb(var(--neon-magenta-rgb) / 0.08);
+    border-color: rgb(var(--neon-magenta-rgb) / 0.35);
     color: var(--neon-magenta);
   }
   .chip-green {
@@ -292,6 +390,12 @@ body::after {
     background: rgba(255, 59, 107, 0.08);
     border-color: rgba(255, 59, 107, 0.35);
     color: var(--neon-red);
+  }
+  /* Avisos de holgura (R16 del motor de compatibilidad): entra, pero justo. */
+  .chip-yellow {
+    background: rgb(var(--neon-yellow-rgb) / 0.08);
+    border-color: rgb(var(--neon-yellow-rgb) / 0.4);
+    color: var(--neon-yellow);
   }
   .chip-muted {
     background: rgba(255, 255, 255, 0.04);
@@ -316,7 +420,7 @@ body::after {
     text-align: left;
     padding: 0.7rem 0.9rem;
     border-bottom: 1px solid var(--line-strong);
-    background: rgba(0, 240, 255, 0.04);
+    background: rgb(var(--neon-cyan-rgb) / 0.04);
   }
   .table-cyber tbody td {
     padding: 0.7rem 0.9rem;
@@ -326,7 +430,7 @@ body::after {
     transition: background 0.15s ease;
   }
   .table-cyber tbody tr:hover {
-    background: rgba(0, 240, 255, 0.03);
+    background: rgb(var(--neon-cyan-rgb) / 0.03);
   }
 
   /* Tabs */
@@ -348,7 +452,7 @@ body::after {
   .tab-active {
     color: var(--neon-cyan);
     border-bottom-color: var(--neon-cyan);
-    text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+    text-shadow: 0 0 10px rgb(var(--neon-cyan-rgb) / 0.5);
   }
 }
 
@@ -356,17 +460,17 @@ body::after {
 @layer utilities {
   .text-neon-cyan {
     color: var(--neon-cyan);
-    text-shadow: 0 0 12px rgba(0, 240, 255, 0.5);
+    text-shadow: 0 0 12px rgb(var(--neon-cyan-rgb) / 0.5);
   }
   .text-neon-magenta {
     color: var(--neon-magenta);
-    text-shadow: 0 0 12px rgba(255, 45, 149, 0.5);
+    text-shadow: 0 0 12px rgb(var(--neon-magenta-rgb) / 0.5);
   }
   .text-glow-cyan {
-    text-shadow: 0 0 16px rgba(0, 240, 255, 0.85), 0 0 4px rgba(0, 240, 255, 1);
+    text-shadow: 0 0 16px rgb(var(--neon-cyan-rgb) / 0.85), 0 0 4px rgb(var(--neon-cyan-rgb) / 1);
   }
   .text-glow-magenta {
-    text-shadow: 0 0 16px rgba(255, 45, 149, 0.85), 0 0 4px rgba(255, 45, 149, 1);
+    text-shadow: 0 0 16px rgb(var(--neon-magenta-rgb) / 0.85), 0 0 4px rgb(var(--neon-magenta-rgb) / 1);
   }
 
   .scanlines-overlay {
@@ -387,8 +491,8 @@ body::after {
 
   .grid-overlay {
     background-image:
-      linear-gradient(rgba(0, 240, 255, 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(0, 240, 255, 0.06) 1px, transparent 1px);
+      linear-gradient(rgb(var(--neon-cyan-rgb) / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--neon-cyan-rgb) / 0.06) 1px, transparent 1px);
     background-size: 32px 32px;
   }
 
@@ -456,4 +560,58 @@ body::after {
   .stagger > *:nth-child(6) {
     animation-delay: 0.44s;
   }
+
+  /* Toasts: entrada desde la derecha y salida sin salto de layout */
+  .toast-enter {
+    animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .toast-leave {
+    animation: toastOut 0.2s ease-in both;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(16px) scale(0.98);
+  }
+}
+
+/* ----- prefers-reduced-motion (a11y 2.7) -----
+   Glitch, flicker, glow-pulse, scanlines y el ping del boton GG corrian
+   siempre. `[data-reduce-motion="true"]` en <html> permite ademas atarlo
+   al toggle de /config. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
 }

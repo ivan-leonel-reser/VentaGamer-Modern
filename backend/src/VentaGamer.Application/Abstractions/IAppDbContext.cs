@@ -11,6 +11,7 @@ public interface IAppDbContext
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<RoleHierarchy> RoleHierarchies { get; }
     DbSet<Product> Products { get; }
+    DbSet<ProductSpec> ProductSpecs { get; }
     DbSet<Language> Languages { get; }
     DbSet<Translation> Translations { get; }
     DbSet<AuditLog> AuditLogs { get; }

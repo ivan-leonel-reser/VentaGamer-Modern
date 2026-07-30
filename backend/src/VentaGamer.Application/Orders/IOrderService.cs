@@ -19,3 +19,26 @@ public class EmptyCartException : Exception
 {
     public EmptyCartException() : base("El carrito esta vacio") { }
 }
+
+/// <summary>
+/// M8: el checkout señalaba falta de stock con InvalidOperationException generica y el controller
+/// catcheaba TODA IOE como 409 stock_insuficiente. Excepcion dedicada + lista de productos afectados.
+/// </summary>
+public class CheckoutStockException : Exception
+{
+    public IReadOnlyList<string> Products { get; }
+
+    public CheckoutStockException(IReadOnlyList<string> products)
+        : base($"Stock insuficiente de: {string.Join(", ", products)}")
+        => Products = products;
+}
+
+/// <summary>M1: el carrito contiene productos dados de baja del catalogo; no se pueden vender.</summary>
+public class ProductsUnavailableException : Exception
+{
+    public IReadOnlyList<string> Products { get; }
+
+    public ProductsUnavailableException(IReadOnlyList<string> products)
+        : base($"Estos productos ya no estan disponibles: {string.Join(", ", products)}")
+        => Products = products;
+}

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { getCategories, getProducts } from "../features/products/product.api";
 import { useAuthStore } from "../features/auth/auth.store";
-import { Button } from "../components/ui/Button";
+import { formatPrice } from "../lib/format";
 import { Panel } from "../components/ui/Panel";
 import { Chip } from "../components/ui/Chip";
 import { GlitchText } from "../components/ui/GlitchText";
@@ -76,13 +76,9 @@ export function HomePage() {
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button
-                variant="primary"
-                onClick={() => (window.location.href = "/")}
-                className="!py-3 !px-6 !text-sm"
-              >
+              <Link to="/" className="btn btn-primary !py-3 !px-6 !text-sm">
                 ▶ Explorar catálogo
-              </Button>
+              </Link>
               {!user && (
                 <Link to="/register" className="btn btn-magenta !py-3 !px-6 !text-sm">
                   + Crear cuenta
@@ -221,7 +217,7 @@ export function HomePage() {
           {featuredQ.data?.items.slice(0, 6).map((p) => (
             <Link
               key={p.id}
-              to="/"
+              to={`/product/${p.id}`}
               className="panel corners group overflow-hidden flex flex-col"
               style={{ padding: 0 }}
             >
@@ -252,7 +248,7 @@ export function HomePage() {
                       PRICE
                     </div>
                     <div className="font-display font-bold text-2xl text-neon-cyan text-glow-cyan">
-                      ${p.price.toFixed(2)}
+                      {formatPrice(p.price)}
                     </div>
                   </div>
                   <span className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted">

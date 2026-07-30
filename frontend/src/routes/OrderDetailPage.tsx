@@ -1,31 +1,77 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { downloadOrderPdf, getOrder } from "../features/cart/cart.api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { addItem, getOrder } from "../features/cart/cart.api";
+import type { Order } from "../features/cart/cart.types";
+import { useDownloadPdf } from "../features/orders/useDownloadPdf";
+import { useAuthStore } from "../features/auth/auth.store";
+import { toErrorMessage } from "../lib/api";
+import { formatDateTime, formatPrice } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
+import { useToast } from "../components/ui/ToastProvider";
+
+/** Flag que manda el checkout con `navigate(..., { state })` (mejora 1.3). */
+type OrderLocationState = { justPurchased?: boolean } | null;
 
 export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const orderId = Number(id);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const pdf = useDownloadPdf();
+
+  const justPurchased = (location.state as OrderLocationState)?.justPurchased === true;
 
   const orderQ = useQuery({
     queryKey: ["order", orderId],
     queryFn: () => getOrder(orderId),
-    enabled: !!orderId,
+    enabled: Number.isFinite(orderId) && orderId > 0,
   });
 
-  async function handleDownloadPdf() {
-    const blob = await downloadOrderPdf(orderId);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `VentaGamer-${orderId}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  /**
+   * Mejora 6.4: re-comprar. Secuencial a propósito — el backend suma cantidades
+   * por producto y una ráfaga en paralelo puede pisarse. Resumimos al final en
+   * un solo toast en vez de disparar N notificaciones.
+   */
+  const rebuyMut = useMutation({
+    mutationFn: async (order: Order) => {
+      const failed: string[] = [];
+      for (const item of order.items) {
+        try {
+          await addItem(item.productId, item.quantity);
+        } catch {
+          failed.push(item.productTitle);
+        }
+      }
+      return { total: order.items.length, failed };
+    },
+    onSuccess: ({ total, failed }) => {
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      const added = total - failed.length;
+      if (failed.length === 0) {
+        toast.success(`${added} ${added === 1 ? "item agregado" : "items agregados"}`, {
+          title: "CARRITO",
+        });
+      } else if (added === 0) {
+        toast.error("Ningún item pudo agregarse (sin stock o fuera de catálogo)", {
+          title: "CARRITO",
+        });
+      } else {
+        toast.info(`${added} agregados · ${failed.length} sin stock: ${failed.join(", ")}`, {
+          title: "CARRITO",
+        });
+      }
+      if (added > 0) navigate("/cart");
+    },
+    onError: (err) => toast.error(toErrorMessage(err), { title: "CARRITO" }),
+  });
 
   if (orderQ.isLoading)
     return (
@@ -33,6 +79,7 @@ export function OrderDetailPage() {
         <Spinner label="cargando_orden" />
       </div>
     );
+
   if (!orderQ.data)
     return (
       <EmptyState
@@ -49,35 +96,40 @@ export function OrderDetailPage() {
 
   const order = orderQ.data;
   const totalItems = order.items.reduce((s, i) => s + i.quantity, 0);
+  const canRebuy = hasPermission("cart.use");
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <Panel
-        corners
-        glow
-        padding="lg"
-        className="relative overflow-hidden text-center"
-      >
-        <div
-          aria-hidden
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(ellipse at center, rgba(57,255,122,0.18) 0%, transparent 60%)",
-          }}
-        />
-        <div className="relative">
-          <div className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-green animate-glow-pulse mb-2">
-            [✓] TRANSACTION_CONFIRMED
+      {justPurchased ? (
+        <Panel corners glow padding="lg" className="relative overflow-hidden text-center">
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse at center, rgb(var(--neon-green-rgb) / 0.18) 0%, transparent 60%)",
+            }}
+          />
+          <div className="relative">
+            <div className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-green animate-glow-pulse mb-2">
+              [✓] TRANSACTION_CONFIRMED
+            </div>
+            <h1 className="font-display font-black uppercase text-4xl md:text-5xl">
+              ¡COMPRA <span className="text-neon-green text-glow-cyan">CONFIRMADA</span>!
+            </h1>
+            <p className="text-fg-muted mt-2 font-mono text-sm">
+              ORDER · {order.orderNumber}
+            </p>
           </div>
-          <h1 className="font-display font-black uppercase text-4xl md:text-5xl">
-            ¡COMPRA <span className="text-neon-green text-glow-cyan">CONFIRMADA</span>!
-          </h1>
-          <p className="text-fg-muted mt-2 font-mono text-sm">
-            ORDER · {order.orderNumber}
-          </p>
-        </div>
-      </Panel>
+        </Panel>
+      ) : (
+        /* Entrando desde el historial no hay nada que festejar: header normal. */
+        <PageHeader
+          eyebrow="// DETALLE_DE_ORDEN"
+          title={`Orden #${order.id}`}
+          subtitle={`${order.orderNumber} · ${formatDateTime(order.placedAtUtc)}`}
+        />
+      )}
 
       <div className="grid md:grid-cols-3 gap-3">
         <Panel padding="sm" className="px-4 py-3">
@@ -86,14 +138,13 @@ export function OrderDetailPage() {
         </Panel>
         <Panel padding="sm" className="px-4 py-3">
           <div className="label">Fecha</div>
-          <div className="font-mono text-sm">
-            {new Date(order.placedAtUtc).toLocaleString()}
-          </div>
+          <div className="font-mono text-sm">{formatDateTime(order.placedAtUtc)}</div>
         </Panel>
         <Panel padding="sm" className="px-4 py-3">
           <div className="label">Items</div>
           <div className="font-display font-semibold">
-            {totalItems} <span className="text-fg-muted text-sm font-normal">unidades</span>
+            {totalItems}{" "}
+            <span className="text-fg-muted text-sm font-normal">unidades</span>
           </div>
         </Panel>
       </div>
@@ -118,19 +169,22 @@ export function OrderDetailPage() {
               {order.items.map((it) => (
                 <tr key={it.productId}>
                   <td>
-                    <div className="font-display font-semibold">{it.productTitle}</div>
+                    <Link
+                      to={`/product/${it.productId}`}
+                      className="font-display font-semibold hover:text-neon-cyan transition-colors"
+                    >
+                      {it.productTitle}
+                    </Link>
                     <div className="font-mono text-xs text-fg-dim">
                       SKU.{it.productId.toString().padStart(5, "0")}
                     </div>
                   </td>
-                  <td className="text-right font-mono">
-                    ${it.unitPrice.toFixed(2)}
-                  </td>
+                  <td className="text-right font-mono">{formatPrice(it.unitPrice)}</td>
                   <td className="text-center">
                     <Chip tone="muted">×{it.quantity}</Chip>
                   </td>
                   <td className="text-right font-display font-semibold text-neon-cyan">
-                    ${it.lineTotal.toFixed(2)}
+                    {formatPrice(it.lineTotal)}
                   </td>
                 </tr>
               ))}
@@ -142,7 +196,7 @@ export function OrderDetailPage() {
             Total
           </span>
           <span className="font-display font-black text-3xl text-neon-cyan text-glow-cyan">
-            ${order.total.toFixed(2)}
+            {formatPrice(order.total)}
           </span>
         </div>
       </Panel>
@@ -151,7 +205,20 @@ export function OrderDetailPage() {
         <Link to="/orders" className="btn btn-ghost">
           ← Mis pedidos
         </Link>
-        <Button variant="primary" onClick={handleDownloadPdf}>
+        {canRebuy && (
+          <Button
+            variant="ghost"
+            loading={rebuyMut.isPending}
+            onClick={() => rebuyMut.mutate(order)}
+          >
+            ↻ Volver a comprar
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          loading={pdf.isPending}
+          onClick={() => pdf.download(order.id)}
+        >
           ⬇ Descargar PDF
         </Button>
       </div>

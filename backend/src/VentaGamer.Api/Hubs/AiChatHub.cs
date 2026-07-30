@@ -12,8 +12,11 @@ public class AiChatHub : Hub
     private readonly IAiChatService _ai;
     private readonly ILogger<AiChatHub> _log;
 
-    // Throttle: 10 mensajes por minuto por conexion
-    private static readonly ConcurrentDictionary<string, (int Count, DateTime WindowStart)> Throttle = new();
+    // Throttle: 10 mensajes por minuto POR USUARIO (no por conexion: reconectar reseteaba
+    // el contador y volvia inutil el limite, B-3).
+    private static readonly ConcurrentDictionary<int, (int Count, DateTime WindowStart)> Throttle = new();
+    private const int MaxMessagesPerWindow = 10;
+    private static readonly TimeSpan ThrottleWindow = TimeSpan.FromMinutes(1);
 
     public AiChatHub(IAiChatService ai, ILogger<AiChatHub> log)
     {
@@ -26,10 +29,11 @@ public class AiChatHub : Hub
         if (string.IsNullOrWhiteSpace(text)) return;
         if (text.Length > 2000) text = text[..2000];
 
-        if (!CheckThrottle(Context.ConnectionId, out var retryAfter))
+        var (userId, username, roleName, perms) = GetUser();
+
+        if (!CheckThrottle(userId, out var retryAfter))
             throw new HubException($"Rate limit excedido, intenta en {retryAfter}s");
 
-        var (userId, username, roleName, perms) = GetUser();
         var ctx = new AiToolContext(userId, username, roleName, perms);
 
         var caller = Clients.Caller;
@@ -63,36 +67,45 @@ public class AiChatHub : Hub
     private (int UserId, string Username, string Role, IReadOnlySet<string> Perms) GetUser()
     {
         var idStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(idStr, out var userId))
+            throw new HubException("Sesion invalida");
+
         var name = Context.User?.FindFirstValue(ClaimTypes.Name) ?? "?";
         var role = Context.User?.FindFirstValue(ClaimTypes.Role) ?? "User";
         var perms = Context.User?.FindAll("permission").Select(c => c.Value).ToHashSet() ?? new HashSet<string>();
-        return (int.Parse(idStr!), name, role, perms);
+        return (userId, name, role, perms);
     }
 
-    private static bool CheckThrottle(string connectionId, out int retryAfterSeconds)
+    private static bool CheckThrottle(int userId, out int retryAfterSeconds)
     {
         retryAfterSeconds = 0;
         var now = DateTime.UtcNow;
-        var entry = Throttle.AddOrUpdate(connectionId,
+        var entry = Throttle.AddOrUpdate(userId,
             _ => (1, now),
             (_, prev) =>
             {
-                if (now - prev.WindowStart > TimeSpan.FromMinutes(1))
+                if (now - prev.WindowStart > ThrottleWindow)
                     return (1, now);
                 return (prev.Count + 1, prev.WindowStart);
             });
 
-        if (entry.Count > 10)
+        PruneStaleEntries(now);
+
+        if (entry.Count > MaxMessagesPerWindow)
         {
-            retryAfterSeconds = (int)(60 - (now - entry.WindowStart).TotalSeconds);
+            retryAfterSeconds = Math.Max(1, (int)(ThrottleWindow.TotalSeconds - (now - entry.WindowStart).TotalSeconds));
             return false;
         }
         return true;
     }
 
-    public override Task OnDisconnectedAsync(Exception? exception)
+    // El contador ya no se borra al desconectar (esa era la forma de evadirlo): en cambio se
+    // limpian las ventanas vencidas para que el diccionario no crezca sin techo.
+    private static void PruneStaleEntries(DateTime now)
     {
-        Throttle.TryRemove(Context.ConnectionId, out _);
-        return base.OnDisconnectedAsync(exception);
+        if (Throttle.Count < 512) return;
+        foreach (var kv in Throttle)
+            if (now - kv.Value.WindowStart > ThrottleWindow)
+                Throttle.TryRemove(kv.Key, out _);
     }
 }

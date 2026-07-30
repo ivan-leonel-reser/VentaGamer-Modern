@@ -1,11 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { AiChatWidget } from "../features/ai/AiChatWidget";
 import { getCart } from "../features/cart/cart.api";
 import { useAuthStore } from "../features/auth/auth.store";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { Spinner } from "./ui/Spinner";
+
+// El widget de chat arrastra react-markdown + remark-gfm + signalr:
+// solo se descarga si el usuario tiene `chat.use` (mejora 4.1).
+const AiChatWidget = lazy(() =>
+  import("../features/ai/AiChatWidget").then((m) => ({ default: m.AiChatWidget }))
+);
 
 type NavItem = {
   to: string;
@@ -15,34 +21,62 @@ type NavItem = {
   end?: boolean;
 };
 
+const MOBILE_NAV_ID = "mobile-nav";
+
 export function Layout() {
-  const { user, logout, hasPermission } = useAuthStore();
+  // Selectores de grano fino: el Layout ya no re-renderiza ante cualquier
+  // cambio del store (mejora 4.5).
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const [menuOpen, setMenuOpen] = useState(false);
+
+  // El menu guarda la ruta en la que se abrio: al navegar deja de coincidir y
+  // se cierra solo, sin efectos ni setState en cascada.
+  const [menu, setMenu] = useState({ open: false, path: location.pathname });
+  const menuOpen = menu.open && menu.path === location.pathname;
+  const setMenuOpen = (open: boolean) => setMenu({ open, path: location.pathname });
+
+  const canUseCart = !!user && hasPermission("cart.use");
+  const canChat = !!user && hasPermission("chat.use");
 
   const cartQ = useQuery({
     queryKey: ["cart"],
     queryFn: getCart,
-    enabled: !!user && hasPermission("cart.use"),
+    enabled: canUseCart,
     refetchInterval: false,
   });
 
   const cartCount = cartQ.data?.items.reduce((s, i) => s + i.quantity, 0) ?? 0;
 
+  // Menu mobile: cierra con ESC (al navegar se cierra por la regla de arriba).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu((m) => ({ ...m, open: false }));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
   const items: NavItem[] = [
     { to: "/", label: t("nav.catalog", "Catalogo"), show: true, end: true },
+    // Los endpoints del motor de compatibilidad son publicos: la entrada la ve
+    // cualquiera, con sesion o sin ella.
+    { to: "/build", label: t("nav.build", "Armá tu PC"), show: true },
     {
       to: "/cart",
       label: t("nav.cart", "Carrito"),
-      show: !!user && hasPermission("cart.use"),
+      show: canUseCart,
       badge: cartCount,
     },
     {
       to: "/orders",
       label: t("nav.myOrders", "Mis pedidos"),
-      show: !!user && hasPermission("cart.use"),
+      show: canUseCart,
     },
     {
       to: "/admin/products",
@@ -81,7 +115,7 @@ export function Layout() {
     {
       to: "/config",
       label: "Config",
-      show: !!user && hasPermission("profile.read"),
+      show: !!user && (hasPermission("profile.read") || hasPermission("config.read")),
     },
     { to: "/help", label: "Ayuda", show: true },
   ];
@@ -90,6 +124,10 @@ export function Layout() {
 
   return (
     <div className="min-h-full flex flex-col">
+      <a href="#main" className="skip-link">
+        Saltar al contenido
+      </a>
+
       {/* HUD top bar */}
       <header className="sticky top-0 z-40 backdrop-blur-md bg-ink-900/85 border-b border-line">
         <div className="absolute inset-x-0 -bottom-px h-px bg-gradient-to-r from-transparent via-neon-cyan/60 to-transparent" />
@@ -115,7 +153,7 @@ export function Layout() {
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden lg:flex items-center gap-1 ml-2">
+          <nav className="hidden lg:flex items-center gap-1 ml-2" aria-label="Principal">
             {visible.map((item) => (
               <NavLink
                 key={item.to}
@@ -148,7 +186,7 @@ export function Layout() {
 
           {/* User block + lang */}
           <div className="ml-auto flex items-center gap-3">
-            <LanguageSwitcher />
+            <LanguageSwitcher className="hidden sm:flex" />
             {user ? (
               <div className="hidden md:flex items-center gap-3">
                 <div className="text-right leading-tight">
@@ -178,8 +216,10 @@ export function Layout() {
             <button
               type="button"
               className="lg:hidden btn btn-ghost btn-sm"
-              onClick={() => setMenuOpen((m) => !m)}
-              aria-label="Menu"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={menuOpen}
+              aria-controls={MOBILE_NAV_ID}
             >
               {menuOpen ? "✕" : "☰"}
             </button>
@@ -188,8 +228,11 @@ export function Layout() {
 
         {/* Mobile menu */}
         {menuOpen && (
-          <div className="lg:hidden border-t border-line bg-ink-900/95 backdrop-blur-md">
-            <nav className="px-4 py-3 grid grid-cols-2 gap-1">
+          <div
+            id={MOBILE_NAV_ID}
+            className="lg:hidden border-t border-line bg-ink-900/95 backdrop-blur-md"
+          >
+            <nav className="px-4 py-3 grid grid-cols-2 gap-1" aria-label="Principal (móvil)">
               {visible.map((item) => (
                 <NavLink
                   key={item.to}
@@ -211,6 +254,32 @@ export function Layout() {
                 </NavLink>
               ))}
             </nav>
+
+            {/* Idioma + sesion: en mobile el switcher del header esta oculto */}
+            <div className="px-4 pb-3 pt-1 flex items-center justify-between gap-3 border-t border-line/60">
+              <LanguageSwitcher className="flex" />
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    logout();
+                    navigate("/login");
+                  }}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Salir · {user.username}
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="btn btn-primary btn-sm"
+                >
+                  Ingresar
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -224,14 +293,26 @@ export function Layout() {
       </header>
 
       {/* Main */}
-      <main className="flex-1 w-full">
+      <main id="main" className="flex-1 w-full">
         <div className="max-w-[1400px] mx-auto px-4 lg:px-6 py-8">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="py-24 flex justify-center">
+                <Spinner label="cargando_modulo" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
-      {/* GG · AI Chat overlay (visible solo si el user esta autenticado) */}
-      <AiChatWidget />
+      {/* GG · AI Chat overlay (solo con sesion + permiso chat.use) */}
+      {canChat && (
+        <Suspense fallback={null}>
+          <AiChatWidget />
+        </Suspense>
+      )}
 
       {/* Footer */}
       <footer className="relative mt-16 border-t border-line">

@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using VentaGamer.Application.Admin;
 using VentaGamer.Domain.Entities;
+using VentaGamer.Infrastructure.Auth;
 using VentaGamer.Infrastructure.Persistence;
 
 namespace VentaGamer.Infrastructure.Admin;
@@ -8,7 +11,15 @@ namespace VentaGamer.Infrastructure.Admin;
 public class AdminService : IAdminService
 {
     private readonly AppDbContext _db;
-    public AdminService(AppDbContext db) => _db = db;
+    private readonly IPasswordHasher<AppUser> _hasher;
+    private readonly IMemoryCache _cache;
+
+    public AdminService(AppDbContext db, IPasswordHasher<AppUser> hasher, IMemoryCache cache)
+    {
+        _db = db;
+        _hasher = hasher;
+        _cache = cache;
+    }
 
     public async Task<IReadOnlyList<RoleDto>> GetRolesAsync(CancellationToken ct = default)
     {
@@ -112,23 +123,54 @@ public class AdminService : IAdminService
             .ToListAsync(ct);
     }
 
-    public async Task SetUserBlockedAsync(int userId, bool isBlocked, CancellationToken ct = default)
+    public async Task<UserListItemDto> CreateUserAsync(CreateUserRequest req, CancellationToken ct = default)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
-                   ?? throw new InvalidOperationException("Usuario no existe");
-        if (isBlocked) user.Block(); else user.Unblock();
+        if (await _db.Users.AnyAsync(u => u.Username == req.Username, ct))
+            throw new UsernameTakenException(req.Username);
+
+        var role = await _db.Roles.FirstOrDefaultAsync(r => r.Id == req.RoleId, ct)
+                   ?? throw new RoleNotFoundException(req.RoleId);
+
+        var langCode = string.IsNullOrWhiteSpace(req.LanguageCode) ? "es" : req.LanguageCode;
+        var lang = await _db.Languages.FirstOrDefaultAsync(l => l.Code == langCode, ct)
+                   ?? throw new InvalidOperationException($"Idioma '{langCode}' no existe");
+
+        var user = new AppUser(req.Username, "", role.Id, lang.Id);
+        user.ChangePassword(_hasher.HashPassword(user, req.Password));
+
+        _db.Users.Add(user);
         await _db.SaveChangesAsync(ct);
+
+        return new UserListItemDto(user.Id, user.Username, role.Name, user.IsBlocked, lang.Code, user.CreatedAtUtc);
     }
 
-    public async Task ChangeUserRoleAsync(int userId, int roleId, CancellationToken ct = default)
+    public async Task SetUserBlockedAsync(int userId, bool isBlocked, int requesterUserId, CancellationToken ct = default)
     {
+        if (userId == requesterUserId) throw new SelfModificationNotAllowedException();
+
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
-                   ?? throw new InvalidOperationException("Usuario no existe");
+                   ?? throw new UserNotFoundException(userId);
+
+        // Block/Unblock rotan el SecurityStamp: los JWT vivos del usuario dejan de valer.
+        if (isBlocked) user.Block(); else user.Unblock();
+        await _db.SaveChangesAsync(ct);
+        TokenSecurityValidator.Invalidate(_cache, userId);
+    }
+
+    public async Task ChangeUserRoleAsync(int userId, int roleId, int requesterUserId, CancellationToken ct = default)
+    {
+        // Sin esto, cualquiera con el permiso podria auto-promoverse a Admin.
+        if (userId == requesterUserId) throw new SelfModificationNotAllowedException();
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new UserNotFoundException(userId);
         if (!await _db.Roles.AnyAsync(r => r.Id == roleId, ct))
             throw new RoleNotFoundException(roleId);
 
+        // ChangeRole rota el SecurityStamp: el token viejo (con los permisos viejos) se cae.
         user.ChangeRole(roleId);
         await _db.SaveChangesAsync(ct);
+        TokenSecurityValidator.Invalidate(_cache, userId);
     }
 
     private async Task<bool> WouldCreateCycleAsync(int newParentId, int childId, CancellationToken ct)

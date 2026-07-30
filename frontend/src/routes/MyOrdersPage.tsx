@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { getMyOrders } from "../features/cart/cart.api";
+import { formatDate, formatPrice } from "../lib/format";
 import { Chip } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -25,6 +26,15 @@ export function MyOrdersPage() {
         icon="⚠"
         title="Error"
         description="No pudimos cargar tu historial."
+        action={
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => ordersQ.refetch()}
+          >
+            ↻ Reintentar
+          </button>
+        }
       />
     );
 
@@ -75,13 +85,13 @@ export function MyOrdersPage() {
 
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs font-mono">
                     <div>
-                      <div className="text-fg-dim uppercase tracking-widest2">FECHA</div>
+                      <div className="text-fg-muted uppercase tracking-widest2">FECHA</div>
                       <div className="text-fg mt-0.5">
-                        {new Date(o.placedAtUtc).toLocaleDateString()}
+                        {formatDate(o.placedAtUtc)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-fg-dim uppercase tracking-widest2">ITEMS</div>
+                      <div className="text-fg-muted uppercase tracking-widest2">ITEMS</div>
                       <div className="text-fg mt-0.5">{items}</div>
                     </div>
                   </div>
@@ -93,7 +103,7 @@ export function MyOrdersPage() {
                       TOTAL
                     </div>
                     <div className="font-display font-bold text-2xl text-neon-cyan text-glow-cyan">
-                      ${o.total.toFixed(2)}
+                      {formatPrice(o.total)}
                     </div>
                   </div>
                 </Panel>

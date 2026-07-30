@@ -12,6 +12,13 @@ export type AuthResponse = {
   user: UserInfo;
 };
 
+/** Payload que consume `useAuthStore().setSession`. */
+export type Session = {
+  token: string;
+  expiresAtUtc: string;
+  user: UserInfo;
+};
+
 export type LoginRequest = {
   username: string;
   password: string;

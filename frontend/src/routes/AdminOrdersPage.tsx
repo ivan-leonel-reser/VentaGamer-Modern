@@ -1,51 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { downloadOrderPdf, getAllOrders } from "../features/cart/cart.api";
-import { useAuthStore } from "../features/auth/auth.store";
+import { getAllOrders } from "../features/cart/cart.api";
+import { useDownloadPdf } from "../features/orders/useDownloadPdf";
+import { useAutoRefreshInterval } from "../features/preferences/preferences.store";
+import { formatDateTime, formatPrice } from "../lib/format";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Field } from "../components/ui/Field";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
 
 export function AdminOrdersPage() {
-  const hasPermission = useAuthStore((s) => s.hasPermission);
+  // Guard de `orders.read.all` en <RequirePermission> (App.tsx): sin
+  // early-return antes de los hooks (bug M3).
   const [filter, setFilter] = useState("");
-  const [applied, setApplied] = useState("");
-
-  if (!hasPermission("orders.read.all")) {
-    return (
-      <EmptyState
-        icon="⊘"
-        title="Acceso restringido"
-        description="No tenés permisos para ver todos los pedidos."
-      />
-    );
-  }
+  const applied = useDebouncedValue(filter.trim(), 350);
+  const refetchInterval = useAutoRefreshInterval();
+  const pdf = useDownloadPdf();
 
   const ordersQ = useQuery({
     queryKey: ["admin-orders", applied],
     queryFn: () => getAllOrders(applied || undefined),
+    placeholderData: (prev) => prev,
+    refetchInterval,
   });
 
-  async function handleDownloadPdf(id: number) {
-    const blob = await downloadOrderPdf(id);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `VentaGamer-${id}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const total = ordersQ.data?.reduce((s, o) => s + o.total, 0) ?? 0;
-  const totalItems =
-    ordersQ.data?.reduce(
-      (s, o) => s + o.items.reduce((s2, i) => s2 + i.quantity, 0),
-      0
-    ) ?? 0;
+  const orders = ordersQ.data ?? [];
+  const total = orders.reduce((s, o) => s + o.total, 0);
+  const totalItems = orders.reduce(
+    (s, o) => s + o.items.reduce((s2, i) => s2 + i.quantity, 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -57,32 +46,19 @@ export function AdminOrdersPage() {
 
       <form
         className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setApplied(filter.trim());
-        }}
+        onSubmit={(e) => e.preventDefault()}
       >
-        <div className="flex-1 min-w-[260px]">
-          <label className="label">Filtrar por usuario</label>
+        <Field label="Filtrar por usuario" className="flex-1 min-w-[260px]">
           <input
+            type="search"
             placeholder="player.handle"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             className="input font-mono"
           />
-        </div>
-        <Button variant="primary" type="submit">
-          ▶ Filtrar
-        </Button>
-        {applied && (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              setFilter("");
-              setApplied("");
-            }}
-          >
+        </Field>
+        {filter && (
+          <Button variant="ghost" type="button" onClick={() => setFilter("")}>
             Limpiar
           </Button>
         )}
@@ -94,7 +70,21 @@ export function AdminOrdersPage() {
         </div>
       )}
 
-      {ordersQ.data && ordersQ.data.length === 0 && (
+      {/* Mejora 1.6: antes solo había isLoading y data — el error no se veía. */}
+      {ordersQ.isError && (
+        <EmptyState
+          icon="⚠"
+          title="No se pudieron cargar los pedidos"
+          description="El servidor rechazó la consulta o no respondió."
+          action={
+            <Button variant="primary" onClick={() => ordersQ.refetch()}>
+              ↻ Reintentar
+            </Button>
+          }
+        />
+      )}
+
+      {ordersQ.data && orders.length === 0 && (
         <EmptyState
           icon="∅"
           title="Sin pedidos"
@@ -106,16 +96,12 @@ export function AdminOrdersPage() {
         />
       )}
 
-      {ordersQ.data && ordersQ.data.length > 0 && (
+      {orders.length > 0 && (
         <>
           <div className="grid grid-cols-3 gap-3">
-            <StatTile label="Pedidos" value={ordersQ.data.length} />
+            <StatTile label="Pedidos" value={orders.length} />
             <StatTile label="Items" value={totalItems} tone="magenta" />
-            <StatTile
-              label="Volumen total"
-              value={`$${total.toFixed(2)}`}
-              tone="green"
-            />
+            <StatTile label="Volumen total" value={formatPrice(total)} tone="green" />
           </div>
 
           <Panel padding="none" className="overflow-hidden">
@@ -132,22 +118,18 @@ export function AdminOrdersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ordersQ.data.map((o) => (
+                  {orders.map((o) => (
                     <tr key={o.id}>
-                      <td className="font-mono text-xs text-neon-cyan">
-                        {o.orderNumber}
-                      </td>
-                      <td className="font-display font-semibold">
-                        {o.customerUsername}
-                      </td>
-                      <td className="font-mono text-xs">
-                        {new Date(o.placedAtUtc).toLocaleString()}
+                      <td className="font-mono text-xs text-neon-cyan">{o.orderNumber}</td>
+                      <td className="font-display font-semibold">{o.customerUsername}</td>
+                      <td className="font-mono text-xs whitespace-nowrap">
+                        {formatDateTime(o.placedAtUtc)}
                       </td>
                       <td className="text-center font-mono">
                         {o.items.reduce((s, i) => s + i.quantity, 0)}
                       </td>
                       <td className="text-right font-display font-bold text-neon-cyan">
-                        ${o.total.toFixed(2)}
+                        {formatPrice(o.total)}
                       </td>
                       <td className="text-right whitespace-nowrap">
                         <Link
@@ -157,10 +139,12 @@ export function AdminOrdersPage() {
                           [ver]
                         </Link>
                         <button
-                          onClick={() => handleDownloadPdf(o.id)}
-                          className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta hover:text-glow-magenta"
+                          type="button"
+                          disabled={pdf.isPendingFor(o.id)}
+                          onClick={() => pdf.download(o.id)}
+                          className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta hover:text-glow-magenta disabled:opacity-40"
                         >
-                          [pdf]
+                          [{pdf.isPendingFor(o.id) ? "..." : "pdf"}]
                         </button>
                       </td>
                     </tr>

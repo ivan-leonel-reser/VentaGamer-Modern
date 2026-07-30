@@ -22,6 +22,10 @@ public class CartController : ControllerBase
     [HttpPost("items")]
     public async Task<IActionResult> Add([FromBody] AddItemRequest req, CancellationToken ct)
     {
+        // M2: los DTOs ahora tienen [Range(1, 1000)]; el chequeo explicito acompaña al automatico
+        // de [ApiController] y devuelve el mismo formato de error que el resto del controller.
+        if (!ModelState.IsValid) return BadRequest(new { error = "invalido", message = "Cantidad o producto invalidos" });
+
         try { return Ok(await _service.AddItemAsync(CurrentUserId(), req, ct)); }
         catch (InsufficientStockException ex) { return Conflict(new { error = "stock_insuficiente", message = ex.Message }); }
         catch (ArgumentException ex) { return BadRequest(new { error = "invalido", message = ex.Message }); }
@@ -30,6 +34,8 @@ public class CartController : ControllerBase
     [HttpPut("items/{cartItemId:int}")]
     public async Task<IActionResult> Update(int cartItemId, [FromBody] UpdateItemRequest req, CancellationToken ct)
     {
+        if (!ModelState.IsValid) return BadRequest(new { error = "invalido", message = "Cantidad invalida" });
+
         try { return Ok(await _service.UpdateItemAsync(CurrentUserId(), cartItemId, req, ct)); }
         catch (CartItemNotFoundException) { return NotFound(); }
         catch (InsufficientStockException ex) { return Conflict(new { error = "stock_insuficiente", message = ex.Message }); }

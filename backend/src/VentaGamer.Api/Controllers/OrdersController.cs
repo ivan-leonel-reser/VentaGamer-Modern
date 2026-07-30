@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using VentaGamer.Application.Orders;
 
 namespace VentaGamer.Api.Controllers;
@@ -11,7 +12,13 @@ namespace VentaGamer.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _service;
-    public OrdersController(IOrderService service) => _service = service;
+    private readonly ILogger<OrdersController> _logger;
+
+    public OrdersController(IOrderService service, ILogger<OrdersController> logger)
+    {
+        _service = service;
+        _logger = logger;
+    }
 
     private int CurrentUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private bool CanReadAll() => User.HasClaim("permission", "orders.read.all");
@@ -26,7 +33,22 @@ public class OrdersController : ControllerBase
             return CreatedAtAction(nameof(GetById), new { id = order.Id }, order);
         }
         catch (EmptyCartException) { return BadRequest(new { error = "carrito_vacio" }); }
-        catch (InvalidOperationException ex) { return Conflict(new { error = "stock_insuficiente", message = ex.Message }); }
+        // M1: productos dados de baja del catalogo, con el detalle de cuales son.
+        catch (ProductsUnavailableException ex)
+        {
+            return Conflict(new { error = "productos_no_disponibles", message = ex.Message, products = ex.Products });
+        }
+        // M8: antes se catcheaba TODA InvalidOperationException como 409 stock_insuficiente, lo que
+        // convertia cualquier error interno de EF en un 409 con el mensaje crudo del framework.
+        catch (CheckoutStockException ex)
+        {
+            return Conflict(new { error = "stock_insuficiente", message = ex.Message, products = ex.Products });
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Fallo de persistencia en checkout del usuario {UserId}", CurrentUserId());
+            return StatusCode(500, new { error = "error_persistencia", message = "No se pudo confirmar la compra. Intentalo de nuevo." });
+        }
     }
 
     [HttpGet("mine")]

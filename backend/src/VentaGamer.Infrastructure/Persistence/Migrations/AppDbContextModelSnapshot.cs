@@ -114,6 +114,9 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastLoginUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("LockoutEndUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -121,6 +124,13 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("RoleId")
                         .HasColumnType("int");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasDefaultValueSql("REPLACE(CONVERT(nvarchar(36), NEWID()), '-', '')");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -292,6 +302,10 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("PlacedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("RowHmac")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<decimal>("Total")
                         .HasColumnType("decimal(18,2)");
 
@@ -431,6 +445,143 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.HasIndex("Title");
 
                     b.ToTable("Products", (string)null);
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.ProductSpec", b =>
+                {
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("BoostClockGhz")
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Chipset")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ComponentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("CoolerTdpRating")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Cores")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("EfficiencyRating")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("FormFactor")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool?>("HasIntegratedGraphics")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("HeightMm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LengthMm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("M2Slots")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxCoolerHeightMm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxGpuLengthMm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxMemoryGb")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MemoryCapacityGb")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MemoryModules")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MemorySlots")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MemorySpeedMhz")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MemoryType")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("PcieVersion")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int?>("PowerWatts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RecommendedPsuWatts")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("RequiresCooler")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("SataPorts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Socket")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("StorageCapacityGb")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageInterface")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SupportedFormFactors")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("SupportedSockets")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int?>("TdpWatts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Threads")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VramGb")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductId");
+
+                    b.HasIndex("ComponentType");
+
+                    b.HasIndex("ComponentType", "MemoryType");
+
+                    b.HasIndex("ComponentType", "Socket");
+
+                    b.ToTable("ProductSpecs", (string)null);
                 });
 
             modelBuilder.Entity("VentaGamer.Domain.Entities.Role", b =>
@@ -677,6 +828,17 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("VentaGamer.Domain.Entities.ProductSpec", b =>
+                {
+                    b.HasOne("VentaGamer.Domain.Entities.Product", "Product")
+                        .WithOne("Spec")
+                        .HasForeignKey("VentaGamer.Domain.Entities.ProductSpec", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("VentaGamer.Domain.Entities.RoleHierarchy", b =>
                 {
                     b.HasOne("VentaGamer.Domain.Entities.Role", "ChildRole")
@@ -744,6 +906,11 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("VentaGamer.Domain.Entities.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.Product", b =>
+                {
+                    b.Navigation("Spec");
                 });
 
             modelBuilder.Entity("VentaGamer.Domain.Entities.Role", b =>

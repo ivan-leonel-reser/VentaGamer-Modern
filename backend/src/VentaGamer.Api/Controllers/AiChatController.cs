@@ -13,9 +13,17 @@ namespace VentaGamer.Api.Controllers;
 public class AiChatController : ControllerBase
 {
     private readonly IAiChatService _service;
-    public AiChatController(IAiChatService service) => _service = service;
+    private readonly ILogger<AiChatController> _log;
 
-    private int CurrentUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    public AiChatController(IAiChatService service, ILogger<AiChatController> log)
+    {
+        _service = service;
+        _log = log;
+    }
+
+    // Un token valido sin claim nameid da 401, no un 500 por NullReferenceException (B-4).
+    private bool TryGetCurrentUserId(out int userId)
+        => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct)
@@ -26,26 +34,32 @@ public class AiChatController : ControllerBase
 
     [HttpGet("conversations")]
     public async Task<IActionResult> List(CancellationToken ct)
-        => Ok(await _service.GetConversationsAsync(CurrentUserId(), ct));
+    {
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetConversationsAsync(userId, ct));
+    }
 
     [HttpPost("conversations")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
-        var id = await _service.CreateConversationAsync(CurrentUserId(), ct);
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        var id = await _service.CreateConversationAsync(userId, ct);
         return Created($"/api/ai/conversations/{id}", new { id });
     }
 
     [HttpGet("conversations/{id:int}/messages")]
     public async Task<IActionResult> Messages(int id, CancellationToken ct)
     {
-        try { return Ok(await _service.GetMessagesAsync(id, CurrentUserId(), ct)); }
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        try { return Ok(await _service.GetMessagesAsync(id, userId, ct)); }
         catch (AiConversationNotFoundException) { return NotFound(); }
     }
 
     [HttpDelete("conversations/{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        try { await _service.DeleteConversationAsync(id, CurrentUserId(), ct); return NoContent(); }
+        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        try { await _service.DeleteConversationAsync(id, userId, ct); return NoContent(); }
         catch (AiConversationNotFoundException) { return NotFound(); }
     }
 
@@ -73,14 +87,18 @@ public class AiChatController : ControllerBase
         [FromBody] UpdateAiConfigRequest req,
         [FromServices] ISystemSettingService settings,
         [FromServices] OllamaClient ollama,
+        [FromServices] OllamaUrlValidator urlValidator,
         CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(req.BaseUrl))
         {
-            if (!Uri.TryCreate(req.BaseUrl, UriKind.Absolute, out _))
-                return BadRequest(new { error = "url_invalida", message = "BaseUrl debe ser una URL absoluta (http://host:puerto)" });
-            await settings.SetAsync(SettingKeys.AiBaseUrl, req.BaseUrl.TrimEnd('/'),
-                "URL base donde corre Ollama (ej: http://192.168.1.10:11434)", ct);
+            // La URL se persiste y despues la usan TODAS las conversaciones: validarla
+            // contra la allowlist es lo que evita redirigir el trafico de IA a un tercero (A-5).
+            if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
+                return BadRequest(new { error = errorCode, message = UrlErrorMessage(errorCode, urlValidator) });
+
+            await settings.SetAsync(SettingKeys.AiBaseUrl, uri!.AbsoluteUri.TrimEnd('/'),
+                "URL base donde corre Ollama (debe estar en Ollama:AllowedHosts)", ct);
         }
         if (!string.IsNullOrWhiteSpace(req.Model))
             await settings.SetAsync(SettingKeys.AiModel, req.Model, "Nombre del modelo Ollama", ct);
@@ -93,28 +111,39 @@ public class AiChatController : ControllerBase
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> TestConnection(
         [FromBody] UpdateAiConfigRequest req,
-        [FromServices] OllamaClient ollama,
+        [FromServices] IHttpClientFactory httpFactory,
+        [FromServices] OllamaUrlValidator urlValidator,
         CancellationToken ct)
     {
-        // Test puntual contra una URL sin guardarla
         if (string.IsNullOrWhiteSpace(req.BaseUrl))
             return BadRequest(new { error = "url_requerida" });
 
-        if (!Uri.TryCreate(req.BaseUrl, UriKind.Absolute, out var uri))
-            return BadRequest(new { error = "url_invalida" });
+        if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
+            return BadRequest(new { error = errorCode, message = UrlErrorMessage(errorCode, urlValidator) });
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var http = httpFactory.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(5);
+
         try
         {
-            using var res = await http.GetAsync($"{uri.AbsoluteUri.TrimEnd('/')}/api/tags", ct);
-            if (!res.IsSuccessStatusCode)
-                return Ok(new { available = false, message = $"HTTP {(int)res.StatusCode}" });
-            var content = await res.Content.ReadAsStringAsync(ct);
-            return Ok(new { available = true, sample = content.Length > 200 ? content[..200] : content });
+            using var res = await http.GetAsync($"{uri!.AbsoluteUri.TrimEnd('/')}/api/tags", ct);
+            // Nunca se devuelve el cuerpo remoto ni el status exacto: seria un scanner de red interna.
+            return Ok(new { available = res.IsSuccessStatusCode, error = res.IsSuccessStatusCode ? null : "sin_respuesta_valida" });
         }
         catch (Exception ex)
         {
-            return Ok(new { available = false, message = ex.Message });
+            var correlationId = Guid.NewGuid().ToString("N")[..12];
+            _log.LogWarning(ex, "Test de conexion a Ollama fallido (correlationId={CorrelationId})", correlationId);
+            // Codigo generico: el detalle (y el timing) no vuelven al cliente (M-7).
+            return Ok(new { available = false, error = "sin_respuesta_valida", correlationId });
         }
     }
+
+    private static string UrlErrorMessage(string errorCode, OllamaUrlValidator validator) => errorCode switch
+    {
+        "esquema_no_permitido" => "Solo se admiten URLs http:// o https://",
+        "host_no_permitido" => $"El host no esta habilitado. Permitidos: {string.Join(", ", validator.AllowedHosts)}",
+        "destino_no_permitido" => "El host resuelve a una direccion de red no permitida",
+        _ => "BaseUrl debe ser una URL absoluta (http://host:puerto)",
+    };
 }

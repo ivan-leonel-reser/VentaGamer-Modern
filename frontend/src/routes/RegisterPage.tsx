@@ -4,13 +4,27 @@ import { register } from "../features/auth/auth.api";
 import { useAuthStore } from "../features/auth/auth.store";
 import { toApiError } from "../lib/api";
 import { Button } from "../components/ui/Button";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";
 import { GlitchText } from "../components/ui/GlitchText";
 import { Panel } from "../components/ui/Panel";
 
-function passwordStrength(p: string): { label: string; pct: number; tone: "red" | "magenta" | "cyan" | "green" } {
+/**
+ * Reglas del server (`RegisterRequest` en AuthDtos.cs). La validación del
+ * cliente estaba desalineada — pedía 8 caracteres cuando el backend exige 10
+ * y no validaba el formato del usuario — así que el 400 llegaba después de
+ * mandar el formulario.
+ */
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,40}$/;
+const MIN_PASSWORD_LENGTH = 10;
+
+function passwordStrength(p: string): {
+  label: string;
+  pct: number;
+  tone: "red" | "magenta" | "cyan" | "green";
+} {
   let score = 0;
-  if (p.length >= 8) score++;
+  if (p.length >= MIN_PASSWORD_LENGTH) score++;
   if (/[A-Z]/.test(p)) score++;
   if (/[a-z]/.test(p)) score++;
   if (/[0-9]/.test(p)) score++;
@@ -33,6 +47,7 @@ export function RegisterPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [language, setLanguage] = useState("es");
   const [accept, setAccept] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -40,28 +55,34 @@ export function RegisterPage() {
 
   const strength = useMemo(() => passwordStrength(password), [password]);
   const mismatch = confirm.length > 0 && password !== confirm;
+  const usernameInvalid =
+    username.length > 0 && !USERNAME_PATTERN.test(username.trim());
+  const passwordShort =
+    password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!username.trim()) return setError("Elegí un nombre de jugador.");
-    if (password.length < 8) return setError("Mínimo 8 caracteres en la contraseña.");
+    const handle = username.trim();
+    if (!handle) return setError("Elegí un nombre de jugador.");
+    if (!USERNAME_PATTERN.test(handle))
+      return setError(
+        "El usuario admite entre 3 y 40 caracteres: letras, números, punto, guion y guion bajo."
+      );
+    if (password.length < MIN_PASSWORD_LENGTH)
+      return setError(`Mínimo ${MIN_PASSWORD_LENGTH} caracteres en la contraseña.`);
     if (mismatch) return setError("Las contraseñas no coinciden.");
     if (!accept) return setError("Tenés que aceptar los términos para continuar.");
 
     setLoading(true);
     try {
-      const res = await register({
-        username: username.trim(),
-        password,
-        languageCode: language,
-      });
+      const res = await register({ username: handle, password, languageCode: language });
       setSession({
         token: res.accessToken,
         expiresAtUtc: res.expiresAtUtc,
         user: res.user,
       });
-      navigate("/");
+      navigate("/", { replace: true });
     } catch (err) {
       setError(toApiError(err).message);
     } finally {
@@ -114,9 +135,12 @@ export function RegisterPage() {
             <Field
               label="Nombre de jugador"
               required
-              hint="solo letras y números"
+              hint="3 a 40 · letras, números, . _ -"
+              error={usernameInvalid ? "formato inválido" : undefined}
             >
               <input
+                name="username"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="input font-mono"
@@ -125,14 +149,31 @@ export function RegisterPage() {
               />
             </Field>
 
-            <Field label="Contraseña" required hint="mín 8 caracteres">
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input font-mono"
-                placeholder="••••••••"
-              />
+            <Field
+              label="Contraseña"
+              required
+              hint={`mín ${MIN_PASSWORD_LENGTH} caracteres`}
+              error={passwordShort ? `faltan caracteres` : undefined}
+            >
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="new-password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input font-mono !pr-16"
+                  placeholder="••••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted hover:text-neon-cyan"
+                >
+                  {showPassword ? "ocultar" : "ver"}
+                </button>
+              </div>
               {password && (
                 <div className="mt-2">
                   <div className="h-1 bg-ink-700 overflow-hidden relative">
@@ -175,11 +216,13 @@ export function RegisterPage() {
               error={mismatch ? "no coincide" : undefined}
             >
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
+                name="confirm-password"
+                autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 className="input font-mono"
-                placeholder="••••••••"
+                placeholder="••••••••••"
               />
             </Field>
 
@@ -203,14 +246,21 @@ export function RegisterPage() {
                 className="accent-neon-cyan mt-1"
               />
               <span className="text-fg-muted">
-                Acepto los <Link to="/help#tos" className="text-neon-cyan hover:underline">términos del arcade</Link> y entiendo que mi data se guarda con HMAC-SHA256.
+                Acepto los{" "}
+                <Link to="/help#tos" className="text-neon-cyan hover:underline">
+                  términos del arcade
+                </Link>{" "}
+                y entiendo que mi data se guarda con HMAC-SHA256.
               </span>
             </label>
 
             {error && (
-              <div className="border border-neon-red/60 bg-neon-red/5 px-3 py-2 font-mono text-xs text-neon-red animate-shake-x">
-                &gt; {error}
-              </div>
+              <ErrorBanner
+                tag="REG"
+                message={error}
+                className="animate-shake-x"
+                onDismiss={() => setError(null)}
+              />
             )}
 
             <Button
