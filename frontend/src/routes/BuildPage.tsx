@@ -259,7 +259,9 @@ function BudgetMode({
                 {...control}
                 type="number"
                 min={1}
-                step={10}
+                // step="any": con un step numerico el navegador exige que el valor caiga
+                // justo en la grilla min + n*step, y rechazaba montos redondos como 1200.
+                step="any"
                 inputMode="decimal"
                 placeholder="1200"
                 value={budgetInput}

@@ -388,29 +388,34 @@ export function CatalogPage() {
                   </Link>
                 </h3>
 
-                {specChips.length > 0 && (
-                  <div className="flex flex-wrap gap-1 -mt-1">
-                    {specChips.map((chip) => (
-                      <Chip key={`${chip.label}-${chip.value}`} tone="muted">
-                        {chip.value}
-                      </Chip>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex items-end justify-between">
-                  <div>
-                    <div className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-dim">
-                      PRICE
-                    </div>
-                    <div className="font-display font-bold text-2xl text-neon-cyan text-glow-cyan">
-                      {formatPrice(p.price)}
-                    </div>
-                  </div>
+                {/* Altura reservada aunque el producto no tenga specs: si el bloque
+                    desaparece, el precio de esa card sube y queda desalineado con el
+                    resto de la fila. overflow-hidden evita que un wrap a dos lineas
+                    produzca el mismo problema al reves. */}
+                <div className="flex flex-wrap gap-1 -mt-1 h-6 overflow-hidden">
+                  {specChips.map((chip) => (
+                    <Chip key={`${chip.label}-${chip.value}`} tone="muted">
+                      {chip.value}
+                    </Chip>
+                  ))}
                 </div>
 
+                {/* mt-auto sobre el bloque completo: precio y stepper quedan pegados
+                    al fondo, asi el titulo de una o dos lineas no los mueve. */}
+                <div className="mt-auto flex flex-col gap-3">
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <div className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-dim">
+                        PRICE
+                      </div>
+                      <div className="font-display font-bold text-2xl text-neon-cyan text-glow-cyan">
+                        {formatPrice(p.price)}
+                      </div>
+                    </div>
+                  </div>
+
                 {/* Mejora 6.2: cantidad desde la grilla, con tope en el stock. */}
-                <div className="mt-auto flex items-stretch gap-2">
+                <div className="flex items-stretch gap-2">
                   <div className="flex items-center border border-line shrink-0">
                     <button
                       type="button"
@@ -446,6 +451,7 @@ export function CatalogPage() {
                   >
                     {outOfStock ? "AGOTADO" : "+ AÑADIR"}
                   </Button>
+                </div>
                 </div>
               </div>
             </article>

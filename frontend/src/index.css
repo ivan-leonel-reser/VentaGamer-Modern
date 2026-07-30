@@ -458,6 +458,15 @@ body::after {
 
 /* ----- Utility layer ----- */
 @layer utilities {
+  /* Scroll horizontal sin barra visible: lo usa el nav del header cuando los
+     items no entran, para que scrollee en vez de desbordar la pantalla. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
   .text-neon-cyan {
     color: var(--neon-cyan);
     text-shadow: 0 0 12px rgb(var(--neon-cyan-rgb) / 0.5);

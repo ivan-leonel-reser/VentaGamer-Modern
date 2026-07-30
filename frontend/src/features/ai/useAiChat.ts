@@ -16,6 +16,10 @@ export function useAiChat(conversationId: number | null) {
   const [streaming, setStreaming] = useState<StreamingState>({ status: "idle" });
   const [connectionState, setConnectionState] = useState<HubConnectionState>(HubConnectionState.Disconnected);
   const connectionRef = useRef<HubConnection | null>(null);
+  // Espejo del buffer del stream. Hace falta porque el mensaje final NO puede
+  // materializarse dentro del updater de setStreaming: React invoca los updaters
+  // dos veces en StrictMode y el mensaje terminaba duplicado en pantalla.
+  const bufferRef = useRef("");
 
   // Conectar al hub
   useEffect(() => {
@@ -31,10 +35,12 @@ export function useAiChat(conversationId: number | null) {
     setConnectionState(HubConnectionState.Connecting);
 
     conn.on("AiStreamStart", ({ messageId }: { messageId: string }) => {
+      bufferRef.current = "";
       setStreaming({ status: "streaming", messageId, buffer: "" });
     });
 
     conn.on("AiStreamToken", ({ messageId, token: tk }: { messageId: string; token: string }) => {
+      bufferRef.current += tk;
       setStreaming((s) =>
         s.status === "streaming" && s.messageId === messageId
           ? { ...s, buffer: s.buffer + tk }
@@ -42,21 +48,25 @@ export function useAiChat(conversationId: number | null) {
       );
     });
 
-    conn.on("AiStreamEnd", ({ messageId }: { messageId: string }) => {
-      setStreaming((s) => {
-        if (s.status === "streaming" && s.messageId === messageId && s.buffer) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: -Date.now(),
-              role: "assistant",
-              content: s.buffer,
-              toolName: null,
-              createdAtUtc: new Date().toISOString(),
-            },
-          ]);
-        }
-        return { status: "idle" };
+    conn.on("AiStreamEnd", () => {
+      const content = bufferRef.current;
+      bufferRef.current = "";
+      setStreaming({ status: "idle" });
+      if (!content) return;
+      setMessages((prev) => {
+        // Si el mensaje ya llego por el refetch del historial, no lo agregamos de nuevo.
+        const last = prev[prev.length - 1];
+        if (last?.role === "assistant" && last.content === content) return prev;
+        return [
+          ...prev,
+          {
+            id: -Date.now(),
+            role: "assistant",
+            content,
+            toolName: null,
+            createdAtUtc: new Date().toISOString(),
+          },
+        ];
       });
     });
 

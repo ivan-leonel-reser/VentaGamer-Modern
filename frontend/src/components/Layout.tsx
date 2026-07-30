@@ -152,15 +152,23 @@ export function Layout() {
             </span>
           </Link>
 
-          {/* Desktop nav */}
-          <nav className="hidden lg:flex items-center gap-1 ml-2" aria-label="Principal">
+          {/* Desktop nav.
+              - xl (no lg): con rol Admin son 10 items y en 1280px se apretaban.
+              - min-w-0 + overflow-x-auto: si aun asi no entran, el nav scrollea en vez
+                de desbordar el header y sacar la barra de la pantalla.
+              - whitespace-nowrap + shrink-0 en cada link: sin esto "Armá tu PC" se
+                partia en varios renglones y estiraba toda la barra. */}
+          <nav
+            className="hidden xl:flex items-center gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
+            aria-label="Principal"
+          >
             {visible.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `relative px-3 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
+                  `relative shrink-0 whitespace-nowrap px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
                     isActive ? "text-neon-cyan" : "text-fg-muted hover:text-fg"
                   }`
                 }
@@ -215,7 +223,7 @@ export function Layout() {
             )}
             <button
               type="button"
-              className="lg:hidden btn btn-ghost btn-sm"
+              className="xl:hidden btn btn-ghost btn-sm"
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={menuOpen}
@@ -230,7 +238,7 @@ export function Layout() {
         {menuOpen && (
           <div
             id={MOBILE_NAV_ID}
-            className="lg:hidden border-t border-line bg-ink-900/95 backdrop-blur-md"
+            className="xl:hidden border-t border-line bg-ink-900/95 backdrop-blur-md"
           >
             <nav className="px-4 py-3 grid grid-cols-2 gap-1" aria-label="Principal (móvil)">
               {visible.map((item) => (
