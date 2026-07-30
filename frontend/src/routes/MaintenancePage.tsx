@@ -240,9 +240,11 @@ export function MaintenancePage() {
             </p>
           )}
 
+          {/* Texto de main; tamano y contraste de la pasada de accesibilidad
+              (0.65rem sobre fg-dim no llegaba al minimo de WCAG AA). */}
           <p className="font-mono text-[0.7rem] text-fg-muted border-t border-line pt-3">
-            ALG :: <code className="text-neon-magenta">HMAC-SHA256</code> · reemplaza el
-            sistema legacy DVH/DVV
+            ALG :: <code className="text-neon-magenta">HMAC-SHA256</code> ·
+            verificación de integridad de filas críticas
           </p>
         </Panel>
       )}

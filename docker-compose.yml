@@ -20,12 +20,28 @@ services:
       retries: 10
       start_period: 30s
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ventagamer-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollamadata:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   backend:
     build:
       context: ./backend
     container_name: ventagamer-api
     depends_on:
       sqlserver:
+        condition: service_healthy
+      ollama:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
@@ -40,8 +56,13 @@ services:
       Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD es requerido - password inicial del usuario admin}"
       Cors__AllowedOrigins__0: "${FRONTEND_ORIGIN:-http://localhost:8080}"
       AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
+      Ollama__BaseUrl: "${OLLAMA_BASE_URL:-http://ollama:11434}"
+      Ollama__Model: "${OLLAMA_MODEL:-qwen2.5:3b}"
       # Allowlist anti-SSRF de la URL de Ollama configurable desde el panel admin.
+      # El indice 1 es el servicio del compose: sin el, la BaseUrl de arriba
+      # ("http://ollama:11434") seria rechazada por el propio validador.
       Ollama__AllowedHosts__0: "${OLLAMA_ALLOWED_HOST:-host.docker.internal}"
+      Ollama__AllowedHosts__1: "ollama"
       # Prender solo cuando haya terminacion TLS delante del frontend.
       Security__EnforceHttps: "${ENFORCE_HTTPS:-false}"
     ports:
@@ -58,3 +79,4 @@ services:
 
 volumes:
   sqldata:
+  ollamadata:
