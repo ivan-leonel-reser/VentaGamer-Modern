@@ -2,6 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, toApiError } from "../lib/api";
 import { useAuthStore } from "../features/auth/auth.store";
+import { Button } from "../components/ui/Button";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
+import { Spinner } from "../components/ui/Spinner";
+import { useToast } from "../components/ui/ToastProvider";
 
 type AiConfig = {
   baseUrl: string;
@@ -17,38 +22,30 @@ type TestResult = {
 };
 
 export function AiConfigPage() {
-  const hasPermission = useAuthStore((s) => s.hasPermission);
+  // El guard de `roles.write` vive en <RequirePermission> (App.tsx): sin
+  // early-return antes de los hooks (bug M3).
+  const canWrite = useAuthStore((s) => s.hasPermission("roles.write"));
   const qc = useQueryClient();
-  const [baseUrl, setBaseUrl] = useState("");
-  const [model, setModel] = useState("");
+  const toast = useToast();
   const [testResult, setTestResult] = useState<TestResult | null>(null);
-  const [savedFlash, setSavedFlash] = useState(false);
-
-  const canRead = hasPermission("roles.write");
-  const canWrite = hasPermission("roles.write");
-
-  if (!canRead) {
-    return <p className="text-red-500">No tenes permisos para esta pagina.</p>;
-  }
 
   const cfgQ = useQuery({
     queryKey: ["ai-config"],
     queryFn: async () => (await api.get<AiConfig>("/ai/config")).data,
     refetchInterval: false,
   });
+  const config = cfgQ.data;
 
-  // Cuando cargan los valores actuales, sembrar los inputs
-  useQuery({
-    queryKey: ["ai-config-seed"],
-    queryFn: async () => {
-      if (cfgQ.data) {
-        if (!baseUrl) setBaseUrl(cfgQ.data.baseUrl);
-        if (!model) setModel(cfgQ.data.model);
-      }
-      return null;
-    },
-    enabled: !!cfgQ.data,
-  });
+  /**
+   * Los inputs arrancan con lo que devuelve el server y solo pasan a estado
+   * propio cuando el usuario escribe. Antes esto era un `useQuery` fantasma
+   * cuyo `queryFn` hacía `setState` — el patrón derivado no necesita efecto.
+   */
+  const [draft, setDraft] = useState<{ baseUrl: string; model: string } | null>(null);
+  const baseUrl = draft?.baseUrl ?? config?.baseUrl ?? "";
+  const model = draft?.model ?? config?.model ?? "";
+  const setBaseUrl = (value: string) => setDraft({ baseUrl: value, model });
+  const setModel = (value: string) => setDraft({ baseUrl, model: value });
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -61,9 +58,9 @@ export function AiConfigPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["ai-config"] });
       qc.invalidateQueries({ queryKey: ["ai-status"] });
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 2500);
+      toast.success("Configuración de IA guardada", { title: "IA" });
     },
+    onError: (err) => toast.error(toApiError(err).message, { title: "IA" }),
   });
 
   const testMut = useMutation({
@@ -74,12 +71,31 @@ export function AiConfigPage() {
       return data;
     },
     onSuccess: (r) => setTestResult(r),
+    onError: (err) => toast.error(toApiError(err).message, { title: "IA" }),
   });
 
-  if (cfgQ.isLoading) return <p className="text-fg-muted">Cargando...</p>;
-  if (!cfgQ.data) return <p className="text-red-500">Error</p>;
+  if (cfgQ.isLoading)
+    return (
+      <div className="py-16 flex justify-center">
+        <Spinner label="cargando_config_ia" />
+      </div>
+    );
 
-  const cfg = cfgQ.data;
+  if (!config)
+    return (
+      <EmptyState
+        icon="⚠"
+        title="No se pudo leer la configuración de IA"
+        description="El endpoint /ai/config no respondió."
+        action={
+          <Button variant="primary" onClick={() => cfgQ.refetch()}>
+            ↻ Reintentar
+          </Button>
+        }
+      />
+    );
+
+  const cfg = config;
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -199,11 +215,6 @@ export function AiConfigPage() {
             >
               {saveMut.isPending ? "Guardando..." : "💾 Guardar"}
             </button>
-            {savedFlash && (
-              <span className="text-neon-green font-mono text-xs self-center animate-glow-pulse">
-                ✓ guardado
-              </span>
-            )}
           </div>
         )}
 
@@ -230,11 +241,7 @@ export function AiConfigPage() {
           </div>
         )}
 
-        {saveMut.isError && (
-          <div className="text-neon-red font-mono text-xs">
-            {toApiError(saveMut.error).message}
-          </div>
-        )}
+        {saveMut.isError && <ErrorBanner tag="IA" error={saveMut.error} />}
       </div>
 
       {/* Help */}

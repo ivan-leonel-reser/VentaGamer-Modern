@@ -33,6 +33,10 @@ public class AuthController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Alta publica. Siempre crea la cuenta con rol "User": el rol NO es parte del contrato (C-1).
+    /// Para crear usuarios con otro rol esta <c>POST /api/admin/users</c>.
+    /// </summary>
     [HttpPost("register")]
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
@@ -45,6 +49,11 @@ public class AuthController : ControllerBase
         catch (UsernameAlreadyExistsException ex)
         {
             return Conflict(new { error = "username_existe", message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Idioma inexistente y similares: es dato invalido del cliente, no un 500.
+            return BadRequest(new { error = "datos_invalidos", message = ex.Message });
         }
     }
 

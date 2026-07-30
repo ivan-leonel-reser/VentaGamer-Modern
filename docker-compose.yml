@@ -1,13 +1,16 @@
+# Todos los secretos vienen de .env (ver .env.example). No hay valores por defecto a proposito:
+# si falta una variable, `docker compose up` aborta con el mensaje correspondiente.
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: ventagamer-sql
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-Cambiar-Esta-Clave-1}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD es requerido - copiar .env.example a .env}"
       MSSQL_PID: "Developer"
     ports:
-      - "1434:1433"
+      # Solo loopback del host: el motor no queda expuesto a la red (C-3).
+      - "127.0.0.1:1434:1433"
     volumes:
       - sqldata:/var/opt/mssql
     healthcheck:
@@ -43,13 +46,25 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://+:8080"
-      ConnectionStrings__Default: "Server=sqlserver,1433;Database=VentaGamer;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Cambiar-Esta-Clave-1};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      # TODO seguridad: crear un login de aplicacion (db_datareader/db_datawriter + BACKUP DATABASE)
+      # y dejar de conectarse como sa.
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=VentaGamer;User Id=sa;Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD es requerido - copiar .env.example a .env};TrustServerCertificate=True;MultipleActiveResultSets=true"
       Jwt__Issuer: "VentaGamer.Api"
       Jwt__Audience: "VentaGamer.Frontend"
-      Jwt__SigningKey: "${JWT_SIGNING_KEY:-cambiar-esta-clave-jwt-minimo-32-caracteres}"
-      Jwt__AccessTokenMinutes: "60"
-      Ollama__BaseUrl: "http://ollama:11434"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY es requerido - generar con: openssl rand -base64 48}"
+      Jwt__AccessTokenMinutes: "30"
+      Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD es requerido - password inicial del usuario admin}"
+      Cors__AllowedOrigins__0: "${FRONTEND_ORIGIN:-http://localhost:8080}"
+      AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
+      Ollama__BaseUrl: "${OLLAMA_BASE_URL:-http://ollama:11434}"
       Ollama__Model: "${OLLAMA_MODEL:-qwen2.5:3b}"
+      # Allowlist anti-SSRF de la URL de Ollama configurable desde el panel admin.
+      # El indice 1 es el servicio del compose: sin el, la BaseUrl de arriba
+      # ("http://ollama:11434") seria rechazada por el propio validador.
+      Ollama__AllowedHosts__0: "${OLLAMA_ALLOWED_HOST:-host.docker.internal}"
+      Ollama__AllowedHosts__1: "ollama"
+      # Prender solo cuando haya terminacion TLS delante del frontend.
+      Security__EnforceHttps: "${ENFORCE_HTTPS:-false}"
     ports:
       - "5050:8080"
 

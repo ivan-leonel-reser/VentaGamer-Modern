@@ -9,49 +9,60 @@ import {
   type ProductCreateRequest,
 } from "../features/products/product.api";
 import type { Product } from "../features/products/product.types";
-import { useAuthStore } from "../features/auth/auth.store";
-import { toApiError } from "../lib/api";
+import { toApiError, toErrorMessage } from "../lib/api";
+import { formatPrice } from "../lib/format";
 import { productImage } from "../lib/productImage";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
+import { useConfirm } from "../components/ui/ConfirmDialog";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";
 import { Lightbox } from "../components/ui/Lightbox";
 import { Modal } from "../components/ui/Modal";
+import { Pagination } from "../components/ui/Pagination";
 import { ProductImage } from "../components/ui/ProductImage";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
+import { useToast } from "../components/ui/ToastProvider";
 
 type StockFilter = "all" | "in" | "low" | "out";
 
+const PAGE_SIZE = 20;
+
 export function AdminProductsPage() {
-  const hasPermission = useAuthStore((s) => s.hasPermission);
+  // El guard de `products.write` vive en <RequirePermission> (App.tsx). Acá NO
+  // puede haber early-return antes de los hooks: era el bug M3.
   const qc = useQueryClient();
+  const toast = useToast();
+  const confirm = useConfirm();
+
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const search = useDebouncedValue(searchInput.trim(), 350);
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [zoom, setZoom] = useState<{ src: string; caption: string } | null>(null);
 
-  if (!hasPermission("products.write")) {
-    return (
-      <EmptyState
-        icon="⊘"
-        title="Acceso restringido"
-        description="No tenés permisos para gestionar productos."
-      />
-    );
-  }
+  /**
+   * La página se guarda junto a los filtros con los que se eligió: al cambiar
+   * un filtro la clave deja de coincidir y vuelve sola a 1, sin `useEffect` +
+   * `setPage` (que dispara un render en cascada). Mismo patrón que el menú
+   * mobile del Layout.
+   */
+  const filterKey = `${search}|${category ?? ""}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ key: filterKey, page: next });
 
   const productsQ = useQuery({
     queryKey: ["admin-products", { page, search, category }],
-    queryFn: () => getProducts({ page, pageSize: 20, search, category }),
+    queryFn: () => getProducts({ page, pageSize: PAGE_SIZE, search, category }),
     placeholderData: (prev) => prev,
   });
 
@@ -63,9 +74,32 @@ export function AdminProductsPage() {
 
   const delMut = useMutation({
     mutationFn: deleteProduct,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
-    onError: (err) => setError(toApiError(err).message),
+    onSuccess: (_data, productId) => {
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.removeQueries({ queryKey: ["product", productId] });
+      toast.success("Producto eliminado del catálogo");
+    },
+    onError: (err) => setError(toErrorMessage(err)),
   });
+
+  async function askDelete(product: Product) {
+    const ok = await confirm({
+      title: "Eliminar producto",
+      resource: product.title,
+      message:
+        "Se da de baja del catálogo. Los carritos que lo tengan van a marcarlo como no disponible.",
+      confirmLabel: "▶ Eliminar producto",
+      variant: "danger",
+    });
+    if (ok) delMut.mutate(product.id);
+  }
+
+  function clearFilters() {
+    setSearchInput("");
+    setCategory(undefined);
+    setStockFilter("all");
+  }
 
   if (productsQ.isLoading)
     return (
@@ -73,10 +107,25 @@ export function AdminProductsPage() {
         <Spinner label="cargando_productos" />
       </div>
     );
-  if (!productsQ.data) return <EmptyState icon="⚠" title="Error al cargar" />;
+
+  if (!productsQ.data)
+    return (
+      <EmptyState
+        icon="⚠"
+        title="Error al cargar"
+        description="No pudimos traer el catálogo."
+        action={
+          <Button variant="primary" onClick={() => productsQ.refetch()}>
+            ↻ Reintentar
+          </Button>
+        }
+      />
+    );
+
+  const data = productsQ.data;
 
   // filtro client-side por stock (search/category van al backend)
-  const filteredItems = productsQ.data.items.filter((p) => {
+  const filteredItems = data.items.filter((p) => {
     if (stockFilter === "in") return p.stock > 0;
     if (stockFilter === "low") return p.stock > 0 && p.stock < 5;
     if (stockFilter === "out") return p.stock === 0;
@@ -88,20 +137,12 @@ export function AdminProductsPage() {
   const outStock = filteredItems.filter((p) => p.stock === 0).length;
   const lowStock = filteredItems.filter((p) => p.stock > 0 && p.stock < 5).length;
 
-  function clearFilters() {
-    setSearch("");
-    setSearchInput("");
-    setCategory(undefined);
-    setStockFilter("all");
-    setPage(1);
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="// GESTION_PRODUCTOS"
         title="Catálogo · Admin"
-        subtitle={`${productsQ.data.totalItems} productos en el sistema`}
+        subtitle={`${data.totalItems} productos en el sistema`}
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             + Nuevo producto
@@ -109,45 +150,38 @@ export function AdminProductsPage() {
         }
       />
 
-      {error && (
-        <div className="border border-neon-red/60 bg-neon-red/5 px-4 py-2 font-mono text-xs text-neon-red flex items-center justify-between">
-          <span>&gt; {error}</span>
-          <button onClick={() => setError(null)}>✕</button>
-        </div>
-      )}
+      <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       {/* Filtros */}
       <Panel padding="md" className="space-y-4">
         <form
           className="flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPage(1);
-            setSearch(searchInput.trim());
-          }}
+          onSubmit={(e) => e.preventDefault()}
         >
-          <div className="flex-1 min-w-[240px]">
-            <label className="label">Buscar</label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neon-cyan font-mono text-sm pointer-events-none">
-                ⌕
-              </span>
-              <input
-                placeholder="Título / SKU..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="input !pl-9"
-              />
-            </div>
-          </div>
-          <div className="min-w-[180px]">
-            <label className="label">Categoría</label>
+          <Field label="Buscar" className="flex-1 min-w-[240px]">
+            {(control) => (
+              <div className="relative">
+                <span
+                  aria-hidden
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-neon-cyan font-mono text-sm pointer-events-none"
+                >
+                  ⌕
+                </span>
+                <input
+                  {...control}
+                  type="search"
+                  placeholder="Título / SKU..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="input !pl-9"
+                />
+              </div>
+            )}
+          </Field>
+          <Field label="Categoría" className="min-w-[180px]">
             <select
               value={category ?? ""}
-              onChange={(e) => {
-                setCategory(e.target.value || undefined);
-                setPage(1);
-              }}
+              onChange={(e) => setCategory(e.target.value || undefined)}
               className="input"
             >
               <option value="">Todas</option>
@@ -157,10 +191,7 @@ export function AdminProductsPage() {
                 </option>
               ))}
             </select>
-          </div>
-          <Button variant="primary" type="submit">
-            ▶ Filtrar
-          </Button>
+          </Field>
           {(search || category || stockFilter !== "all") && (
             <Button variant="ghost" type="button" onClick={clearFilters}>
               Limpiar
@@ -170,12 +201,12 @@ export function AdminProductsPage() {
 
         {/* Stock filter pills */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted">
+          <span className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted">
             STOCK ::
           </span>
           {(
             [
-              { v: "all", l: `Todos · ${productsQ.data.totalItems}` },
+              { v: "all", l: `Todos · ${data.totalItems}` },
               { v: "in", l: `En stock · ${inStock}` },
               { v: "low", l: `Bajo · ${lowStock}` },
               { v: "out", l: `Agotado · ${outStock}` },
@@ -185,6 +216,7 @@ export function AdminProductsPage() {
               key={opt.v}
               type="button"
               onClick={() => setStockFilter(opt.v)}
+              aria-pressed={stockFilter === opt.v}
               className={`px-3 py-1 border font-mono text-[0.65rem] uppercase tracking-widest2 transition-all ${
                 stockFilter === opt.v
                   ? "border-neon-cyan text-neon-cyan bg-neon-cyan/5 shadow-glow-soft"
@@ -204,10 +236,15 @@ export function AdminProductsPage() {
         )}
       </Panel>
 
-      {/* Stats */}
+      {/* Stats — ojo: se calculan sobre la página actual, no sobre el total. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatTile label="Visibles" value={filteredItems.length} />
-        <StatTile label="Stock total" value={totalStock} tone="green" />
+        <StatTile label="Visibles" value={filteredItems.length} hint="en esta página" />
+        <StatTile
+          label="Stock total"
+          value={totalStock}
+          tone="green"
+          hint="en esta página"
+        />
         <StatTile label="Stock bajo" value={lowStock} tone="magenta" />
         <StatTile label="Sin stock" value={outStock} tone="red" />
       </div>
@@ -235,6 +272,7 @@ export function AdminProductsPage() {
               <tbody>
                 {filteredItems.map((p) => {
                   const img = productImage(p.imageUrl, p.category);
+                  const deleting = delMut.isPending && delMut.variables === p.id;
                   return (
                     <tr key={p.id}>
                       <td>
@@ -262,7 +300,7 @@ export function AdminProductsPage() {
                         <Chip tone="cyan">{p.category}</Chip>
                       </td>
                       <td className="text-right font-display font-bold text-neon-cyan">
-                        ${p.price.toFixed(2)}
+                        {formatPrice(p.price)}
                       </td>
                       <td className="text-center">
                         <span
@@ -279,18 +317,19 @@ export function AdminProductsPage() {
                       </td>
                       <td className="text-right whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => setEditing(p)}
                           className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-cyan hover:text-glow-cyan mr-3"
                         >
                           [editar]
                         </button>
                         <button
-                          onClick={() => {
-                            if (confirm(`Eliminar "${p.title}"?`)) delMut.mutate(p.id);
-                          }}
-                          className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-red hover:text-glow-magenta"
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => askDelete(p)}
+                          className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-red hover:text-glow-magenta disabled:opacity-40"
                         >
-                          [eliminar]
+                          [{deleting ? "..." : "eliminar"}]
                         </button>
                       </td>
                     </tr>
@@ -302,32 +341,12 @@ export function AdminProductsPage() {
         </Panel>
       )}
 
-      {productsQ.data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 pt-2 font-mono text-xs uppercase tracking-widest2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-          >
-            ← prev
-          </Button>
-          <span className="text-neon-cyan">
-            PAGE {page.toString().padStart(2, "0")} /{" "}
-            {productsQ.data.totalPages.toString().padStart(2, "0")}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setPage((p) => Math.min(productsQ.data!.totalPages, p + 1))
-            }
-            disabled={page === productsQ.data.totalPages}
-          >
-            next →
-          </Button>
-        </div>
-      )}
+      <Pagination
+        page={page}
+        totalPages={data.totalPages}
+        disabled={productsQ.isFetching}
+        onPageChange={setPage}
+      />
 
       {(creating || editing) && (
         <ProductEditor
@@ -336,12 +355,14 @@ export function AdminProductsPage() {
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={() => {
+          onSaved={(title, wasEdit) => {
             setCreating(false);
             setEditing(null);
             qc.invalidateQueries({ queryKey: ["admin-products"] });
             qc.invalidateQueries({ queryKey: ["products"] });
+            qc.invalidateQueries({ queryKey: ["product"] });
             qc.invalidateQueries({ queryKey: ["categories"] });
+            toast.success(`Producto "${title}" ${wasEdit ? "actualizado" : "creado"}`);
           }}
           onError={setError}
         />
@@ -366,7 +387,7 @@ function ProductEditor({
 }: {
   product: Product | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (title: string, wasEdit: boolean) => void;
   onError: (e: string) => void;
 }) {
   const isEdit = !!product;
@@ -379,28 +400,36 @@ function ProductEditor({
   });
   const [saving, setSaving] = useState(false);
 
+  /** `Number("")` da 0 en silencio: mantenemos el campo vacío como 0 explícito. */
+  const numeric = (raw: string) => (raw.trim() === "" ? 0 : Number(raw));
+
   async function save() {
     if (!form.title.trim()) return onError("Título requerido");
     if (!form.category.trim()) return onError("Categoría requerida");
-    if (form.price < 0) return onError("Precio no puede ser negativo");
-    if (form.stock < 0) return onError("Stock no puede ser negativo");
+    if (!Number.isFinite(form.price) || form.price < 0)
+      return onError("Precio no puede ser negativo");
+    if (!Number.isFinite(form.stock) || form.stock < 0)
+      return onError("Stock no puede ser negativo");
 
     setSaving(true);
     try {
-      if (isEdit) {
-        await updateProduct(product!.id, {
-          title: form.title,
-          category: form.category,
+      if (product) {
+        await updateProduct(product.id, {
+          title: form.title.trim(),
+          category: form.category.trim(),
           price: form.price,
           imageUrl: form.imageUrl?.trim() || null,
         });
+        onSaved(form.title.trim(), true);
       } else {
         await createProduct({
           ...form,
+          title: form.title.trim(),
+          category: form.category.trim(),
           imageUrl: form.imageUrl?.trim() || null,
         });
+        onSaved(form.title.trim(), false);
       }
-      onSaved();
     } catch (e) {
       onError(toApiError(e).message);
     } finally {
@@ -437,7 +466,7 @@ function ProductEditor({
             value={form.category}
             onChange={(e) => setForm({ ...form, category: e.target.value })}
             className="input"
-            placeholder="Consolas, Mandos, Juegos..."
+            placeholder="Procesadores, Motherboards, Consolas..."
           />
         </Field>
         <div className="grid grid-cols-2 gap-3">
@@ -445,17 +474,19 @@ function ProductEditor({
             <input
               type="number"
               step="0.01"
+              min="0"
               value={form.price}
-              onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+              onChange={(e) => setForm({ ...form, price: numeric(e.target.value) })}
               className="input"
             />
           </Field>
           <Field label="Stock" hint={isEdit ? "no editable acá" : undefined}>
             <input
               type="number"
+              min="0"
               value={form.stock}
               disabled={isEdit}
-              onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })}
+              onChange={(e) => setForm({ ...form, stock: numeric(e.target.value) })}
               className="input disabled:opacity-50"
             />
           </Field>

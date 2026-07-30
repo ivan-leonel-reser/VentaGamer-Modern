@@ -10,7 +10,9 @@ using VentaGamer.Application.Maintenance;
 using VentaGamer.Infrastructure.Audit;
 using VentaGamer.Infrastructure.Maintenance;
 using VentaGamer.Application.Carts;
+using VentaGamer.Application.Compatibility;
 using VentaGamer.Infrastructure.Admin;
+using VentaGamer.Infrastructure.Compatibility;
 using VentaGamer.Application.Orders;
 using VentaGamer.Application.Products;
 using VentaGamer.Infrastructure.Carts;
@@ -33,10 +35,16 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Fail-closed: la connection string (con credenciales) NUNCA vive en el repo.
+        // Dev: dotnet user-secrets set "ConnectionStrings:Default" "..."
+        // Prod: variable de entorno ConnectionStrings__Default
         var connStr = configuration.GetConnectionString("Default")
-            ?? throw new InvalidOperationException("ConnectionStrings:Default no configurado.");
+            ?? throw new InvalidOperationException(
+                "ConnectionStrings:Default no configurado. Definilo por user-secrets (dev) " +
+                "o por la variable de entorno ConnectionStrings__Default (prod).");
 
         services.AddHttpContextAccessor();
+        services.AddMemoryCache();
         services.AddSingleton<AuditSaveChangesInterceptor>();
 
         services.AddDbContext<AppDbContext>((sp, opts) =>
@@ -54,11 +62,17 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
         services.AddSingleton<JwtTokenService>();
+        // Revalidacion del SecurityStamp por request (con cache corto) — ver A-2.
+        services.AddScoped<TokenSecurityValidator>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddSingleton<OrderPdfGenerator>();
+        // Motor de compatibilidad de componentes de PC. Lo consumen el carrito,
+        // la pantalla /build y las tools del chatbot: una sola fuente de reglas.
+        services.AddScoped<ICompatibilityService, CompatibilityService>();
+        services.AddScoped<IComponentResolver, ComponentResolver>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IMaintenanceService, MaintenanceService>();
@@ -67,6 +81,8 @@ public static class DependencyInjection
 
         // AI chat
         services.Configure<OllamaOptions>(configuration.GetSection(OllamaOptions.SectionName));
+        // Allowlist anti-SSRF para la URL de Ollama (configurable por Ollama:AllowedHosts) — ver A-5.
+        services.AddSingleton<OllamaUrlValidator>();
         var ollamaOpts = configuration.GetSection(OllamaOptions.SectionName).Get<OllamaOptions>() ?? new OllamaOptions();
         // Sin BaseAddress fijo: la URL se resuelve dinamicamente desde SystemSettings en cada request.
         services.AddHttpClient<OllamaClient>(c =>
@@ -82,6 +98,11 @@ public static class DependencyInjection
         services.AddScoped<IAiTool, TopProductosTool>();
         services.AddScoped<IAiTool, PedidosRecientesTool>();
         services.AddScoped<IAiTool, ListarCapacidadesTool>();
+        // Tools de armado de PC: delegan en ICompatibilityService, no reimplementan reglas.
+        services.AddScoped<IAiTool, ArmarPcTool>();
+        services.AddScoped<IAiTool, VerificarCompatibilidadTool>();
+        services.AddScoped<IAiTool, BuscarCompatiblesTool>();
+        services.AddScoped<IAiTool, ExplicarComponenteTool>();
         services.AddScoped<AiToolRegistry>();
         services.AddScoped<IAiChatService, AiChatService>();
 

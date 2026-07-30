@@ -1,32 +1,37 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  AUTO_REFRESH_MS,
+  THEMES,
+  usePreferences,
+} from "../features/preferences/preferences.store";
 import { useAuthStore } from "../features/auth/auth.store";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
-import { EmptyState } from "../components/ui/EmptyState";
 import { Field } from "../components/ui/Field";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { StatTile } from "../components/ui/StatTile";
+import { useToast } from "../components/ui/ToastProvider";
 
 export function ConfigurationPage() {
-  const { user, hasPermission } = useAuthStore();
+  // Selectores de grano fino (mejora 4.5) y sin copiar permisos a estado
+  // local: si el server revoca el rol, el próximo render ya lo refleja.
+  const user = useAuthStore((s) => s.user);
   const { i18n } = useTranslation();
+  const toast = useToast();
 
-  const [theme, setTheme] = useState<"cyber" | "synthwave" | "void">("cyber");
-  const [scanlines, setScanlines] = useState(true);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-
-  if (!hasPermission("profile.read")) {
-    return (
-      <EmptyState
-        icon="⊘"
-        title="Acceso restringido"
-        description="No tenés permisos para ver la configuración."
-      />
-    );
-  }
+  /**
+   * Mejora 1.10: estos cuatro controles eran `useState` sueltos y el botón
+   * "Guardar preferencias" no tenía `onClick`. Ahora viven en el store con
+   * `persist`, se aplican al instante sobre `<html>` y se leen desde la
+   * bitácora / los pedidos (`autoRefresh`).
+   */
+  const theme = usePreferences((s) => s.theme);
+  const scanlines = usePreferences((s) => s.scanlines);
+  const reduceMotion = usePreferences((s) => s.reduceMotion);
+  const autoRefresh = usePreferences((s) => s.autoRefresh);
+  const setPreference = usePreferences((s) => s.set);
+  const resetPreferences = usePreferences((s) => s.reset);
 
   return (
     <div className="space-y-6">
@@ -56,26 +61,29 @@ export function ConfigurationPage() {
           </div>
           <h2 className="h-display text-2xl">Apariencia</h2>
           <p className="text-fg-muted text-sm">
-            Configurá el look del HUD. Cambia solo en este dispositivo.
+            Configurá el look del HUD. Se aplica al instante y solo en este
+            dispositivo.
           </p>
         </div>
 
         <Field label="Tema visual">
           <div className="grid grid-cols-3 gap-2">
-            {(["cyber", "synthwave", "void"] as const).map((t) => (
+            {THEMES.map((t) => (
               <button
-                key={t}
+                key={t.id}
                 type="button"
-                onClick={() => setTheme(t)}
+                onClick={() => setPreference("theme", t.id)}
+                aria-pressed={theme === t.id}
                 className={`px-3 py-3 border font-display uppercase text-xs tracking-widest2 transition-all ${
-                  theme === t
+                  theme === t.id
                     ? "border-neon-cyan text-neon-cyan bg-neon-cyan/5 shadow-glow-soft"
                     : "border-line text-fg-muted hover:border-neon-cyan/50"
                 }`}
               >
-                {t === "cyber" && "▣ CYBER"}
-                {t === "synthwave" && "◈ SYNTHWAVE"}
-                {t === "void" && "● VOID"}
+                <span aria-hidden>{t.icon}</span> {t.label}
+                <span className="block font-mono text-[0.6rem] normal-case tracking-normal text-fg-muted mt-1">
+                  {t.hint}
+                </span>
               </button>
             ))}
           </div>
@@ -83,21 +91,21 @@ export function ConfigurationPage() {
 
         <ToggleRow
           checked={scanlines}
-          onChange={setScanlines}
-          label="Scanlines decorativas"
-          hint="overlay tipo CRT en paneles"
+          onChange={(v) => setPreference("scanlines", v)}
+          label="Trama de fondo"
+          hint="grilla + scanlines del ambiente"
         />
         <ToggleRow
           checked={reduceMotion}
-          onChange={setReduceMotion}
+          onChange={(v) => setPreference("reduceMotion", v)}
           label="Reducir movimiento"
-          hint="desactiva glitch + glow pulse"
+          hint="desactiva glitch, flicker y glow pulse"
         />
         <ToggleRow
           checked={autoRefresh}
-          onChange={setAutoRefresh}
+          onChange={(v) => setPreference("autoRefresh", v)}
           label="Auto-refresh listas"
-          hint="recarga cada 30s en bitácora y pedidos"
+          hint={`recarga cada ${AUTO_REFRESH_MS / 1000}s en bitácora y pedidos`}
         />
       </Panel>
 
@@ -112,8 +120,8 @@ export function ConfigurationPage() {
 
         <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 font-mono text-sm">
           <Row k="Backend" v="ASP.NET Core 8 · Clean Arch" />
-          <Row k="Frontend" v="React 18 · Vite · Tailwind 3" />
-          <Row k="Auth" v="JWT · PBKDF2 · 60 min" />
+          <Row k="Frontend" v="React 19 · Vite · Tailwind 3" />
+          <Row k="Auth" v="JWT · PBKDF2 · 30 min" />
           <Row k="Idioma" v={i18n.language.toUpperCase()} />
           <Row k="Rate limit" v="ON" tone="green" />
           <Row k="Integridad" v="HMAC-SHA256" tone="cyan" />
@@ -124,15 +132,21 @@ export function ConfigurationPage() {
 
       {/* Persistencia */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-        <div className="font-mono text-xs text-fg-dim">
-          [info] Las preferencias se guardan en este dispositivo (localStorage).
-          La config a nivel servidor solo cambia desde ConfiguracionSistema.
+        <div className="font-mono text-xs text-fg-muted">
+          [info] Las preferencias se guardan solas en este dispositivo
+          (localStorage). La config a nivel servidor solo cambia desde
+          ConfiguracionSistema.
         </div>
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => location.reload()}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              resetPreferences();
+              toast.info("Preferencias restauradas a los valores por defecto");
+            }}
+          >
             Restaurar
           </Button>
-          <Button variant="primary">Guardar preferencias</Button>
         </div>
       </div>
     </div>
@@ -151,11 +165,11 @@ function ToggleRow({
   hint?: string;
 }) {
   return (
-    <label className="flex items-center justify-between gap-4 px-4 py-3 border border-line cursor-pointer hover:border-neon-cyan/50 transition-colors">
+    <div className="flex items-center justify-between gap-4 px-4 py-3 border border-line hover:border-neon-cyan/50 transition-colors">
       <div>
         <div className="font-display font-semibold">{label}</div>
         {hint && (
-          <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-dim">
+          <div className="font-mono text-[0.7rem] uppercase tracking-widest2 text-fg-muted">
             {hint}
           </div>
         )}
@@ -163,22 +177,20 @@ function ToggleRow({
       <button
         type="button"
         onClick={() => onChange(!checked)}
-        className={`relative w-12 h-6 border transition-colors ${
-          checked
-            ? "border-neon-cyan bg-neon-cyan/15"
-            : "border-line bg-ink-900"
+        className={`relative w-12 h-6 border transition-colors shrink-0 ${
+          checked ? "border-neon-cyan bg-neon-cyan/15" : "border-line bg-ink-900"
         }`}
-        aria-pressed={checked}
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
       >
         <span
           className={`absolute top-0.5 w-5 h-5 transition-all ${
-            checked
-              ? "left-[26px] bg-neon-cyan shadow-glow-soft"
-              : "left-0.5 bg-fg-muted"
+            checked ? "left-[26px] bg-neon-cyan shadow-glow-soft" : "left-0.5 bg-fg-muted"
           }`}
         />
       </button>
-    </label>
+    </div>
   );
 }
 
@@ -193,16 +205,8 @@ function Row({
 }) {
   return (
     <div className="flex items-center justify-between border-b border-line pb-2">
-      <dt className="text-fg-muted uppercase text-[0.65rem] tracking-widest2">
-        {k}
-      </dt>
-      <dd>
-        {tone ? (
-          <Chip tone={tone}>{v}</Chip>
-        ) : (
-          <span className="text-fg">{v}</span>
-        )}
-      </dd>
+      <dt className="text-fg-muted uppercase text-[0.7rem] tracking-widest2">{k}</dt>
+      <dd>{tone ? <Chip tone={tone}>{v}</Chip> : <span className="text-fg">{v}</span>}</dd>
     </div>
   );
 }

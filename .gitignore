@@ -34,3 +34,7 @@ sqldata/
 
 # Documentacion privada (no subir a GitHub)
 CLAUDE.md
+
+# Informes de auditoria de seguridad: detallan vulnerabilidades y donde estan
+# los secretos en el historial. No se publican en el repo publico.
+docs/auditoria-*/

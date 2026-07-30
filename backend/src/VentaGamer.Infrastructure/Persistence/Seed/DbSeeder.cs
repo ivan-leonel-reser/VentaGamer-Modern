@@ -59,7 +59,8 @@ public static class DbSeeder
             "products.read",
             "cart.use",
             "orders.read.own", "orders.read.all",  // ← nuevo: ve los suyos y los de todos
-            "users.register",                       // ← nuevo: ve listas
+            // "users.register" removido (A-1): habilitaba listar usuarios y era el permiso
+            // con el que un rol read-only podia auto-promoverse a Admin.
             "roles.read",
             "audit.read",
             "integrity.check",                      // ← nuevo: puede verificar integridad
@@ -74,10 +75,13 @@ public static class DbSeeder
         ("pt", "Portugues"),
     };
 
+    /// <summary>
+    /// Password del admin bootstrap SOLO para desarrollo. En produccion hay que pasar
+    /// <c>Seed:AdminPassword</c> (env var <c>Seed__AdminPassword</c>) y cambiarla al primer login.
+    /// </summary>
     public const string DefaultAdminPassword = "Admin123!";
 
-    // Usuarios demo creados al inicializar la BD (etapa 1+).
-    // En produccion el seed solo crea el admin.
+    // Usuarios demo: se crean unicamente en Development (ver parametro seedDemoUsers).
     private static readonly (string Username, string Password, string RoleName)[] DemoUsers =
     {
         ("cliente",    "Cliente123!",    "User"),
@@ -86,8 +90,19 @@ public static class DbSeeder
         ("tester",     "Tester123!",     "Tester"),
     };
 
-    public static async Task SeedAsync(AppDbContext db, ILogger logger, IPasswordHasher<AppUser> hasher, CancellationToken ct = default)
+    /// <param name="seedDemoUsers">Solo <c>true</c> en Development: crea cliente/juan/webmaster/tester.</param>
+    /// <param name="adminPassword">Password del admin bootstrap. Si viene null se usa la de desarrollo.</param>
+    public static async Task SeedAsync(
+        AppDbContext db,
+        ILogger logger,
+        IPasswordHasher<AppUser> hasher,
+        bool seedDemoUsers = false,
+        string? adminPassword = null,
+        CancellationToken ct = default)
     {
+        var usingDefaultAdminPassword = string.IsNullOrWhiteSpace(adminPassword);
+        var effectiveAdminPassword = usingDefaultAdminPassword ? DefaultAdminPassword : adminPassword!;
+
         await db.Database.MigrateAsync(ct);
 
         var changed = false;
@@ -204,34 +219,39 @@ public static class DbSeeder
         if (adminUser is null)
         {
             var admin = new AppUser("admin", "", rolesByName["Admin"].Id, spanish.Id);
-            admin.ChangePassword(hasher.HashPassword(admin, DefaultAdminPassword));
+            admin.ChangePassword(hasher.HashPassword(admin, effectiveAdminPassword));
             db.Users.Add(admin);
             await db.SaveChangesAsync(ct);
-            logger.LogWarning("Seeded admin user (default password '{Pwd}')", DefaultAdminPassword);
+            // Nunca se loguea material de credencial (M-6).
+            logger.LogWarning("Seeded admin user (password tomada de {Source})",
+                usingDefaultAdminPassword ? "el default de desarrollo — CAMBIALA" : "Seed:AdminPassword");
         }
         else if (adminUser.PasswordHash == "PENDING_IDENTITY_MIGRATION")
         {
-            adminUser.ChangePassword(hasher.HashPassword(adminUser, DefaultAdminPassword));
+            adminUser.ChangePassword(hasher.HashPassword(adminUser, effectiveAdminPassword));
             await db.SaveChangesAsync(ct);
             logger.LogWarning("Rehashed admin password from placeholder to PBKDF2");
         }
 
-        // Usuarios demo (idempotente: solo crea los que faltan)
-        foreach (var (username, password, roleName) in DemoUsers)
+        // Usuarios demo: idempotente y SOLO en Development (M-6).
+        if (seedDemoUsers)
         {
-            if (await db.Users.AnyAsync(u => u.Username == username, ct)) continue;
-            if (!rolesByName.TryGetValue(roleName, out var role))
+            foreach (var (username, password, roleName) in DemoUsers)
             {
-                logger.LogWarning("Demo user '{User}' skipped: role '{Role}' not found", username, roleName);
-                continue;
-            }
+                if (await db.Users.AnyAsync(u => u.Username == username, ct)) continue;
+                if (!rolesByName.TryGetValue(roleName, out var role))
+                {
+                    logger.LogWarning("Demo user '{User}' skipped: role '{Role}' not found", username, roleName);
+                    continue;
+                }
 
-            var user = new AppUser(username, "", role.Id, spanish.Id);
-            user.ChangePassword(hasher.HashPassword(user, password));
-            db.Users.Add(user);
-            logger.LogInformation("Seeded demo user '{User}' (role {Role}, password '{Pwd}')", username, roleName, password);
+                var user = new AppUser(username, "", role.Id, spanish.Id);
+                user.ChangePassword(hasher.HashPassword(user, password));
+                db.Users.Add(user);
+                logger.LogInformation("Seeded demo user '{User}' (role {Role})", username, roleName);
+            }
+            await db.SaveChangesAsync(ct);
         }
-        await db.SaveChangesAsync(ct);
 
         if (!await db.Translations.AnyAsync(ct))
         {
@@ -295,5 +315,9 @@ public static class DbSeeder
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Seeded {Count} demo products", demoProducts.Length);
         }
+
+        // Catalogo de componentes de PC (Product + ProductSpec). Va DESPUES del seed generico:
+        // es idempotente por Title y convive con los 20 productos demo, que quedan sin Spec.
+        await ComponentCatalogSeeder.SeedAsync(db, logger, ct);
     }
 }

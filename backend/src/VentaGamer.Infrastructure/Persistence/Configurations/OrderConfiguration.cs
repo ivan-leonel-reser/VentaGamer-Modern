@@ -14,6 +14,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         b.Property(x => x.OrderNumber).IsRequired().HasMaxLength(40);
         b.Property(x => x.Total).HasColumnType("decimal(18,2)");
 
+        // B3: sello HMAC-SHA256 en hexadecimal = 64 caracteres. Nullable para tolerar filas
+        // anteriores a la migracion (el chequeo de integridad las reporta como "sin sello").
+        b.Property(x => x.RowHmac).HasMaxLength(64);
+
         b.HasOne(x => x.User)
             .WithMany()
             .HasForeignKey(x => x.UserId)

@@ -16,6 +16,12 @@
     <PackageReference Include="QuestPDF" Version="2024.10.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Catalogo de componentes de PC: viaja dentro del assembly para que el seeder
+         funcione igual en dev, en el contenedor y en tests, sin depender de rutas. -->
+    <EmbeddedResource Include="Persistence/Seed/Data/componentes.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

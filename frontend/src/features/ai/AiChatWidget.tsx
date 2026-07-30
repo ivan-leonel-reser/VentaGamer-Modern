@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { useAuthStore } from "../auth/auth.store";
 import {
@@ -167,13 +168,14 @@ export function AiChatWidget() {
                 <div className="text-neon-red">[!] Ollama no responde</div>
                 <div className="text-fg-muted">
                   Si Ollama corre en otra PC, configura la URL en{" "}
-                  <a
-                    href="/admin/ai"
+                  {/* <a href> recargaba toda la SPA (detalle 5.7). */}
+                  <Link
+                    to="/admin/ai"
                     onClick={() => setOpen(false)}
                     className="text-neon-cyan underline hover:text-glow-cyan"
                   >
                     Config IA
-                  </a>
+                  </Link>
                   .
                 </div>
                 <details>

@@ -18,6 +18,8 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
     {
         typeof(Product), typeof(Role), typeof(Permission), typeof(RolePermission),
         typeof(RoleHierarchy), typeof(AppUser), typeof(Order),
+        // Config de sistema (incluye la URL/modelo de la IA): cambiarla es un evento de seguridad.
+        typeof(SystemSetting),
     };
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -59,6 +61,10 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
     private static string Describe(EntityEntry e)
     {
+        // Para settings el Id no dice nada: interesa QUE clave se toco (el valor nunca se loguea).
+        if (e.Entity is SystemSetting setting)
+            return $"{nameof(SystemSetting)}(Key={setting.Key})";
+
         var pk = e.Metadata.FindPrimaryKey();
         if (pk is null) return e.Entity.GetType().Name;
         var values = pk.Properties.Select(p => $"{p.Name}={e.Property(p.Name).CurrentValue}");

@@ -1,0 +1,121 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VentaGamer.Application.Compatibility;
+using VentaGamer.Domain.Enums;
+
+namespace VentaGamer.Api.Controllers;
+
+/// <summary>
+/// Motor de compatibilidad. Todos los endpoints son publicos: son consultas de catalogo,
+/// no exponen datos de usuario. Quedan bajo el rate limit global.
+/// </summary>
+[ApiController]
+[Route("api/compatibility")]
+[AllowAnonymous]
+public class CompatibilityController : ControllerBase
+{
+    private readonly ICompatibilityService _service;
+
+    public CompatibilityController(ICompatibilityService service) => _service = service;
+
+    /// <summary>Sugerencias para completar la build tras agregar un producto al carrito.</summary>
+    /// <param name="cart">Ids ya presentes en el carrito, separados por coma o repetidos.</param>
+    [HttpGet("recommendations")]
+    public async Task<IActionResult> GetRecommendations(
+        [FromQuery] int productId,
+        [FromQuery] decimal? budget = null,
+        [FromQuery] string? cart = null,
+        CancellationToken ct = default)
+    {
+        if (productId <= 0) return BadRequest(Error("Falta el parametro productId"));
+        if (budget is <= 0) return BadRequest(Error("El presupuesto tiene que ser mayor a 0"));
+
+        try
+        {
+            var result = await _service.GetRecommendationsAsync(productId, ParseIds(cart), budget, ct);
+            return Ok(result);
+        }
+        catch (CompatibilityProductNotFoundException ex)
+        {
+            return NotFound(Error(ex.Message));
+        }
+    }
+
+    /// <summary>Veredicto de una build completa: reglas violadas, advertencias y faltantes.</summary>
+    [HttpPost("check")]
+    public async Task<IActionResult> Check([FromBody] CheckBuildRequest req, CancellationToken ct)
+    {
+        if (req?.ProductIds is null || req.ProductIds.Length == 0)
+            return BadRequest(Error("Hay que mandar al menos un producto"));
+
+        if (req.ProductIds.Length > 30)
+            return BadRequest(Error("No se pueden evaluar mas de 30 productos por vez"));
+
+        var result = await _service.CheckAsync(req.ProductIds, ct);
+        return Ok(result);
+    }
+
+    /// <summary>Arma una build completa dentro del presupuesto.</summary>
+    [HttpPost("build")]
+    public async Task<IActionResult> Build([FromBody] BuildRequest req, CancellationToken ct)
+    {
+        if (req is null || req.Budget <= 0)
+            return BadRequest(Error("El presupuesto tiene que ser mayor a 0"));
+
+        var owned = req.OwnedProductIds ?? Array.Empty<int>();
+        if (owned.Length > 20)
+            return BadRequest(Error("No se pueden fijar mas de 20 productos propios"));
+
+        var result = await _service.BuildAsync(
+            req.Budget, req.UseCase ?? "gaming1080", owned, req.PreferredBrand, ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Candidatos de un tipo compatibles con TODO lo que hay en el contexto.
+    /// Es lo que alimenta el armador guiado paso a paso.
+    /// </summary>
+    [HttpGet("candidates")]
+    public async Task<IActionResult> GetCandidates(
+        [FromQuery] string type,
+        [FromQuery] string? context = null,
+        [FromQuery] decimal? maxPrice = null,
+        [FromQuery] int take = 60,
+        CancellationToken ct = default)
+    {
+        if (!TryParseType(type, out var componentType))
+            return BadRequest(Error($"Tipo de componente invalido: '{type}'. Validos: {string.Join(", ", Enum.GetNames<ComponentType>())}"));
+
+        var result = await _service.GetCandidatesAsync(componentType, ParseIds(context), maxPrice, take, ct);
+        return Ok(result);
+    }
+
+    /// <summary>Catalogo de reglas (R1..R16) para mostrarlas en la UI.</summary>
+    [HttpGet("rules")]
+    public IActionResult GetRules() =>
+        Ok(CompatibilityRuleCatalog.All.Select(kv => new { code = kv.Key.ToString(), rule = kv.Value }));
+
+    /// <summary>Casos de uso soportados por el armador por presupuesto.</summary>
+    [HttpGet("use-cases")]
+    public IActionResult GetUseCases() => Ok(_service.SupportedUseCases);
+
+    // ------------------------------------------------------------------
+
+    /// <summary>Acepta "1,2,3" y tambien ?cart=1&amp;cart=2. Ignora basura silenciosamente.</summary>
+    private static IReadOnlyList<int> ParseIds(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<int>();
+
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => int.TryParse(s, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .Take(30)
+            .ToList();
+    }
+
+    internal static bool TryParseType(string? value, out ComponentType type) =>
+        Enum.TryParse(value, ignoreCase: true, out type) && Enum.IsDefined(type);
+
+    private static object Error(string message) => new { error = "invalido", message };
+}
