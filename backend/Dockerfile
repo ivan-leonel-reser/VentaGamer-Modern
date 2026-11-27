@@ -7,7 +7,9 @@ COPY src/VentaGamer.Application/*.csproj src/VentaGamer.Application/
 COPY src/VentaGamer.Infrastructure/*.csproj src/VentaGamer.Infrastructure/
 COPY src/VentaGamer.Api/*.csproj src/VentaGamer.Api/
 
-RUN dotnet restore VentaGamer.sln
+# Se restaura solo la Api (y sus referencias): el .sln tambien lista benchmarks/ y tools/, que no
+# se copian a la imagen y hacian fallar el restore con MSB3202.
+RUN dotnet restore src/VentaGamer.Api/VentaGamer.Api.csproj
 
 COPY src/ src/
 RUN dotnet publish src/VentaGamer.Api/VentaGamer.Api.csproj -c Release -o /app /p:UseAppHost=false
@@ -17,6 +19,6 @@ WORKDIR /app
 COPY --from=build /app .
 
 ENV ASPNETCORE_URLS=http://+:8080
-EXPOSE 8080
+EXPOSE 8080 5051
 
 ENTRYPOINT ["dotnet", "VentaGamer.Api.dll"]
