@@ -32,15 +32,21 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Detras del nginx del compose el request llega desde la IP del contenedor proxy: sin esto
-// TODOS los clientes comparten una sola particion de rate limit (A-4). Las listas de proxies
-// conocidos se vacian porque la IP del contenedor de Docker es dinamica; el unico que puede
-// llegar al backend es el proxy de la red interna (el puerto no se publica al exterior).
+// Detras del nginx del compose el request llega desde la IP del contenedor proxy: sin
+// UseForwardedHeaders todos los clientes compartirian una sola particion de rate limit (A-4).
+// Etapa 13 (A2): antes se vaciaban KnownNetworks/KnownProxies y se aceptaba X-Forwarded-For de
+// CUALQUIER origen, asi que un cliente que llegaba directo al :5050 elegia su propia IP y salia
+// del rate limit. Ahora solo se confia en loopback y en redes privadas (la red de Docker), o en
+// las que se configuren en ReverseProxy:KnownNetworks; y el puerto del backend se publica solo
+// en 127.0.0.1 (ver docker-compose.yml).
+var trustedProxyNetworks = builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>()
+                           ?? ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 1; // un solo salto: el nginx propio
+    foreach (var cidr in trustedProxyNetworks)
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
 });
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());

@@ -24,7 +24,8 @@ services:
     image: ollama/ollama:latest
     container_name: ventagamer-ollama
     ports:
-      - "11434:11434"
+      # Solo loopback: Ollama no tiene autenticacion; publicado en 0.0.0.0 lo usaba cualquiera de la red.
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollamadata:/root/.ollama
     healthcheck:
@@ -68,7 +69,9 @@ services:
       # Prender solo cuando haya terminacion TLS delante del frontend.
       Security__EnforceHttps: "${ENFORCE_HTTPS:-false}"
     ports:
-      - "5050:8080"
+      # Solo loopback (A2): desde afuera se entra por el nginx del frontend. Publicado en todas las
+      # interfaces, un cliente podia saltearse el proxy y falsear X-Forwarded-For.
+      - "127.0.0.1:5050:8080"
 
   frontend:
     build:
