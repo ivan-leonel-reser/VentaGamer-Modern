@@ -6,7 +6,14 @@ public class OllamaOptions
 
     public string BaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "qwen2.5:7b";
+    /// <summary>Tope para que Ollama empiece a responder (headers) en cada llamada.</summary>
     public int TimeoutSeconds { get; set; } = 180;
+
+    /// <summary>Tope total por mensaje del usuario, sumando todas las rondas de tools (A7).</summary>
+    public int MessageTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>Si el stream pasa este tiempo sin mandar una linea, se da por colgado (A7).</summary>
+    public int StreamIdleTimeoutSeconds { get; set; } = 60;
     public double Temperature { get; set; } = 0.4;
     public int MaxToolRounds { get; set; } = 8;
     public int MaxHistoryMessages { get; set; } = 30;

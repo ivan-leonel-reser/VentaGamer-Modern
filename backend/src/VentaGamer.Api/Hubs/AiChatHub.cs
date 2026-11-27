@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -70,13 +71,14 @@ public class AiChatHub : Hub
 
             await caller.SendAsync("AiStreamEnd", new { conversationId, messageId = msgId });
         }
-        catch (AiUnavailableException ex)
+        catch (AppException ex)
         {
-            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = "ollama_offline", message = ex.Message });
+            // Errores nuestros (IA caida, tiempo agotado, conversacion ajena): el mensaje es propio y seguro.
+            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = ex.Code, message = ex.Message });
         }
-        catch (AiConversationNotFoundException ex)
+        catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
         {
-            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = "no_encontrada", message = ex.Message });
+            // El cliente se fue: no hay a quien avisarle.
         }
         catch (Exception ex)
         {

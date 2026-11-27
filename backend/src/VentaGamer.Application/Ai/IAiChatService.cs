@@ -30,6 +30,14 @@ public class AiUnavailableException : AppException
         : base("ollama_offline", ProblemKind.ServiceUnavailable, "El asistente IA no esta disponible en este momento.", inner) { }
 }
 
+/// <summary>El modelo no termino a tiempo (tope por mensaje o se quedo sin mandar nada).</summary>
+public class AiTimeoutException : AppException
+{
+    public AiTimeoutException(Exception? inner = null)
+        : base("ia_tiempo_agotado", ProblemKind.ServiceUnavailable,
+               "El asistente tardo demasiado en responder. Proba con una pregunta mas corta.", inner) { }
+}
+
 public class AiConversationNotFoundException : AppException
 {
     public AiConversationNotFoundException()
