@@ -10,14 +10,18 @@ namespace VentaGamer.Api.Controllers;
 /// <summary>
 /// Autenticacion. El JWT (30 min) va en el cuerpo y el cliente lo guarda en memoria; el refresh
 /// token (14 dias, rotativo) viaja SOLO en una cookie HttpOnly + SameSite=Strict acotada a
-/// /api/auth: JavaScript no puede leerla (XSS no la roba) y otro sitio no puede mandarla (CSRF).
+/// /api: JavaScript no puede leerla (XSS no la roba) y otro sitio no puede mandarla (CSRF).
+/// Path=/api (y no /api/auth) para que llegue tambien a la ruta versionada /api/v1/auth/refresh.
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
     public const string RefreshCookie = "vg_refresh";
-    private const string RefreshCookiePath = "/api/auth";
+    private const string RefreshCookiePath = "/api";
+
+    /// <summary>Path de las cookies emitidas antes de habilitar /api/v1: se borran al rotar o salir.</summary>
+    private const string LegacyRefreshCookiePath = "/api/auth";
 
     private readonly IAuthService _auth;
 
@@ -78,6 +82,7 @@ public class AuthController : ControllerBase
 
     private AuthResponse WithCookie(AuthSession session)
     {
+        DeleteLegacyCookie();
         Response.Cookies.Append(RefreshCookie, session.RefreshToken, new CookieOptions
         {
             HttpOnly = true,
@@ -90,11 +95,23 @@ public class AuthController : ControllerBase
         return session.Response;
     }
 
-    private void ClearCookie() => Response.Cookies.Delete(RefreshCookie, new CookieOptions
+    private void ClearCookie()
+    {
+        DeleteLegacyCookie();
+        Response.Cookies.Delete(RefreshCookie, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Strict,
+            Path = RefreshCookiePath,
+        });
+    }
+
+    private void DeleteLegacyCookie() => Response.Cookies.Delete(RefreshCookie, new CookieOptions
     {
         HttpOnly = true,
         Secure = Request.IsHttps,
         SameSite = SameSiteMode.Strict,
-        Path = RefreshCookiePath,
+        Path = LegacyRefreshCookiePath,
     });
 }

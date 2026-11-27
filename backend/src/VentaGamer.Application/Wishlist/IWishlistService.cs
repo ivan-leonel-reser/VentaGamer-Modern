@@ -72,5 +72,5 @@ public class WishlistProductNotFoundException : AppException
 public class TooManySavedBuildsException : AppException
 {
     public TooManySavedBuildsException(int max)
-        : base("demasiados_armados", ProblemKind.Conflict, $"Podes guardar hasta {max} armados: borra alguno para guardar otro") { }
+        : base("demasiados_armados", ProblemKind.Conflict, $"Podés guardar hasta {max} armados: borrá alguno para guardar otro") { }
 }

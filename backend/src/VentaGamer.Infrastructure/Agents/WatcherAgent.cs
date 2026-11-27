@@ -72,11 +72,11 @@ public sealed partial class WatcherAgent : IOutboxHandler
 
             var pct = before > 0 ? (before - e.NewPrice) / before : 0;
             var reason = w.TargetPrice is { } target
-                ? string.Create(CultureInfo.InvariantCulture, $"Llego a tu precio objetivo de US$ {target:N2}.")
-                : string.Create(CultureInfo.InvariantCulture, $"Bajo {Math.Round(pct * 100):0}% desde la ultima vez que lo viste.");
+                ? string.Create(CultureInfo.InvariantCulture, $"Llegó a tu precio objetivo de US$ {target:N2}.")
+                : string.Create(CultureInfo.InvariantCulture, $"Bajó {Math.Round(pct * 100):0}% desde la última vez que lo viste.");
             created.Add(Notify(w, message.Id, "wishlist.price",
-                $"Bajo de precio: {w.Product.Title}",
-                string.Create(CultureInfo.InvariantCulture, $"Paso de US$ {before:N2} a US$ {e.NewPrice:N2}. {reason}")));
+                $"Bajó de precio: {w.Product.Title}",
+                string.Create(CultureInfo.InvariantCulture, $"Pasó de US$ {before:N2} a US$ {e.NewPrice:N2}. {reason}")));
         }
         // Aunque no se avise a nadie, la memoria (LastSeenPrice) cambio: se guarda igual.
         if (created.Count == 0 && watchers.Count > 0) await _db.SaveChangesAsync(ct);
@@ -97,8 +97,8 @@ public sealed partial class WatcherAgent : IOutboxHandler
         {
             if (!w.ObserveStock(levels[w.ProductId]) || !w.Product.IsActive) continue;
             created.Add(Notify(w, message.Id, "wishlist.stock",
-                $"Volvio el stock: {w.Product.Title}",
-                $"Hay {levels[w.ProductId]} unidad(es) disponibles. Lo seguias porque estaba agotado."));
+                $"Volvió el stock: {w.Product.Title}",
+                $"Hay {levels[w.ProductId]} unidad(es) disponibles. Lo seguías porque estaba agotado."));
         }
         if (created.Count == 0 && watchers.Count > 0) await _db.SaveChangesAsync(ct);
         return created;

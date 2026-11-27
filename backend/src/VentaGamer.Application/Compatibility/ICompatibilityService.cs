@@ -78,5 +78,5 @@ public class CompatibilityProductNotFoundException : AppException
 public class OptimizerBusyException : AppException
 {
     public OptimizerBusyException()
-        : base("optimizador_ocupado", ProblemKind.ServiceUnavailable, "El optimizador esta ocupado: proba de nuevo en unos segundos") { }
+        : base("optimizador_ocupado", ProblemKind.ServiceUnavailable, "El optimizador está ocupado: probá de nuevo en unos segundos") { }
 }

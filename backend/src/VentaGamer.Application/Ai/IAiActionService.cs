@@ -32,6 +32,6 @@ public class AiActionNotPendingException : AppException
 {
     public AiActionNotPendingException(string status)
         : base("accion_no_pendiente", ProblemKind.Conflict, status == "Expired"
-            ? "La propuesta vencio: pedile al asistente que la arme de nuevo"
+            ? "La propuesta venció: pedile al asistente que la arme de nuevo"
             : $"La propuesta ya fue resuelta ({status})") { }
 }

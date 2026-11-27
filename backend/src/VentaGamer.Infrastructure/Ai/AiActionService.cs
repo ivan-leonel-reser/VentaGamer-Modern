@@ -48,7 +48,7 @@ public sealed class AiActionService : IAiActionService
         await ExpireStaleAsync(userId, ct);
         var pending = await _db.AiPendingActions.CountAsync(a => a.UserId == userId && a.Status == AiActionStatus.Pending, ct);
         if (pending >= MaxPendingPerUser)
-            throw new RequestValidationException("Hay demasiadas propuestas sin responder: confirma o rechaza las que estan en pantalla", "demasiadas_propuestas");
+            throw new RequestValidationException("Hay demasiadas propuestas sin responder: confirmá o rechazá las que están en pantalla", "demasiadas_propuestas");
 
         // El resumen lo arma el SERVIDOR con datos de la BD, no el texto del modelo.
         var summary = string.Create(CultureInfo.InvariantCulture,

@@ -95,7 +95,7 @@ public static class ApiProblems
         if (pd.Title is null || pd.Title == ReasonPhrases.GetReasonPhrase(status))
             pd.Title = TitleFor(status);
         else if (pd.Title is "One or more validation errors occurred.")
-            pd.Title = "Hay datos invalidos";
+            pd.Title = "Hay datos inválidos";
         pd.Instance ??= $"{ctx.HttpContext.Request.Method} {ctx.HttpContext.Request.Path}";
 
         // Las claves de "errors" salen con el nombre JSON (camelCase), igual que los campos que

@@ -69,10 +69,10 @@ public sealed class OrderNotificationsHandler : IOutboxHandler
             (title, body) = e.To switch
             {
                 OrderStatus.Paid => ($"Pago acreditado: {e.OrderNumber}", "Ya estamos preparando tu pedido."),
-                OrderStatus.Shipped => ($"Tu pedido {e.OrderNumber} esta en camino", "Lo despachamos. Revisa el detalle para seguirlo."),
+                OrderStatus.Shipped => ($"Tu pedido {e.OrderNumber} está en camino", "Lo despachamos. Revisá el detalle para seguirlo."),
                 OrderStatus.Delivered => ($"Pedido {e.OrderNumber} entregado", "¡Que lo disfrutes! Si algo no anda, escribinos."),
-                OrderStatus.Cancelled => ($"Pedido {e.OrderNumber} cancelado", "El stock se libero. Si no fuiste vos, escribinos."),
-                _ => ($"Tu pedido {e.OrderNumber} cambio de estado", $"Estado nuevo: {e.To}."),
+                OrderStatus.Cancelled => ($"Pedido {e.OrderNumber} cancelado", "El stock se liberó. Si no fuiste vos, escribinos."),
+                _ => ($"Tu pedido {e.OrderNumber} cambió de estado", $"Estado nuevo: {e.To}."),
             };
         }
 
