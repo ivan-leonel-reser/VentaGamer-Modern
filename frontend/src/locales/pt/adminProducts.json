@@ -1,0 +1,63 @@
+{
+  "eyebrow": "// Produtos",
+  "title": "Catálogo · Administração",
+  "subtitle_one": "{{count}} produto no catálogo",
+  "subtitle_other": "{{count}} produtos no catálogo",
+  "new": "Novo produto",
+  "loading": "Carregando produtos…",
+  "errorTitle": "Não foi possível carregar o catálogo",
+  "errorDescription": "O servidor não respondeu. Tente novamente.",
+  "searchPlaceholder": "Título ou SKU…",
+  "chipQuery": "Busca · {{value}}",
+  "chipCategory": "Categoria · {{value}}",
+  "stock": {
+    "legend": "Estoque",
+    "all": "Todos · {{count}}",
+    "in": "Com estoque · {{count}}",
+    "low": "Baixo · {{count}}",
+    "out": "Esgotados · {{count}}"
+  },
+  "stats": {
+    "visible": "Visíveis",
+    "thisPage": "nesta página",
+    "totalStock": "Estoque total",
+    "lowStock": "Estoque baixo",
+    "outOfStock": "Sem estoque"
+  },
+  "emptyTitle": "Sem resultados",
+  "emptyDescription": "Nenhum produto com esses filtros. Tente uma busca mais ampla.",
+  "caption": "Produtos do catálogo",
+  "colImage": "Imagem",
+  "zoomAria": "Ampliar a imagem de {{title}}",
+  "editAria": "Editar {{title}}",
+  "deleteAria": "Excluir {{title}}",
+  "fields": {
+    "title": "Produto",
+    "category": "Categoria",
+    "price": "Preço",
+    "priceUsd": "Preço (USD)",
+    "stock": "Estoque",
+    "imageUrl": "URL da imagem"
+  },
+  "createTitle": "Novo produto",
+  "editTitle": "Editar produto",
+  "stockReadonly": "É ajustado pelas compras",
+  "imageHint": "Opcional: sem ela, usamos uma imagem da categoria",
+  "validation": {
+    "title": "Escreva o nome do produto.",
+    "category": "Informe a categoria.",
+    "price": "O preço não pode ser negativo.",
+    "stock": "O estoque não pode ser negativo."
+  },
+  "delete": {
+    "title": "Excluir produto",
+    "message": "Ele sai do catálogo. Os carrinhos que o tiverem vão mostrá-lo como indisponível.",
+    "confirm": "Excluir produto"
+  },
+  "toast": {
+    "created": "«{{title}}» foi criado",
+    "updated": "«{{title}}» foi atualizado",
+    "deleted": "«{{title}}» foi removido do catálogo",
+    "deleteFailed": "Não foi possível excluir «{{title}}»"
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "audit": {
+    "eyebrow": "// Audit log",
+    "title": "Audit log",
+    "subtitle": "Every important operation is recorded automatically",
+    "filtersLabel": "Audit log filters",
+    "fields": {
+      "user": "User",
+      "module": "Module",
+      "from": "From",
+      "to": "To"
+    },
+    "moduleHint": "For example: Product, Role, AppUser",
+    "filter": "Filter",
+    "loading": "Loading the audit log…",
+    "errorTitle": "The audit log couldn't be read",
+    "errorDescription": "The server rejected the request or didn't respond. Please try again.",
+    "summary_one": "{{total}} event · page {{page}} of {{pages}}",
+    "summary_other": "{{total}} events · page {{page}} of {{pages}}",
+    "autoRefresh": "auto-refreshing",
+    "emptyTitle": "No events",
+    "emptyDescription": "There are no records with the applied filters.",
+    "caption": "Recorded events",
+    "cols": {
+      "date": "Date (UTC)",
+      "event": "Event"
+    },
+    "kinds": {
+      "create": "Created",
+      "update": "Changed",
+      "delete": "Deleted",
+      "other": "Entry"
+    }
+  },
+  "maintenance": {
+    "eyebrow": "// Maintenance",
+    "title": "Maintenance",
+    "subtitle": "Backups and integrity checks",
+    "backup": {
+      "title": "Backups",
+      "create": "Create backup",
+      "creating": "Creating the backup…",
+      "created": "Backup {{file}} was created",
+      "loading": "Loading backups…",
+      "count": "Backups",
+      "totalSize": "Total size",
+      "last": "Latest",
+      "caption": "Generated backups",
+      "colFile": "File",
+      "colSize": "Size",
+      "empty": "No backups have been created yet."
+    },
+    "integrity": {
+      "title": "Data integrity",
+      "description": "Compares the HMAC-SHA256 signature of critical rows to detect changes made outside the system.",
+      "run": "Check integrity",
+      "running": "Checking…",
+      "rows": "Rows checked",
+      "mismatches": "Mismatches",
+      "computed": "Computed",
+      "ok": "All good: no tampering was detected.",
+      "findings": "Findings",
+      "row": "row #{{id}}",
+      "idle": "Run the check to review the critical rows.",
+      "okToast_one": "{{count}} row checked, no tampering",
+      "okToast_other": "{{count}} rows checked, no tampering",
+      "mismatchToast_one": "{{count}} mismatch detected",
+      "mismatchToast_other": "{{count}} mismatches detected"
+    }
+  },
+  "config": {
+    "eyebrow": "// Preferences",
+    "title": "Settings",
+    "subtitle": "Your preferences on this device",
+    "account": "Your account",
+    "permissions": "Permissions",
+    "permissionsHint": "from your role",
+    "appearance": "Appearance",
+    "appearanceHint": "Applied instantly and only on this device.",
+    "theme": "Visual theme",
+    "themes": {
+      "cyber": { "label": "Cyber", "hint": "Neon cyan and magenta" },
+      "synthwave": { "label": "Synthwave", "hint": "Violet sunset" },
+      "void": { "label": "Void", "hint": "Dark and understated" }
+    },
+    "scanlines": "Background pattern",
+    "scanlinesHint": "Ambient grid and lines",
+    "reduceMotion": "Reduce motion",
+    "reduceMotionHint": "Turns off the glitch, flicker and animated glows",
+    "autoRefresh": "Auto-refresh lists",
+    "autoRefreshHint": "Reloads the audit log and orders every {{seconds}} s",
+    "languageHint": "Changes the language of the whole store.",
+    "storageInfo": "Preferences are saved automatically on this device.",
+    "reset": "Restore defaults",
+    "resetDone": "Preferences were restored to their defaults"
+  },
+  "help": {
+    "eyebrow": "// Help",
+    "title": "Help",
+    "subtitle": "Quick guide to the store and support channels",
+    "quickTitle": "Shortcuts",
+    "quick": {
+      "catalog": "Browse products",
+      "build": "Build a compatible PC",
+      "cart": "What you're about to buy",
+      "orders": "History and receipts"
+    },
+    "faqTitle": "Frequently asked questions",
+    "faqCount_one": "{{count}} question",
+    "faqCount_other": "{{count}} questions",
+    "faq": {
+      "account": {
+        "q": "How do I create an account?",
+        "a": "Tap “Create account” on the sign-in screen. You only need a username and a password of at least 10 characters."
+      },
+      "cart": {
+        "q": "How do I add something to the cart?",
+        "a": "Sign in, open the catalog and tap “Add” on any product in stock."
+      },
+      "builder": {
+        "q": "How do I know the parts are compatible?",
+        "a": "Use the PC builder: it only offers parts that fit what you already picked and warns you when something is a tight fit."
+      },
+      "receipt": {
+        "q": "Where do I download the receipt?",
+        "a": "In “My orders”, open the order details and tap “Download PDF”."
+      },
+      "admin": {
+        "q": "Why can't I see the admin panel?",
+        "a": "Your role doesn't include those permissions. Ask an administrator to assign you the right role."
+      },
+      "session": {
+        "q": "Why do I have to sign in again?",
+        "a": "Your session renews itself while you use the store. If you were away for a long time or signed out on another device, you'll need to sign in again."
+      },
+      "install": {
+        "q": "Can I install the store on my phone?",
+        "a": "Yes. In your browser choose “Add to home screen” or “Install app”. The catalog stays available even when you're offline."
+      }
+    },
+    "shortcutsTitle": "Keyboard shortcuts",
+    "shortcuts": {
+      "esc": "Close the open window",
+      "tab": "Move between controls",
+      "enter": "Confirm the main action",
+      "arrows": "Switch tabs"
+    },
+    "termsTitle": "Terms and conditions",
+    "terms1": "VentaGamer is an academic project: prices and stock are for demonstration and purchases don't charge real money.",
+    "terms2": "We store your username, your language and your order history only so the store works. Your password is stored encrypted and we never see it.",
+    "supportTitle": "Need help from a person?",
+    "supportDescription": "Write to us and someone on the team will answer within 24 business hours.",
+    "supportEmail": "Email support",
+    "reportBug": "Report a problem",
+    "newTab": "(opens in a new tab)"
+  },
+  "home": {
+    "eyebrow": "Hardware and gaming",
+    "heroLine1": "Build your rig",
+    "heroLine2": "without mistakes",
+    "heroDescription": "Components, peripherals and consoles with compatibility checks: pick the parts and we'll tell you if something doesn't fit before you buy.",
+    "browse": "Browse the catalog",
+    "build": "Build my PC",
+    "howItWorks": "How it works",
+    "categoriesTitle": "Categories",
+    "seeAll": "See all",
+    "noCategories": "There are no categories yet.",
+    "featuredTitle": "Featured",
+    "price": "Price:",
+    "ctaTitle": "Ready to level up?",
+    "ctaDescription": "Create your account to keep your cart, track your orders and download receipts."
+  },
+  "aiConfig": {
+    "eyebrow": "// Assistant",
+    "title": "Assistant settings",
+    "subtitle": "Choose which model server the GG assistant connects to. Changes apply without restarting.",
+    "loading": "Loading the settings…",
+    "errorTitle": "The assistant settings couldn't be read",
+    "errorDescription": "The server didn't respond. Please try again.",
+    "currentTitle": "Current status",
+    "connection": "Connection",
+    "availableModels": "Available models",
+    "fields": {
+      "baseUrl": "Server URL",
+      "model": "Model"
+    },
+    "baseUrlHint": "IP and port if it runs on another PC, no trailing slash",
+    "modelHint": "Pick one with tool support, such as qwen2.5:7b",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "The server responds.",
+    "testKo": "The server doesn't respond.",
+    "testFailed": "The connection couldn't be tested",
+    "saved": "The assistant settings were saved",
+    "readOnly": "Read only: you're not allowed to edit these settings.",
+    "installTitle": "How to install the model server on another PC",
+    "install1": "On the PC that will run the models:",
+    "install2": "To make it reachable from the network:",
+    "install3": "Enter http://<that-pc-ip>:11434 here and tap “Test connection”."
+  }
+}

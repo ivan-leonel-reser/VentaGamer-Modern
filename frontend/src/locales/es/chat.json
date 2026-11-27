@@ -1,0 +1,38 @@
+{
+  "open": "Abrir el asistente GG",
+  "close": "Cerrar el asistente",
+  "fabHint": "Asistente GG",
+  "title": "GG · Asistente",
+  "newConversation": "Nueva",
+  "historyLabel": "Conversación con el asistente",
+  "unavailableTitle": "El asistente no está disponible",
+  "unavailableDescription": "El modelo de IA no responde en este momento. Volvemos a probar solos cada pocos segundos.",
+  "configureLink": "Revisar la configuración del asistente",
+  "emptyTitle": "¿En qué te ayudo?",
+  "emptyHint": "Probá con «armame una PC gamer de 1500 dólares», «¿qué placas van con un Ryzen 7 7700X?» o «mis pedidos».",
+  "inputLabel": "Mensaje para el asistente",
+  "placeholder": "Escribí tu pregunta…",
+  "placeholderOffline": "Esperando al asistente…",
+  "send": "Enviar mensaje",
+  "you": "Vos",
+  "assistant": "GG",
+  "typing": "escribiendo",
+  "sending": "enviando",
+  "failed": "No se envió.",
+  "discard": "Descartar",
+  "status": {
+    "online": "En línea",
+    "modelOffline": "Modelo no disponible",
+    "connecting": "Conectando…",
+    "reconnecting": "Reconectando…",
+    "disconnected": "Sin conexión",
+    "reconnect": "Reconectar"
+  },
+  "errors": {
+    "generic": "El asistente no pudo responder. Probá de nuevo.",
+    "connectionLost": "Se cortó la conexión mientras respondía. Reintentá el mensaje.",
+    "notConnected": "No hay conexión con el asistente. Tu mensaje quedó guardado para reintentarlo.",
+    "sendFailed": "No pudimos enviar el mensaje. Podés reintentarlo.",
+    "createFailed": "No se pudo abrir una conversación nueva"
+  }
+}

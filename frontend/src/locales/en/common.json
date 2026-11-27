@@ -1,0 +1,52 @@
+{
+  "appName": "VentaGamer",
+  "processing": "Processing…",
+  "loading": "Loading…",
+  "close": "Close",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "edit": "Edit",
+  "create": "Create",
+  "back": "Back",
+  "retry": "Retry",
+  "reload": "Reload",
+  "search": "Search",
+  "clear": "Clear",
+  "apply": "Apply",
+  "yes": "Yes",
+  "no": "No",
+  "all": "All",
+  "none": "None",
+  "optional": "optional",
+  "required": "(required)",
+  "dismissError": "Dismiss error",
+  "imageUnavailable": "Image not available",
+  "lightbox": {
+    "label": "Enlarged image",
+    "close": "Close enlarged view"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "previousAria": "Previous page",
+    "nextAria": "Next page",
+    "status": "Page {{page}} of {{total}}"
+  },
+  "toast": {
+    "success": "Done",
+    "error": "Error",
+    "info": "Notice",
+    "dismiss": "Close notification"
+  },
+  "confirm": {
+    "title": "Confirm this action?",
+    "confirm": "Confirm",
+    "tag": "// Confirmation required",
+    "dangerTag": "// Destructive action",
+    "message": "Review the details before continuing.",
+    "dangerMessage": "This action cannot be undone."
+  },
+  "closeWithEsc": "Close (Esc)"
+}

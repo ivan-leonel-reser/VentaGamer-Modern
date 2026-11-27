@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 export type ToastTone = "success" | "error" | "info";
 
@@ -7,13 +8,6 @@ type Props = {
   message: ReactNode;
   /** Titulo opcional arriba del mensaje. */
   title?: string;
-  /**
-   * `true` (default) ⇒ se posiciona solo, fijo abajo a la derecha
-   * POR ENCIMA del boton flotante del chat GG (`bottom-24`).
-   * El `ToastProvider` lo renderiza con `floating={false}` porque el
-   * contenedor de la cola ya se encarga de la posicion.
-   */
-  floating?: boolean;
   /** Marca la animacion de salida (la maneja el provider). */
   leaving?: boolean;
   onDismiss?: () => void;
@@ -44,24 +38,27 @@ const toneStyles: Record<
   },
 };
 
+/**
+ * Un toast. No declara `role`/`aria-live` propio: lo anuncia la live region
+ * del `ToastProvider` (`status` para ok/info, `alert` para errores). Tener
+ * una region adentro de otra hacia que se anunciara dos veces.
+ */
 export function Toast({
   tone = "info",
   message,
   title,
-  floating = true,
   leaving = false,
   onDismiss,
   className = "",
 }: Props) {
+  const { t } = useTranslation();
   const style = toneStyles[tone];
 
   return (
     <div
-      role="status"
-      aria-live="polite"
       className={`panel corners px-4 py-3 min-w-[280px] max-w-[min(92vw,26rem)] flex items-start gap-3 ${
         leaving ? "toast-leave" : "toast-enter"
-      } ${floating ? "fixed bottom-24 right-6 z-[70]" : ""} ${className}`}
+      } ${className}`}
       style={{ borderColor: style.border, boxShadow: style.shadow }}
     >
       <span
@@ -71,6 +68,7 @@ export function Toast({
         {style.tag}
       </span>
       <div className="min-w-0 flex-1">
+        <span className="sr-only">{t(`common.toast.${tone}`)}: </span>
         {title && (
           <div className="font-display text-[0.72rem] uppercase tracking-widest2 text-fg mb-0.5">
             {title}
@@ -82,10 +80,10 @@ export function Toast({
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Cerrar notificacion"
-          className="shrink-0 font-mono text-xs text-fg-muted hover:text-neon-magenta transition-colors"
+          aria-label={t("common.toast.dismiss")}
+          className="shrink-0 inline-flex items-center justify-center min-h-[24px] min-w-[24px] font-mono text-xs text-fg-muted hover:text-neon-magenta transition-colors"
         >
-          ✕
+          <span aria-hidden>✕</span>
         </button>
       )}
     </div>

@@ -1,0 +1,201 @@
+{
+  "audit": {
+    "eyebrow": "// Bitácora",
+    "title": "Bitácora",
+    "subtitle": "Cada operación importante queda registrada automáticamente",
+    "filtersLabel": "Filtros de la bitácora",
+    "fields": {
+      "user": "Usuario",
+      "module": "Módulo",
+      "from": "Desde",
+      "to": "Hasta"
+    },
+    "moduleHint": "Por ejemplo: Product, Role, AppUser",
+    "filter": "Filtrar",
+    "loading": "Cargando la bitácora…",
+    "errorTitle": "No se pudo leer la bitácora",
+    "errorDescription": "El servidor rechazó la consulta o no respondió. Probá de nuevo.",
+    "summary_one": "{{total}} evento · página {{page}} de {{pages}}",
+    "summary_other": "{{total}} eventos · página {{page}} de {{pages}}",
+    "autoRefresh": "se actualiza sola",
+    "emptyTitle": "Sin eventos",
+    "emptyDescription": "No hay registros con los filtros aplicados.",
+    "caption": "Eventos registrados",
+    "cols": {
+      "date": "Fecha (UTC)",
+      "event": "Evento"
+    },
+    "kinds": {
+      "create": "Alta",
+      "update": "Cambio",
+      "delete": "Baja",
+      "other": "Registro"
+    }
+  },
+  "maintenance": {
+    "eyebrow": "// Mantenimiento",
+    "title": "Mantenimiento",
+    "subtitle": "Copias de seguridad y verificación de integridad",
+    "backup": {
+      "title": "Copias de seguridad",
+      "create": "Crear copia",
+      "creating": "Generando la copia…",
+      "created": "Se generó la copia {{file}}",
+      "loading": "Cargando copias…",
+      "count": "Copias",
+      "totalSize": "Tamaño total",
+      "last": "Última",
+      "caption": "Copias de seguridad generadas",
+      "colFile": "Archivo",
+      "colSize": "Tamaño",
+      "empty": "Todavía no hay copias generadas."
+    },
+    "integrity": {
+      "title": "Integridad de datos",
+      "description": "Compara la firma HMAC-SHA256 de las filas críticas para detectar cambios hechos por fuera del sistema.",
+      "run": "Verificar integridad",
+      "running": "Verificando…",
+      "rows": "Filas verificadas",
+      "mismatches": "Diferencias",
+      "computed": "Calculado",
+      "ok": "Todo en orden: no se detectaron alteraciones.",
+      "findings": "Hallazgos",
+      "row": "fila #{{id}}",
+      "idle": "Ejecutá la verificación para revisar las filas críticas.",
+      "okToast_one": "{{count}} fila verificada, sin alteraciones",
+      "okToast_other": "{{count}} filas verificadas, sin alteraciones",
+      "mismatchToast_one": "Se detectó {{count}} diferencia",
+      "mismatchToast_other": "Se detectaron {{count}} diferencias"
+    }
+  },
+  "config": {
+    "eyebrow": "// Preferencias",
+    "title": "Configuración",
+    "subtitle": "Tus preferencias en este dispositivo",
+    "account": "Tu cuenta",
+    "permissions": "Permisos",
+    "permissionsHint": "según tu rol",
+    "appearance": "Apariencia",
+    "appearanceHint": "Se aplica al instante y solo en este dispositivo.",
+    "theme": "Tema visual",
+    "themes": {
+      "cyber": { "label": "Cyber", "hint": "Cian y magenta neón" },
+      "synthwave": { "label": "Synthwave", "hint": "Atardecer violeta" },
+      "void": { "label": "Void", "hint": "Oscuro y sobrio" }
+    },
+    "scanlines": "Trama de fondo",
+    "scanlinesHint": "Grilla y líneas del ambiente",
+    "reduceMotion": "Reducir movimiento",
+    "reduceMotionHint": "Desactiva el glitch, el parpadeo y los brillos animados",
+    "autoRefresh": "Actualizar listas solas",
+    "autoRefreshHint": "Recarga cada {{seconds}} s la bitácora y los pedidos",
+    "languageHint": "Cambia el idioma de toda la tienda.",
+    "storageInfo": "Las preferencias se guardan solas en este dispositivo.",
+    "reset": "Restaurar valores",
+    "resetDone": "Se restauraron las preferencias por defecto"
+  },
+  "help": {
+    "eyebrow": "// Ayuda",
+    "title": "Ayuda",
+    "subtitle": "Guía rápida de la tienda y canales de soporte",
+    "quickTitle": "Accesos rápidos",
+    "quick": {
+      "catalog": "Explorar productos",
+      "build": "Armar una PC compatible",
+      "cart": "Lo que vas a comprar",
+      "orders": "Historial y comprobantes"
+    },
+    "faqTitle": "Preguntas frecuentes",
+    "faqCount_one": "{{count}} pregunta",
+    "faqCount_other": "{{count}} preguntas",
+    "faq": {
+      "account": {
+        "q": "¿Cómo creo una cuenta?",
+        "a": "Tocá «Crear cuenta» en el ingreso. Solo necesitás un nombre de usuario y una contraseña de al menos 10 caracteres."
+      },
+      "cart": {
+        "q": "¿Cómo agrego algo al carrito?",
+        "a": "Iniciá sesión, entrá al catálogo y tocá «Agregar» en cualquier producto con stock."
+      },
+      "builder": {
+        "q": "¿Cómo sé si las piezas son compatibles?",
+        "a": "Usá el armador de PC: solo te ofrece piezas que encajan con lo que ya elegiste y te avisa cuando algo entra justo."
+      },
+      "receipt": {
+        "q": "¿Dónde descargo el comprobante?",
+        "a": "En «Mis compras», abrí el detalle del pedido y tocá «Descargar PDF»."
+      },
+      "admin": {
+        "q": "¿Por qué no veo el panel de administración?",
+        "a": "Tu rol no incluye esos permisos. Pedile a un administrador que te asigne el rol adecuado."
+      },
+      "session": {
+        "q": "¿Por qué tengo que volver a ingresar?",
+        "a": "La sesión se renueva sola mientras usás la tienda. Si estuviste mucho tiempo sin entrar o cerraste sesión en otro dispositivo, vas a tener que ingresar de nuevo."
+      },
+      "install": {
+        "q": "¿Puedo instalar la tienda en el celular?",
+        "a": "Sí. Desde el navegador elegí «Agregar a la pantalla de inicio» o «Instalar app». El catálogo sigue disponible aunque te quedes sin conexión."
+      }
+    },
+    "shortcutsTitle": "Atajos de teclado",
+    "shortcuts": {
+      "esc": "Cerrar la ventana abierta",
+      "tab": "Moverte entre controles",
+      "enter": "Confirmar la acción principal",
+      "arrows": "Cambiar de pestaña"
+    },
+    "termsTitle": "Términos y condiciones",
+    "terms1": "VentaGamer es un proyecto académico: los precios y el stock son de demostración y las compras no generan cobros reales.",
+    "terms2": "Guardamos tu nombre de usuario, tu idioma y tu historial de compras solo para que la tienda funcione. La contraseña se guarda cifrada y nunca la vemos.",
+    "supportTitle": "¿Necesitás ayuda de una persona?",
+    "supportDescription": "Escribinos y alguien del equipo te responde en menos de 24 horas hábiles.",
+    "supportEmail": "Escribir a soporte",
+    "reportBug": "Reportar un problema",
+    "newTab": "(se abre en otra pestaña)"
+  },
+  "home": {
+    "eyebrow": "Hardware y gaming",
+    "heroLine1": "Armá tu equipo",
+    "heroLine2": "sin errores",
+    "heroDescription": "Componentes, periféricos y consolas con chequeo de compatibilidad: elegí las piezas y te avisamos si algo no encaja antes de comprar.",
+    "browse": "Ver el catálogo",
+    "build": "Armar mi PC",
+    "howItWorks": "Cómo funciona",
+    "categoriesTitle": "Categorías",
+    "seeAll": "Ver todo",
+    "noCategories": "Todavía no hay categorías.",
+    "featuredTitle": "Destacados",
+    "price": "Precio:",
+    "ctaTitle": "¿Listo para subir de nivel?",
+    "ctaDescription": "Creá tu cuenta para guardar el carrito, seguir tus compras y descargar los comprobantes."
+  },
+  "aiConfig": {
+    "eyebrow": "// Asistente",
+    "title": "Configuración del asistente",
+    "subtitle": "Elegí a qué servidor de modelos se conecta el asistente GG. El cambio aplica sin reiniciar.",
+    "loading": "Cargando la configuración…",
+    "errorTitle": "No se pudo leer la configuración del asistente",
+    "errorDescription": "El servidor no respondió. Probá de nuevo.",
+    "currentTitle": "Estado actual",
+    "connection": "Conexión",
+    "availableModels": "Modelos disponibles",
+    "fields": {
+      "baseUrl": "URL del servidor",
+      "model": "Modelo"
+    },
+    "baseUrlHint": "IP y puerto si corre en otra PC, sin barra final",
+    "modelHint": "Conviene uno con soporte de herramientas, como qwen2.5:7b",
+    "test": "Probar conexión",
+    "testing": "Probando…",
+    "testOk": "El servidor responde.",
+    "testKo": "El servidor no responde.",
+    "testFailed": "No se pudo probar la conexión",
+    "saved": "Se guardó la configuración del asistente",
+    "readOnly": "Solo lectura: no tenés permiso para editar esta configuración.",
+    "installTitle": "Cómo instalar el servidor de modelos en otra PC",
+    "install1": "En la PC que va a correr los modelos:",
+    "install2": "Para que se pueda usar desde la red:",
+    "install3": "Cargá acá la URL http://<ip-de-esa-pc>:11434 y tocá «Probar conexión»."
+  }
+}

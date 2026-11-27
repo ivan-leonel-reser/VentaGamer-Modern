@@ -1,24 +1,9 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Toast } from "./Toast";
 import type { ToastTone } from "./Toast";
-
-export type { ToastTone };
-
-export type ToastOptions = {
-  tone?: ToastTone;
-  title?: string;
-  /** ms hasta el auto-dismiss. `0` ⇒ queda hasta que lo cierren. */
-  duration?: number;
-};
+import { ToastContext } from "./toastContext";
+import type { ToastApi, ToastOptions } from "./toastContext";
 
 type ToastItem = {
   id: number;
@@ -28,53 +13,18 @@ type ToastItem = {
   leaving: boolean;
 };
 
-export type ToastApi = {
-  /** Empuja un toast generico. Devuelve el id (sirve para `dismiss`). */
-  push: (message: ReactNode, options?: ToastOptions) => number;
-  success: (message: ReactNode, options?: Omit<ToastOptions, "tone">) => number;
-  error: (message: ReactNode, options?: Omit<ToastOptions, "tone">) => number;
-  info: (message: ReactNode, options?: Omit<ToastOptions, "tone">) => number;
-  dismiss: (id: number) => void;
-  clear: () => void;
-};
-
 const DEFAULT_DURATION = 4_000;
 const ERROR_DURATION = 6_000;
 const EXIT_MS = 220;
 
-const ToastContext = createContext<ToastApi | null>(null);
-
-function warnMissingProvider(message: ReactNode): number {
-  console.warn("[ui] useToast() usado fuera de <ToastProvider>; toast ignorado:", message);
-  return -1;
-}
-
-/** Fallback silencioso: nunca rompe la pagina por falta de provider. */
-const noopApi: ToastApi = {
-  push: warnMissingProvider,
-  success: warnMissingProvider,
-  error: warnMissingProvider,
-  info: warnMissingProvider,
-  dismiss: () => undefined,
-  clear: () => undefined,
-};
-
 /**
- * Cola de notificaciones global.
- *
- * ```tsx
- * const toast = useToast();
- * toast.success("Producto creado");
- * toast.error(toErrorMessage(err));
- * ```
+ * Cola de notificaciones global con DOS live regions:
+ * - `role="status"` (polite) para exito / info;
+ * - `role="alert"` (assertive) para errores, que interrumpen al lector.
+ * Ambas existen siempre en el DOM: una region que aparece junto con su
+ * contenido no se anuncia en varios lectores.
  */
-export function ToastProvider({
-  children,
-  max = 4,
-}: {
-  children: ReactNode;
-  max?: number;
-}) {
+export function ToastProvider({ children, max = 4 }: { children: ReactNode; max?: number }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const timers = useRef(new Map<number, number>());
   const seq = useRef(0);
@@ -102,9 +52,7 @@ export function ToastProvider({
   const dismiss = useCallback(
     (id: number) => {
       clearTimer(id);
-      setItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, leaving: true } : item))
-      );
+      setItems((prev) => prev.map((item) => (item.id === id ? { ...item, leaving: true } : item)));
       const timer = window.setTimeout(() => remove(id), EXIT_MS);
       timers.current.set(id, timer);
     },
@@ -114,8 +62,7 @@ export function ToastProvider({
   const push = useCallback(
     (message: ReactNode, options: ToastOptions = {}) => {
       const tone = options.tone ?? "info";
-      const duration =
-        options.duration ?? (tone === "error" ? ERROR_DURATION : DEFAULT_DURATION);
+      const duration = options.duration ?? (tone === "error" ? ERROR_DURATION : DEFAULT_DURATION);
       seq.current += 1;
       const id = seq.current;
 
@@ -166,37 +113,30 @@ export function ToastProvider({
     [push, dismiss, clear]
   );
 
+  const render = (item: ToastItem) => (
+    <div key={item.id} className="pointer-events-auto">
+      <Toast
+        tone={item.tone}
+        title={item.title}
+        message={item.message}
+        leaving={item.leaving}
+        onDismiss={() => dismiss(item.id)}
+      />
+    </div>
+  );
+
   return (
     <ToastContext.Provider value={api}>
       {children}
-      {/*
-        bottom-24 y no bottom-6: el boton flotante del chat GG vive en
-        bottom-6 right-6 y los toasts lo tapaban.
-      */}
-      <div
-        role="status"
-        aria-live="polite"
-        aria-relevant="additions text"
-        className="fixed bottom-24 right-4 sm:right-6 z-[70] flex flex-col items-end gap-2 pointer-events-none"
-      >
-        {items.map((item) => (
-          <div key={item.id} className="pointer-events-auto">
-            <Toast
-              tone={item.tone}
-              title={item.title}
-              message={item.message}
-              floating={false}
-              leaving={item.leaving}
-              onDismiss={() => dismiss(item.id)}
-            />
-          </div>
-        ))}
+      {/* bottom-24: el boton flotante del chat vive en bottom-6 right-6. */}
+      <div className="fixed bottom-24 right-4 sm:right-6 z-[70] flex flex-col items-end gap-2 pointer-events-none">
+        <div role="alert" aria-live="assertive" className="flex flex-col items-end gap-2">
+          {items.filter((i) => i.tone === "error").map(render)}
+        </div>
+        <div role="status" aria-live="polite" className="flex flex-col items-end gap-2">
+          {items.filter((i) => i.tone !== "error").map(render)}
+        </div>
       </div>
     </ToastContext.Provider>
   );
-}
-
-/** Acceso a la cola de toasts. Fuera del provider devuelve no-ops. */
-export function useToast(): ToastApi {
-  return useContext(ToastContext) ?? noopApi;
 }

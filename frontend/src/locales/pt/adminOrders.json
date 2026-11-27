@@ -1,0 +1,20 @@
+{
+  "eyebrow": "// Vendas",
+  "title": "Todos os pedidos",
+  "subtitle": "Visão geral das compras da loja",
+  "filterLabel": "Filtrar por usuário",
+  "filterPlaceholder": "nome de usuário",
+  "loading": "Carregando pedidos…",
+  "errorTitle": "Não foi possível carregar os pedidos",
+  "errorDescription": "O servidor recusou a consulta ou não respondeu.",
+  "emptyTitle": "Sem pedidos",
+  "emptyFiltered": "Não há pedidos para \"{{filter}}\".",
+  "emptyDescription": "Ainda não há compras registradas.",
+  "statOrders": "Pedidos",
+  "statVolume": "Volume total",
+  "caption": "Pedidos de todos os clientes",
+  "colNumber": "N.º do pedido",
+  "colActions": "Ações",
+  "viewAria": "Ver o pedido {{number}}",
+  "pdfAria": "Baixar o PDF do pedido {{number}}"
+}

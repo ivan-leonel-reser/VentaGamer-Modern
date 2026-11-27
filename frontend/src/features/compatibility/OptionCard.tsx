@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
@@ -22,9 +23,11 @@ export function WarningNotes({
   warnings: readonly string[];
   className?: string;
 }) {
+  const { t } = useTranslation();
   if (warnings.length === 0) return null;
   return (
     <ul
+      aria-label={t("compat.warningsLabel")}
       className={`border border-neon-yellow/40 bg-neon-yellow/5 px-2.5 py-1.5 space-y-1 ${className}`}
     >
       {warnings.map((warning) => (
@@ -57,6 +60,7 @@ export function ProfileSummary({
   profile: CompatibilityProfile;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const parts = profile.summary
     .split("|")
     .map((part) => part.trim())
@@ -67,7 +71,7 @@ export function ProfileSummary({
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       <span className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted">
-        Ya fijaste:
+        {t("compat.profileFixed")}
       </span>
       {parts.map((part) => (
         <Chip key={part} tone="magenta">
@@ -102,14 +106,16 @@ type OptionCardProps = {
 export function OptionCard({
   option,
   onAction,
-  actionLabel = "+ Agregar",
+  actionLabel,
   busy = false,
   disabled = false,
   selected = false,
   maxChips = 4,
   className = "",
 }: OptionCardProps) {
+  const { t } = useTranslation();
   const chips = (option.chips ?? []).slice(0, maxChips);
+  const outOfStock = option.stock === 0;
 
   return (
     <article
@@ -121,12 +127,13 @@ export function OptionCard({
         <Link
           to={`/product/${option.productId}`}
           className="w-16 h-16 shrink-0 border border-line bg-ink-800 overflow-hidden"
-          aria-label={`Ver ficha de ${option.title}`}
+          aria-hidden
+          tabIndex={-1}
         >
           <ProductImage
             imageUrl={option.imageUrl}
             category={option.category}
-            alt={option.title}
+            alt=""
             className="w-full h-full object-cover"
           />
         </Link>
@@ -163,8 +170,8 @@ export function OptionCard({
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-1">
         <div>
-          <div className="font-mono text-[0.55rem] uppercase tracking-widest2 text-fg-dim">
-            precio
+          <div className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted">
+            {t("compat.price")}
           </div>
           <div className="font-display font-bold text-lg text-neon-cyan">
             {formatPrice(option.price)}
@@ -175,10 +182,15 @@ export function OptionCard({
             variant={selected ? "ghost" : "primary"}
             size="sm"
             loading={busy}
-            disabled={disabled || option.stock === 0}
+            disabled={disabled || outOfStock}
             onClick={() => onAction(option)}
+            aria-label={
+              outOfStock
+                ? t("compat.outOfStockAria", { title: option.title })
+                : t("compat.addAria", { action: actionLabel ?? t("compat.add"), title: option.title })
+            }
           >
-            {option.stock === 0 ? "sin stock" : actionLabel}
+            {outOfStock ? t("compat.outOfStock") : (actionLabel ?? t("compat.add"))}
           </Button>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { productImage } from "../../lib/productImage";
 
 type Props = {
@@ -11,7 +11,10 @@ type Props = {
 
 // SVG inline placeholder — siempre carga, no depende de red.
 function svgPlaceholder(label: string): string {
-  const safe = label.toUpperCase().slice(0, 14);
+  const safe = label
+    .toUpperCase()
+    .slice(0, 14)
+    .replace(/[<>&"']/g, "");
   const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450">
   <defs>
@@ -25,10 +28,9 @@ function svgPlaceholder(label: string): string {
   </defs>
   <rect width="100%" height="100%" fill="url(#g)"/>
   <rect width="100%" height="100%" fill="url(#grid)"/>
-  <g transform="translate(300 200)" text-anchor="middle" font-family="Orbitron, monospace" fill="#00f0ff">
+  <g transform="translate(300 210)" text-anchor="middle" font-family="Orbitron, monospace" fill="#00f0ff">
     <text font-size="48" font-weight="800" letter-spacing="6" filter="drop-shadow(0 0 12px #00f0ff)">VG</text>
     <text y="60" font-size="18" fill="#8a96c5" letter-spacing="6">${safe}</text>
-    <text y="92" font-size="11" fill="#ff2d95" letter-spacing="4">// NO_IMG</text>
   </g>
 </svg>`.trim();
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -41,33 +43,35 @@ export function ProductImage({
   className = "",
   loading = "lazy",
 }: Props) {
-  // Cascada: URL propia -> fallback de categoría -> SVG inline.
-  const sources = [
-    imageUrl?.trim() || null,
-    productImage(null, category),
-    svgPlaceholder(category ?? "GEAR"),
-  ].filter((s): s is string => !!s);
+  // Cascada: URL propia -> fallback de categoria -> SVG inline.
+  const sources = Array.from(
+    new Set(
+      [imageUrl?.trim() || null, productImage(null, category), svgPlaceholder(category ?? "GEAR")].filter(
+        (s): s is string => !!s
+      )
+    )
+  );
 
-  // De-dup pero conservar orden
-  const unique = Array.from(new Set(sources));
-
-  const [idx, setIdx] = useState(0);
-
-  // Si imageUrl cambia (ej: edit en admin), reseteamos a la primera.
-  useEffect(() => {
-    setIdx(0);
-  }, [imageUrl, category]);
-
-  const src = unique[idx] ?? unique[unique.length - 1];
+  // El indice que fallo se guarda junto a la "firma" de las fuentes: si
+  // cambia la imagen (edit en admin) el estado viejo deja de aplicar solo,
+  // sin un efecto que haga setState (lint react-hooks/set-state-in-effect).
+  const signature = sources.join("|");
+  const [failure, setFailure] = useState<{ signature: string; index: number }>({
+    signature,
+    index: 0,
+  });
+  const index = failure.signature === signature ? failure.index : 0;
+  const src = sources[index] ?? sources[sources.length - 1];
 
   return (
     <img
       src={src}
       alt={alt}
       loading={loading}
+      decoding="async"
       className={className}
       onError={() => {
-        if (idx < unique.length - 1) setIdx(idx + 1);
+        if (index < sources.length - 1) setFailure({ signature, index: index + 1 });
       }}
     />
   );

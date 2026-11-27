@@ -1,78 +1,61 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Chip } from "../../components/ui/Chip";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
 import { Spinner } from "../../components/ui/Spinner";
-import { useToast } from "../../components/ui/ToastProvider";
-import { toErrorMessage } from "../../lib/api";
-import { addItem } from "../cart/cart.api";
+import { queryKeys } from "../../lib/queryKeys";
 import type { Cart } from "../cart/cart.types";
+import { useAddToCart } from "../cart/useAddToCart";
+import { expandByQuantity } from "./expandByQuantity";
 import { getRecommendations } from "./compatibility.api";
-import type { CompatibilityOption } from "./compatibility.types";
-import { categoryToComponentType, isBuildComponent } from "./componentTypes";
+import { categoryToComponentType, componentTypeLabel, isBuildComponent } from "./componentTypes";
 import { OptionCard, ProfileSummary } from "./OptionCard";
-
-const CART_KEY = ["cart"] as const;
 
 /**
  * Producto "foco" de las recomendaciones.
  *
- * `GET /compatibility/recommendations` exige un `productId` (sin él responde
- * 400). Elegimos el componente de PC agregado más recientemente — el
- * `cartItemId` es identity, así que el mayor es el último — porque es el que
- * el usuario acaba de tocar: "agregué una RAM DDR4, ¿ahora qué?".
+ * `GET /compatibility/recommendations` exige un `productId` (sin el responde
+ * 400). Elegimos el componente de PC agregado mas recientemente — el
+ * `cartItemId` es identity, asi que el mayor es el ultimo — porque es el que
+ * el usuario acaba de tocar: "agregue una RAM DDR4, ¿ahora que?".
  *
- * El tipo se deduce de la categoría (el `CartItemDto` no trae `spec`); el
- * mapa categoría→tipo es 1:1 con el seed y las categorías legacy dan `null`,
- * así que un carrito de puros periféricos no dispara ninguna request.
+ * El tipo se deduce de la categoria (el `CartItemDto` no trae `spec`); el
+ * mapa categoria→tipo es 1:1 con el seed y las categorias legacy dan `null`,
+ * asi que un carrito de puros perifericos no dispara ninguna request.
  */
 function pickFocusProductId(cart: Cart): number | null {
-  const buildItems = cart.items.filter((item) =>
-    isBuildComponent(categoryToComponentType(item.category))
-  );
+  const buildItems = cart.items.filter((item) => isBuildComponent(categoryToComponentType(item.category)));
   if (buildItems.length === 0) return null;
-  return buildItems.reduce((latest, item) =>
-    item.cartItemId > latest.cartItemId ? item : latest
-  ).productId;
+  return buildItems.reduce((latest, item) => (item.cartItemId > latest.cartItemId ? item : latest)).productId;
 }
 
 /**
- * Panel "Completá tu build" (§5).
+ * Panel "Completa tu build" (§5).
  *
- * Le pasa TODO el carrito al motor, así que las restricciones se acumulan: con
+ * Le pasa TODO el carrito al motor, asi que las restricciones se acumulan: con
  * una RAM DDR4 sola aparecen los mothers DDR4 de los dos sockets; en cuanto se
  * agrega uno LGA1700, los CPU sugeridos se achican a LGA1700. Como el
  * `queryKey` incluye los ids del carrito, agregar algo refetchea solo.
  */
 export function CartBuildPanel({ cart }: { cart: Cart }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
+  const { t } = useTranslation();
+  const { add, isPending, pendingProductId } = useAddToCart();
 
   const focusProductId = pickFocusProductId(cart);
-  const cartProductIds = cart.items.map((item) => item.productId);
+  // Repetir un id = otra unidad (2 kits de RAM, 2 NVMe): el carrito va
+  // expandido por cantidad, con el tope que acepta el backend.
+  const cartProductIds = expandByQuantity(cart.items);
   const cartKey = cartProductIds.join(",");
 
   const recommendationsQ = useQuery({
-    queryKey: ["compatibility", "recommendations", focusProductId, cartKey],
-    queryFn: () =>
-      getRecommendations({
-        productId: focusProductId as number,
-        cart: cartProductIds,
-      }),
+    queryKey: queryKeys.compatibility.recommendations(focusProductId, cartKey),
+    queryFn: () => getRecommendations({ productId: focusProductId as number, cart: cartProductIds }),
     enabled: focusProductId !== null,
     // Al agregar un componente cambia el queryKey: sin esto el panel entero
     // parpadea a "cargando" en vez de estrecharse en el lugar.
     placeholderData: (previous) => previous,
     staleTime: 30_000,
-  });
-
-  const addMut = useMutation({
-    mutationFn: (option: CompatibilityOption) => addItem(option.productId, 1),
-    onSuccess: (updatedCart, option) => {
-      queryClient.setQueryData(CART_KEY, updatedCart);
-      toast.success(`${option.title} sumado al armado`, { title: "BUILD" });
-    },
-    onError: (err) => toast.error(toErrorMessage(err), { title: "BUILD" }),
   });
 
   if (focusProductId === null) return null;
@@ -84,38 +67,34 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
   // Build completa y sin conflictos ⇒ no hay nada que sugerir.
   if (data && groups.length === 0 && conflicts.length === 0) {
     return (
-      <section className="panel corners p-5 flex flex-wrap items-center gap-3">
-        <span className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-green">
-          // BUILD_COMPLETA
-        </span>
-        <p className="text-sm text-fg-muted flex-1 min-w-[14rem]">
-          Tenés todos los componentes esenciales y el motor no detectó
-          incompatibilidades.
-        </p>
+      <section className="panel corners p-5 flex flex-wrap items-center gap-3" aria-labelledby="build-complete-title">
+        <h2 id="build-complete-title" className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-green">
+          {t("compat.panel.completeTitle")}
+        </h2>
+        <p className="text-sm text-fg-muted flex-1 min-w-[14rem]">{t("compat.panel.completeDescription")}</p>
         <ProfileSummary profile={data.profile} />
       </section>
     );
   }
 
   return (
-    <section className="panel corners overflow-hidden">
+    <section className="panel corners overflow-hidden" aria-labelledby="build-panel-title">
       <header className="px-5 py-3 border-b border-line bg-ink-700/40 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta">
-            // COMPLETA_TU_BUILD
+          <div aria-hidden className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta">
+            {t("compat.panel.eyebrow")}
           </div>
-          <h2 className="h-display text-xl mt-0.5">Te falta para armar la PC</h2>
+          <h2 id="build-panel-title" className="h-display text-xl mt-0.5">
+            {t("compat.panel.title")}
+          </h2>
         </div>
         <div className="flex items-center gap-3">
-          {recommendationsQ.isFetching && <Spinner label="recalculando" />}
+          {recommendationsQ.isFetching && <Spinner label={t("compat.panel.recalculating")} />}
           {data && data.missingTypes.length > 0 && (
-            <Chip tone="magenta">
-              {data.missingTypes.length}{" "}
-              {data.missingTypes.length === 1 ? "tipo faltante" : "tipos faltantes"}
-            </Chip>
+            <Chip tone="magenta">{t("compat.panel.missingTypes", { count: data.missingTypes.length })}</Chip>
           )}
           <Link to="/build" className="btn btn-ghost btn-sm">
-            armador guiado →
+            {t("compat.panel.guided")} <span aria-hidden>→</span>
           </Link>
         </div>
       </header>
@@ -123,20 +102,17 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
       <div className="p-5 space-y-5">
         {recommendationsQ.isError && (
           <ErrorBanner
-            tag="COMPAT"
+            tag={t("compat.tag")}
             error={recommendationsQ.error}
-            onRetry={() => recommendationsQ.refetch()}
+            onRetry={() => void recommendationsQ.refetch()}
           />
         )}
 
-        {/* §2.3: conflictos ACTIVOS entre lo que ya está en el carrito. */}
+        {/* §2.3: conflictos ACTIVOS entre lo que ya esta en el carrito. */}
         {conflicts.length > 0 && (
-          <div
-            role="alert"
-            className="border border-neon-red/60 bg-neon-red/5 px-4 py-3"
-          >
-            <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-red mb-1.5">
-              [CONFLICTO] lo que tenés en el carrito no encaja entre sí
+          <div role="alert" className="border border-neon-red/60 bg-neon-red/5 px-4 py-3">
+            <div className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-red mb-1.5">
+              {t("compat.panel.conflicts")}
             </div>
             <ul className="space-y-1">
               {conflicts.map((conflict) => (
@@ -153,7 +129,7 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
 
         {recommendationsQ.isLoading && (
           <div className="py-10 flex justify-center">
-            <Spinner label="calculando_compatibilidad" />
+            <Spinner label={t("compat.panel.calculating")} />
           </div>
         )}
 
@@ -161,12 +137,11 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
           <div key={String(group.componentType)} className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2 border-b border-line/60 pb-1.5">
               <h3 className="font-display font-bold text-sm uppercase tracking-widest2 text-neon-cyan">
-                {group.label}
+                {group.componentType ? componentTypeLabel(group.componentType) : group.label}
               </h3>
-              {index === 0 && <Chip tone="magenta">empezá por acá</Chip>}
-              <span className="ml-auto font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-dim">
-                {group.options.length}{" "}
-                {group.options.length === 1 ? "opción" : "opciones"} compatibles
+              {index === 0 && <Chip tone="magenta">{t("compat.panel.startHere")}</Chip>}
+              <span className="ml-auto font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted">
+                {t("compat.panel.compatibleOptions", { count: group.options.length })}
               </span>
             </div>
 
@@ -175,11 +150,9 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
                 <OptionCard
                   key={option.productId}
                   option={option}
-                  onAction={(picked) => addMut.mutate(picked)}
-                  busy={
-                    addMut.isPending && addMut.variables?.productId === option.productId
-                  }
-                  disabled={addMut.isPending}
+                  onAction={(picked) => add({ productId: picked.productId, title: picked.title })}
+                  busy={pendingProductId === option.productId}
+                  disabled={isPending}
                 />
               ))}
             </div>

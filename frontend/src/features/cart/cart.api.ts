@@ -1,14 +1,36 @@
-import axios from "axios";
-import { api, toApiError } from "../../lib/api";
-import type { Cart, Order } from "./cart.types";
+import { api } from "../../lib/api";
+import { extensionList, toApiError } from "../../lib/errors";
+import type { Cart, Order, OrderPage, OrderStatus } from "./cart.types";
 
 export const getCart = async (): Promise<Cart> => (await api.get<Cart>("/cart")).data;
 
 export const addItem = async (productId: number, quantity = 1): Promise<Cart> =>
   (await api.post<Cart>("/cart/items", { productId, quantity })).data;
 
-export const updateItem = async (cartItemId: number, quantity: number): Promise<Cart> =>
-  (await api.put<Cart>(`/cart/items/${cartItemId}`, { quantity })).data;
+/**
+ * Cambia la cantidad con JSON Merge Patch (RFC 7396). Si otra request del
+ * mismo usuario tiene el carrito tomado (409 `carrito_ocupado`) se reintenta
+ * UNA vez tras una pausa corta; el resto de los errores sube tal cual
+ * (`producto_no_disponible`, `cantidad_invalida`, `cantidad_maxima`).
+ */
+export async function updateItem(cartItemId: number, quantity: number): Promise<Cart> {
+  const send = async () =>
+    (
+      await api.patch<Cart>(
+        `/cart/items/${cartItemId}`,
+        { quantity },
+        { headers: { "Content-Type": "application/merge-patch+json" } }
+      )
+    ).data;
+  try {
+    return await send();
+  } catch (err) {
+    const apiError = toApiError(err);
+    if (apiError.status !== 409 || apiError.code !== "carrito_ocupado") throw err;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return send();
+  }
+}
 
 export const removeItem = async (cartItemId: number): Promise<Cart> =>
   (await api.delete<Cart>(`/cart/items/${cartItemId}`)).data;
@@ -17,17 +39,81 @@ export const clearCart = async (): Promise<void> => {
   await api.delete("/cart");
 };
 
-export const checkout = async (): Promise<Order> =>
-  (await api.post<Order>("/orders/checkout")).data;
+export type CheckoutResult = {
+  order: Order;
+  /**
+   * `true` si el backend devolvio una orden YA creada con esta misma
+   * Idempotency-Key (header `Idempotent-Replayed: true`): el primer intento
+   * habia llegado aunque la respuesta se perdio en el camino.
+   */
+  replayed: boolean;
+};
+
+/**
+ * `POST /orders/checkout` idempotente. La key la genera el llamador UNA vez
+ * por intento de compra (ver `checkoutAttempt.ts`) y se reutiliza si el
+ * usuario reintenta el mismo carrito despues de un error de red.
+ */
+export async function checkout(idempotencyKey: string): Promise<CheckoutResult> {
+  const res = await api.post<Order>("/orders/checkout", undefined, {
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
+  const replayed = String(res.headers["idempotent-replayed"] ?? "").toLowerCase() === "true";
+  return { order: res.data, replayed };
+}
 
 export const getOrder = async (id: number): Promise<Order> =>
   (await api.get<Order>(`/orders/${id}`)).data;
 
-export const getMyOrders = async (): Promise<Order[]> =>
-  (await api.get<Order[]>("/orders/mine")).data;
+export type OrderListParams = { page?: number; pageSize?: number };
 
-export const getAllOrders = async (username?: string): Promise<Order[]> =>
-  (await api.get<Order[]>("/orders", { params: { username } })).data;
+function toOrderPage(items: Order[], headers: Record<string, unknown>, page: number, pageSize: number): OrderPage {
+  const header = headers["x-total-count"];
+  const parsed = Number(Array.isArray(header) ? header[0] : header);
+  const totalItems = Number.isFinite(parsed) && header !== undefined ? parsed : items.length;
+  return { items, totalItems, page, pageSize, totalPages: Math.max(1, Math.ceil(totalItems / pageSize)) };
+}
+
+/** Mis compras, paginadas (total en `X-Total-Count`). */
+export async function getMyOrders({ page = 1, pageSize = 12 }: OrderListParams = {}): Promise<OrderPage> {
+  const res = await api.get<Order[]>("/orders/mine", { params: { page, pageSize } });
+  return toOrderPage(res.data, res.headers as Record<string, unknown>, page, pageSize);
+}
+
+export type AdminOrderListParams = OrderListParams & { username?: string; status?: OrderStatus };
+
+/** Todos los pedidos (`orders.read.all`), con filtros de usuario y estado. */
+export async function getAllOrders({
+  username,
+  status,
+  page = 1,
+  pageSize = 20,
+}: AdminOrderListParams = {}): Promise<OrderPage> {
+  const res = await api.get<Order[]>("/orders", {
+    params: { username: username || undefined, status: status || undefined, page, pageSize },
+  });
+  return toOrderPage(res.data, res.headers as Record<string, unknown>, page, pageSize);
+}
+
+/**
+ * Cambia el estado de un pedido con control de concurrencia optimista:
+ * `If-Match` lleva la version que el usuario estaba viendo. Errores:
+ * 412 `version_desactualizada`, 409 `transicion_invalida`,
+ * 403 `transicion_no_permitida`.
+ */
+export async function changeOrderStatus(
+  orderId: number,
+  status: OrderStatus,
+  version: string,
+  note?: string
+): Promise<Order> {
+  const res = await api.patch<Order>(
+    `/orders/${orderId}/status`,
+    { status, note: note?.trim() || undefined },
+    { headers: { "If-Match": `"${version}"` } }
+  );
+  return res.data;
+}
 
 export const downloadOrderPdf = async (id: number): Promise<Blob> => {
   const res = await api.get(`/orders/${id}/pdf`, { responseType: "blob" });
@@ -35,69 +121,30 @@ export const downloadOrderPdf = async (id: number): Promise<Blob> => {
 };
 
 /* ------------------------------------------------------------------ *
- * Errores de checkout
- *
- * `POST /orders/checkout` responde:
- *   409 { error: "productos_no_disponibles", products: string[] }
- *   409 { error: "stock_insuficiente",       products: string[] }
- *   400 { error: "carrito_vacio" }
- *   500 { error: "error_persistencia" }  ← sin detalle interno, a propósito
+ * Errores de checkout (ProblemDetails, extension `products` opcional):
+ *   409 error:"productos_no_disponibles" | "stock_insuficiente" (+ products)
+ *   409 error:"checkout_en_curso"   ← otra request con la misma key en vuelo
+ *   422 error:"idempotency_key_reutilizada" ← misma key, carrito distinto
+ *   400 error:"carrito_vacio"
+ *   500 error:"error_persistencia"  ← sin detalle interno, a proposito
  * ------------------------------------------------------------------ */
 
-export type CheckoutErrorKind =
-  | "productos_no_disponibles"
-  | "stock_insuficiente"
-  | "carrito_vacio"
-  | "error_persistencia"
-  | "desconocido";
-
 export type CheckoutError = {
-  kind: CheckoutErrorKind;
-  /** Texto listo para mostrar (sin jerga interna). */
+  /** Codigo de maquina (`error`), o `null` si no vino. */
+  code: string | null;
+  status: number;
+  /** Texto listo para mostrar (traducido si el codigo es conocido). */
   message: string;
   /** Productos afectados cuando el backend los informa. */
   products: string[];
 };
 
-const KNOWN_KINDS: CheckoutErrorKind[] = [
-  "productos_no_disponibles",
-  "stock_insuficiente",
-  "carrito_vacio",
-  "error_persistencia",
-];
-
-const FRIENDLY: Record<CheckoutErrorKind, string> = {
-  productos_no_disponibles:
-    "Hay productos que ya no están disponibles en el catálogo. Sacalos del carrito para poder confirmar.",
-  stock_insuficiente:
-    "No queda stock suficiente para completar la compra. Ajustá las cantidades e intentá de nuevo.",
-  carrito_vacio: "Tu carrito está vacío.",
-  error_persistencia:
-    "No pudimos confirmar la compra. No se descontó stock ni se generó ninguna orden: probá de nuevo en unos segundos.",
-  desconocido: "No pudimos confirmar la compra.",
-};
-
-/** Normaliza el error de checkout a algo mostrable, con la lista de productos. */
 export function toCheckoutError(err: unknown): CheckoutError {
-  if (axios.isAxiosError(err)) {
-    const data = err.response?.data as
-      | { error?: string; message?: string; products?: unknown }
-      | undefined;
-    const raw = data?.error ?? "";
-    const kind =
-      (KNOWN_KINDS.find((k) => k === raw) as CheckoutErrorKind | undefined) ??
-      "desconocido";
-    const products = Array.isArray(data?.products)
-      ? data.products.filter((p): p is string => typeof p === "string")
-      : [];
-
-    // En 500 ignoramos a propósito cualquier `message` del server.
-    const message =
-      kind === "error_persistencia" || kind === "desconocido"
-        ? FRIENDLY[kind]
-        : data?.message?.trim() || FRIENDLY[kind];
-
-    return { kind, message, products };
-  }
-  return { kind: "desconocido", message: toApiError(err).message, products: [] };
+  const apiError = toApiError(err);
+  return {
+    code: apiError.code,
+    status: apiError.status,
+    message: apiError.message,
+    products: extensionList(apiError, "products"),
+  };
 }

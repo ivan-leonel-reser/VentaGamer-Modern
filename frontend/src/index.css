@@ -38,8 +38,9 @@
 
   --fg: #e6ecff;
   --fg-muted: #8a96c5;
-  /* #5b6794 daba 3.7:1 sobre #05060a y no pasaba WCAG AA (a11y 3.4) */
-  --fg-dim: #6e7bab;
+  /* #6e7bab daba 4.4:1 sobre el fondo de los paneles (#11161f) y no llegaba a
+     WCAG AA 4.5:1; #7f8cbd da 5.4:1 sobre paneles y 5.6:1 sobre el fondo. */
+  --fg-dim: #7f8cbd;
   --focus-ring: var(--neon-cyan);
   color-scheme: dark;
 }
@@ -131,13 +132,32 @@ body::after {
 /* ----- Foco visible global (a11y 2.2) -----
    `.btn` no tenia ningun estilo de foco: navegando con teclado no se veia
    donde estabas. El glow cyan ya es el lenguaje visual del sitio. */
-:where(a, button, select, summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+:where(a, button, select, summary, textarea, input, [tabindex]:not([tabindex="-1"])):focus-visible,
 .btn:focus-visible,
 .tab:focus-visible,
 .input:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 0;
+}
+
+/* `.btn` tiene esquinas cortadas con `clip-path`, y `clip-path` recorta TODO
+   lo que pinta el elemento — incluido el outline. El anillo de foco existia
+   pero era invisible. En foco de teclado se quita el recorte (el boton queda
+   rectangular mientras tiene foco) y se suma un halo interior para que el
+   indicador tenga 3:1 tambien sobre fondos cyan. */
+.btn:focus-visible {
+  clip-path: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow:
+    inset 0 0 0 1px var(--bg-deep),
+    0 0 0 4px rgb(var(--neon-cyan-rgb) / 0.25);
+}
+
+/* Foco programatico (al navegar se enfoca el h1 con tabindex=-1): sin anillo. */
+h1[tabindex="-1"]:focus {
+  outline: none;
 }
 
 /* Solo para lectores de pantalla */
@@ -317,9 +337,10 @@ body::after {
     transition: all 0.15s ease;
     outline: none;
   }
+  /* opacity 0.55 dejaba el placeholder en ~2.6:1 (ilegible con poca vision). */
   .input::placeholder {
-    color: var(--fg-muted);
-    opacity: 0.55;
+    color: var(--fg-dim);
+    opacity: 1;
   }
   .input:focus {
     border-color: var(--neon-cyan);
@@ -614,6 +635,16 @@ body::after {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+  /* El glitch no se mueve, pero las copias desplazadas "vibran" a la vista. */
+  .glitch::before,
+  .glitch::after {
+    display: none;
+  }
+}
+
+html[data-reduce-motion="true"] .glitch::before,
+html[data-reduce-motion="true"] .glitch::after {
+  display: none;
 }
 
 html[data-reduce-motion="true"] *,
@@ -623,4 +654,70 @@ html[data-reduce-motion="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
+}
+
+/* ----- Markdown del asistente (B3) -----
+   No hay @tailwindcss/typography: `prose` era un no-op y las listas,
+   tablas y bloques de codigo del bot salian sin formato. */
+.chat-md > * + * {
+  margin-top: 0.5rem;
+}
+.chat-md ul,
+.chat-md ol {
+  padding-left: 1.25rem;
+}
+.chat-md ul {
+  list-style: disc;
+}
+.chat-md ol {
+  list-style: decimal;
+}
+.chat-md li + li {
+  margin-top: 0.25rem;
+}
+.chat-md strong {
+  font-weight: 700;
+  color: var(--fg);
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3,
+.chat-md h4 {
+  font-family: theme("fontFamily.display");
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+.chat-md code {
+  font-family: theme("fontFamily.mono");
+  font-size: 0.85em;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 0.35);
+}
+.chat-md pre {
+  overflow-x: auto;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background: rgb(0 0 0 / 0.45);
+}
+.chat-md pre code {
+  padding: 0;
+  background: transparent;
+}
+.chat-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.chat-md th,
+.chat-md td {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+.chat-md blockquote {
+  border-left: 2px solid rgb(var(--neon-cyan-rgb) / 0.6);
+  padding-left: 0.75rem;
+  color: var(--fg-muted);
 }

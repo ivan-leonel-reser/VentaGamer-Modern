@@ -1,0 +1,60 @@
+{
+  "tag": "COMPAT",
+  "types": {
+    "fallback": "Component",
+    "long": {
+      "Cpu": "Processor",
+      "Motherboard": "Motherboard",
+      "Ram": "RAM memory",
+      "Gpu": "Graphics card",
+      "Storage": "Storage",
+      "PowerSupply": "Power supply",
+      "Case": "Case",
+      "Cooler": "Cooling",
+      "Monitor": "Monitor",
+      "Peripheral": "Peripheral"
+    },
+    "short": {
+      "Cpu": "CPU",
+      "Motherboard": "Mobo",
+      "Ram": "RAM",
+      "Gpu": "GPU",
+      "Storage": "Drive",
+      "PowerSupply": "PSU",
+      "Case": "Case",
+      "Cooler": "Cooler",
+      "Monitor": "Monitor",
+      "Peripheral": "Peripherals"
+    }
+  },
+  "useCases": {
+    "gaming1080": "1080p gaming",
+    "gaming1440": "1440p gaming",
+    "gaming4k": "4K gaming",
+    "oficina": "Office / general use",
+    "streaming": "Streaming",
+    "edicion": "Editing and content creation"
+  },
+  "warningsLabel": "Clearance warnings",
+  "profileFixed": "Already set:",
+  "price": "Price",
+  "add": "Add",
+  "addAria": "{{action}}: {{title}}",
+  "outOfStock": "Out of stock",
+  "outOfStockAria": "Out of stock: {{title}}",
+  "panel": {
+    "eyebrow": "// Complete your build",
+    "title": "What you still need for the PC",
+    "completeTitle": "Build complete",
+    "completeDescription": "You have every essential component and the engine found no incompatibilities.",
+    "recalculating": "Recalculating…",
+    "calculating": "Checking compatibility…",
+    "missingTypes_one": "{{count}} type missing",
+    "missingTypes_other": "{{count}} types missing",
+    "guided": "Guided builder",
+    "conflicts": "Conflict: the items in your cart don't fit together",
+    "startHere": "Start here",
+    "compatibleOptions_one": "{{count}} compatible option",
+    "compatibleOptions_other": "{{count}} compatible options"
+  }
+}

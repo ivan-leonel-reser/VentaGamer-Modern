@@ -1,5 +1,5 @@
 /**
- * Diccionarios del enum `ComponentType`: etiquetas en castellano, el puente
+ * Diccionarios del enum `ComponentType`: etiquetas traducidas (i18n), el puente
  * hacia las categorías del catálogo y los órdenes que usa la UI.
  *
  * **Por qué existe el puente tipo ⇄ categoría:** `GET /api/products` NO acepta
@@ -10,35 +10,28 @@
  * romper la paginación yéndose a `/compatibility/candidates`.
  */
 
+import i18n from "../../lib/i18n";
 import type { ComponentType } from "../products/product.types";
 
-/** Nombre largo, para títulos y encabezados de grupo. */
-export const COMPONENT_TYPE_LABEL: Record<ComponentType, string> = {
-  Cpu: "Procesador",
-  Motherboard: "Placa madre",
-  Ram: "Memoria RAM",
-  Gpu: "Placa de video",
-  Storage: "Almacenamiento",
-  PowerSupply: "Fuente",
-  Case: "Gabinete",
-  Cooler: "Refrigeración",
-  Monitor: "Monitor",
-  Peripheral: "Periférico",
-};
+/** Tipos conocidos (para validar strings sueltos que manda el backend). */
+const KNOWN_TYPES = new Set<string>([
+  "Cpu",
+  "Motherboard",
+  "Ram",
+  "Gpu",
+  "Storage",
+  "PowerSupply",
+  "Case",
+  "Cooler",
+  "Monitor",
+  "Peripheral",
+]);
 
-/** Nombre corto, para chips y pasos del armador. */
-export const COMPONENT_TYPE_SHORT: Record<ComponentType, string> = {
-  Cpu: "CPU",
-  Motherboard: "Mother",
-  Ram: "RAM",
-  Gpu: "GPU",
-  Storage: "Disco",
-  PowerSupply: "Fuente",
-  Case: "Gabinete",
-  Cooler: "Cooler",
-  Monitor: "Monitor",
-  Peripheral: "Periféricos",
-};
+/** Nombre corto traducido, para chips y pasos del armador. */
+export function componentTypeShort(type: ComponentType | string | null | undefined): string {
+  if (!type) return i18n.t("compat.types.fallback");
+  return KNOWN_TYPES.has(type) ? i18n.t(`compat.types.short.${type}`) : type;
+}
 
 /** Categoría del catálogo que corresponde a cada tipo (match exacto del seed). */
 export const COMPONENT_TYPE_CATEGORY: Record<ComponentType, string> = {
@@ -134,26 +127,24 @@ export const RELATED_TYPES: Record<ComponentType, ComponentType[]> = {
   Peripheral: [],
 };
 
-/** Etiquetas de `GET /compatibility/use-cases` (el backend manda solo la clave). */
-export const USE_CASE_LABEL: Record<string, string> = {
-  gaming1080: "Gaming 1080p",
-  gaming1440: "Gaming 1440p",
-  gaming4k: "Gaming 4K",
-  oficina: "Oficina / uso general",
-  streaming: "Streaming",
-  edicion: "Edición y creación",
-};
+/** Casos de uso que el front sabe nombrar (`GET /compatibility/use-cases` manda la clave). */
+const KNOWN_USE_CASES = new Set([
+  "gaming1080",
+  "gaming1440",
+  "gaming4k",
+  "oficina",
+  "streaming",
+  "edicion",
+]);
 
 export function labelForUseCase(key: string): string {
-  return USE_CASE_LABEL[key] ?? key;
+  return KNOWN_USE_CASES.has(key) ? i18n.t(`compat.useCases.${key}`) : key;
 }
 
-/** Etiqueta segura para un tipo que puede venir como string suelto. */
-export function componentTypeLabel(
-  type: ComponentType | string | null | undefined
-): string {
-  if (!type) return "Componente";
-  return COMPONENT_TYPE_LABEL[type as ComponentType] ?? type;
+/** Nombre largo traducido de un tipo que puede venir como string suelto. */
+export function componentTypeLabel(type: ComponentType | string | null | undefined): string {
+  if (!type) return i18n.t("compat.types.fallback");
+  return KNOWN_TYPES.has(type) ? i18n.t(`compat.types.long.${type}`) : type;
 }
 
 /** Categoría (para el fallback de imagen) de un tipo que puede ser string. */
