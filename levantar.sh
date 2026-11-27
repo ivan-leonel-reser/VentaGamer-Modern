@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Levanta VentaGamer completo en Docker (BD + Ollama + backend + frontend).
-# Uso: ./levantar.sh
+# Uso: ./levantar.sh            (con el asistente IA: baja el modelo, ~2 GB, una sola vez)
+#      ./levantar.sh --sin-ia    (sin bajar el modelo: el chat queda offline, el resto anda igual)
 
 set -euo pipefail
 
@@ -13,6 +14,12 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 DEFAULT_OLLAMA_MODEL="qwen2.5:3b"
+SIN_IA=false
+for arg in "$@"; do
+  case "$arg" in
+    --sin-ia) SIN_IA=true ;;
+  esac
+done
 OLLAMA_MODEL="${DEFAULT_OLLAMA_MODEL}"
 
 info()  { echo -e "${GREEN}==>${NC} $*"; }
@@ -126,7 +133,11 @@ load_env
 info "Construyendo e iniciando contenedores (puede tardar varios minutos la primera vez)..."
 compose up -d --build --wait
 
-setup_ollama_model
+if [[ "${SIN_IA}" == "true" ]]; then
+  warn "Sin modelo de IA (--sin-ia): el chat 'GG' va a figurar offline; el resto funciona igual."
+else
+  setup_ollama_model
+fi
 
 echo ""
 info "VentaGamer está online:"
