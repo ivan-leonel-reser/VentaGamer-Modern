@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Configuracion comun a TODOS los proyectos del backend (src, tests, benchmarks).
+    .NET 8 salio de soporte el 10-11-2026: el backend corre sobre .NET 10 (LTS, soporte hasta nov-2028).
+    Las versiones de paquetes viven en Directory.Packages.props (gestion central).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Analisis estatico (unidad 7): analizadores de .NET en modo recomendado + estilo del .editorconfig. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Los warnings de nulabilidad son errores: un null que se escapa es un bug, no un aviso. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

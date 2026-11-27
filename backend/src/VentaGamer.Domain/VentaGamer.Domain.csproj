@@ -1,9 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TargetFramework, Nullable e ImplicitUsings vienen de Directory.Build.props. -->
+  <!-- El dominio no depende de ningun framework: ni EF ni ASP.NET. -->
 </Project>
