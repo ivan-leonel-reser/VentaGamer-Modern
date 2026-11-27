@@ -113,8 +113,20 @@ internal static class ToolArgs
         var lastComma = text.LastIndexOf(',');
         if (lastComma > lastDot)
             text = text.Replace(".", "", StringComparison.Ordinal).Replace(',', '.');
+        else if (lastComma < 0 && IsThousandsGrouping(text, '.'))
+            // "1.200" / "$1.200.000" sin coma: un precio no tiene 3 decimales, son miles (es-AR).
+            text = text.Replace(".", "", StringComparison.Ordinal);
         else
             text = text.Replace(",", "", StringComparison.Ordinal);
         return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    /// <summary>"1.200", "12.500.000": todos los grupos despues del primero tienen exactamente 3 digitos.</summary>
+    private static bool IsThousandsGrouping(string text, char separator)
+    {
+        var parts = text.Split(separator);
+        return parts.Length > 1
+            && parts[0].Length is >= 1 and <= 3 && parts[0].All(char.IsAsciiDigit)
+            && parts.Skip(1).All(g => g.Length == 3 && g.All(char.IsAsciiDigit));
     }
 }

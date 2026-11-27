@@ -35,6 +35,9 @@ public sealed class ToolArgsTests : IDisposable
     [InlineData("1,500.50", 1500.50)]
     [InlineData("USD 800", 800)]
     [InlineData(" 700 ", 700)]
+    [InlineData("$1.200", 1200)]          // es-AR: punto de miles, sin decimales
+    [InlineData("US$ 12.500.000", 12500000)]
+    [InlineData("1.25", 1.25)]            // dos decimales: sigue siendo decimal
     public void Decimal_como_string_en_cualquier_formato(string raw, double esperado)
     {
         var value = ToolArgs.Decimal(Args($$"""{"presupuesto": "{{raw}}"}"""), "presupuesto");
