@@ -65,6 +65,18 @@
       "unblocked": "{{username}} was unblocked",
       "roleChanged": "{{username}} now has the {{role}} role",
       "failed": "The user couldn't be updated"
-    }
+    },
+    "searchLabel": "Search users",
+    "searchHint": "By username; results filter as you type.",
+    "searchPlaceholder": "e.g. cliente",
+    "results_one": "{{count}} user",
+    "results_other": "{{count}} users",
+    "resultsFor_one": "{{count}} user for “{{search}}”",
+    "resultsFor_other": "{{count}} users for “{{search}}”",
+    "refreshing": "updating…",
+    "emptyTitle": "No users",
+    "emptyDescription": "There are no registered users yet.",
+    "emptySearch": "No user matches “{{search}}”.",
+    "paginationLabel": "User pages"
   }
 }

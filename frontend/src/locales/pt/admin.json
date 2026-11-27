@@ -65,6 +65,18 @@
       "unblocked": "{{username}} foi desbloqueado",
       "roleChanged": "{{username}} agora tem o perfil {{role}}",
       "failed": "Não foi possível atualizar o usuário"
-    }
+    },
+    "searchLabel": "Buscar usuários",
+    "searchHint": "Pelo nome de usuário; filtra enquanto você digita.",
+    "searchPlaceholder": "ex. cliente",
+    "results_one": "{{count}} usuário",
+    "results_other": "{{count}} usuários",
+    "resultsFor_one": "{{count}} usuário para «{{search}}»",
+    "resultsFor_other": "{{count}} usuários para «{{search}}»",
+    "refreshing": "atualizando…",
+    "emptyTitle": "Sem usuários",
+    "emptyDescription": "Ainda não há usuários cadastrados.",
+    "emptySearch": "Nenhum usuário corresponde a «{{search}}».",
+    "paginationLabel": "Páginas de usuários"
   }
 }

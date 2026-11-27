@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import { fieldError, toApiError } from "../lib/errors";
 import { formatDate } from "../lib/format";
 import { LANGUAGE_NAMES, normalizeLanguage } from "../lib/i18n";
 import { queryKeys } from "../lib/queryKeys";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { useConfirm } from "../components/ui/confirmContext";
@@ -25,6 +26,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Field } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
+import { Pagination } from "../components/ui/Pagination";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { TabList } from "../components/ui/Tabs";
@@ -32,6 +34,7 @@ import { tabPanelProps } from "../components/ui/tabIds";
 import { useToast } from "../components/ui/toastContext";
 
 type Tab = "roles" | "users";
+const USERS_PAGE_SIZE = 10;
 const TABS_ID = "admin-tabs";
 
 export function AdminPage() {
@@ -402,7 +405,16 @@ function UsersTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const currentUserId = useAuthStore((s) => s.user?.id ?? null);
-  const usersQ = useQuery({ queryKey: queryKeys.admin.users(), queryFn: getUsers });
+  const [searchInput, setSearchInput] = useState("");
+  const search = useDebouncedValue(searchInput.trim(), 350);
+  // Pagina atada a la busqueda: al cambiarla vuelve sola a 1 (sin efecto).
+  const [pageState, setPageState] = useState({ key: search, page: 1 });
+  const page = pageState.key === search ? pageState.page : 1;
+  const usersQ = useQuery({
+    queryKey: queryKeys.admin.users({ search, page, pageSize: USERS_PAGE_SIZE }),
+    queryFn: () => getUsers({ search, page, pageSize: USERS_PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+  });
   const rolesQ = useQuery({ queryKey: queryKeys.admin.roles(), queryFn: getRoles });
 
   /**
@@ -435,112 +447,170 @@ function UsersTab() {
     },
   });
 
+  const searchForm = (
+    <form role="search" className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
+      <Field
+        label={t("admin.users.searchLabel")}
+        hint={t("admin.users.searchHint")}
+        className="flex-1 min-w-[min(260px,100%)]"
+      >
+        <input
+          type="search"
+          placeholder={t("admin.users.searchPlaceholder")}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="input font-mono"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </Field>
+      {searchInput && (
+        <Button variant="ghost" type="button" onClick={() => setSearchInput("")}>
+          {t("common.clear")}
+        </Button>
+      )}
+    </form>
+  );
+
   if (usersQ.isLoading || rolesQ.isLoading)
     return (
-      <div className="py-12 flex justify-center">
-        <Spinner label={t("admin.users.loading")} />
+      <div className="space-y-4">
+        {searchForm}
+        <div className="py-12 flex justify-center">
+          <Spinner label={t("admin.users.loading")} />
+        </div>
       </div>
     );
   if (!usersQ.data || !rolesQ.data)
     return (
-      <LoadError
-        description={t("admin.users.loadError")}
-        onRetry={() => {
-          void usersQ.refetch();
-          void rolesQ.refetch();
-        }}
-      />
+      <div className="space-y-4">
+        {searchForm}
+        <LoadError
+          description={t("admin.users.loadError")}
+          onRetry={() => {
+            void usersQ.refetch();
+            void rolesQ.refetch();
+          }}
+        />
+      </div>
     );
 
   const roles = rolesQ.data;
+  const result = usersQ.data;
+  const refreshing = usersQ.isFetching && usersQ.isPlaceholderData;
 
   return (
-    <Panel padding="none" className="overflow-hidden">
-      {!canManage && (
-        <p className="px-4 py-2 border-b border-line text-xs text-fg-muted">{t("admin.users.readOnly")}</p>
-      )}
-      <div className="overflow-x-auto">
-        <table className="table-cyber">
-          <caption className="sr-only">{t("admin.users.caption")}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("auth.fields.username")}</th>
-              <th scope="col">{t("admin.users.colRole")}</th>
-              <th scope="col">{t("admin.users.colLanguage")}</th>
-              <th scope="col">{t("admin.users.colCreated")}</th>
-              <th scope="col">{t("admin.users.colStatus")}</th>
-              <th scope="col">
-                <span className="sr-only">{t("adminOrders.colActions")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {usersQ.data.map((u) => {
-              const isSelf = u.id === currentUserId;
-              const changingRole = roleMut.isPending && roleMut.variables?.userId === u.id;
-              const blocking = blockMut.isPending && blockMut.variables?.id === u.id;
-              const lang = normalizeLanguage(u.languageCode);
-              return (
-                <tr key={u.id} aria-busy={changingRole || blocking || undefined}>
-                  <th scope="row" className="!font-normal text-left font-display font-semibold">
-                    {u.username}
-                    {isSelf && <span className="ml-2 text-xs text-fg-muted">({t("admin.users.you")})</span>}
+    <div className="space-y-4">
+      {searchForm}
+      <p role="status" aria-live="polite" aria-atomic="true" className="font-mono text-xs text-fg-muted">
+        {search
+          ? t("admin.users.resultsFor", { count: result.totalItems, search })
+          : t("admin.users.results", { count: result.totalItems })}
+        {refreshing && ` · ${t("admin.users.refreshing")}`}
+      </p>
+      {result.items.length === 0 ? (
+        <EmptyState
+          icon="⌕"
+          headingLevel={2}
+          title={t("admin.users.emptyTitle")}
+          description={search ? t("admin.users.emptySearch", { search }) : t("admin.users.emptyDescription")}
+        />
+      ) : (
+        <Panel padding="none" className="overflow-hidden">
+          {!canManage && (
+            <p className="px-4 py-2 border-b border-line text-xs text-fg-muted">{t("admin.users.readOnly")}</p>
+          )}
+          <div className="overflow-x-auto" aria-busy={refreshing || undefined}>
+            <table className="table-cyber">
+              <caption className="sr-only">{t("admin.users.caption")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("auth.fields.username")}</th>
+                  <th scope="col">{t("admin.users.colRole")}</th>
+                  <th scope="col">{t("admin.users.colLanguage")}</th>
+                  <th scope="col">{t("admin.users.colCreated")}</th>
+                  <th scope="col">{t("admin.users.colStatus")}</th>
+                  <th scope="col">
+                    <span className="sr-only">{t("adminOrders.colActions")}</span>
                   </th>
-                  <td>
-                    <select
-                      value={roles.find((r) => r.name === u.roleName)?.id ?? ""}
-                      // El backend rechaza la auto-modificacion (auto_modificacion).
-                      disabled={!canManage || isSelf || roleMut.isPending}
-                      aria-label={t("admin.users.roleAria", { username: u.username })}
-                      onChange={(e) =>
-                        roleMut.mutate({ userId: u.id, roleId: Number(e.target.value), username: u.username })
-                      }
-                      className="input !py-1 !text-xs min-h-[32px] disabled:opacity-60"
-                    >
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <Chip tone="muted" lang={lang}>
-                      {LANGUAGE_NAMES[lang]}
-                    </Chip>
-                  </td>
-                  <td className="font-mono text-xs text-fg-muted">{formatDate(u.createdAtUtc)}</td>
-                  <td>
-                    {u.isBlocked ? (
-                      <Chip tone="red">{t("admin.users.blocked")}</Chip>
-                    ) : (
-                      <Chip tone="green">{t("admin.users.active")}</Chip>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    {canManage && !isSelf && (
-                      <button
-                        type="button"
-                        disabled={blockMut.isPending}
-                        aria-busy={blocking || undefined}
-                        onClick={() => blockMut.mutate({ id: u.id, blocked: !u.isBlocked, username: u.username })}
-                        aria-label={t(u.isBlocked ? "admin.users.unblockAria" : "admin.users.blockAria", {
-                          username: u.username,
-                        })}
-                        className={`min-h-[24px] py-1 font-mono text-[0.7rem] uppercase tracking-widest2 disabled:opacity-40 ${
-                          u.isBlocked ? "text-neon-green hover:text-glow-cyan" : "text-neon-red hover:text-glow-magenta"
-                        }`}
-                      >
-                        [{blocking ? "…" : t(u.isBlocked ? "admin.users.unblock" : "admin.users.block")}]
-                      </button>
-                    )}
-                  </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
+              </thead>
+              <tbody>
+                {result.items.map((u) => {
+                  const isSelf = u.id === currentUserId;
+                  const changingRole = roleMut.isPending && roleMut.variables?.userId === u.id;
+                  const blocking = blockMut.isPending && blockMut.variables?.id === u.id;
+                  const lang = normalizeLanguage(u.languageCode);
+                  return (
+                    <tr key={u.id} aria-busy={changingRole || blocking || undefined}>
+                      <th scope="row" className="!font-normal text-left font-display font-semibold">
+                        {u.username}
+                        {isSelf && <span className="ml-2 text-xs text-fg-muted">({t("admin.users.you")})</span>}
+                      </th>
+                      <td>
+                        <select
+                          value={roles.find((r) => r.name === u.roleName)?.id ?? ""}
+                          // El backend rechaza la auto-modificacion (auto_modificacion).
+                          disabled={!canManage || isSelf || roleMut.isPending}
+                          aria-label={t("admin.users.roleAria", { username: u.username })}
+                          onChange={(e) =>
+                            roleMut.mutate({ userId: u.id, roleId: Number(e.target.value), username: u.username })
+                          }
+                          className="input !py-1 !text-xs min-h-[32px] disabled:opacity-60"
+                        >
+                          {roles.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <Chip tone="muted" lang={lang}>
+                          {LANGUAGE_NAMES[lang]}
+                        </Chip>
+                      </td>
+                      <td className="font-mono text-xs text-fg-muted">{formatDate(u.createdAtUtc)}</td>
+                      <td>
+                        {u.isBlocked ? (
+                          <Chip tone="red">{t("admin.users.blocked")}</Chip>
+                        ) : (
+                          <Chip tone="green">{t("admin.users.active")}</Chip>
+                        )}
+                      </td>
+                      <td className="text-right">
+                        {canManage && !isSelf && (
+                          <button
+                            type="button"
+                            disabled={blockMut.isPending}
+                            aria-busy={blocking || undefined}
+                            onClick={() => blockMut.mutate({ id: u.id, blocked: !u.isBlocked, username: u.username })}
+                            aria-label={t(u.isBlocked ? "admin.users.unblockAria" : "admin.users.blockAria", {
+                              username: u.username,
+                            })}
+                            className={`min-h-[24px] py-1 font-mono text-[0.7rem] uppercase tracking-widest2 disabled:opacity-40 ${
+                              u.isBlocked ? "text-neon-green hover:text-glow-cyan" : "text-neon-red hover:text-glow-magenta"
+                            }`}
+                          >
+                            [{blocking ? "…" : t(u.isBlocked ? "admin.users.unblock" : "admin.users.block")}]
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+      <Pagination
+        page={result.page}
+        totalPages={result.totalPages}
+        disabled={usersQ.isFetching}
+        label={t("admin.users.paginationLabel")}
+        onPageChange={(next) => setPageState({ key: search, page: next })}
+      />
+    </div>
   );
 }
