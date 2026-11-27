@@ -29,10 +29,10 @@ public static class BuildPlanner
     public const int MaxRepairIterations = 3;
 
     /// <summary>Tolerancia sobre la franja: 15% de mas antes de considerarla excedida.</summary>
-    private const decimal BandTolerance = 1.15m;
+    internal const decimal BandTolerance = 1.15m;
 
     /// <summary>Cuanto se recorta la franja del componente que se baja de gama al reparar.</summary>
-    private const decimal RepairFactor = 0.6m;
+    internal const decimal RepairFactor = 0.6m;
 
     /// <summary>Orden canonico de decision. El ancla se antepone en <see cref="OrderedSteps"/>.</summary>
     private static readonly ComponentType[] CanonicalOrder =
@@ -125,7 +125,7 @@ public static class BuildPlanner
         return new BuildPlanResult(chosen, reasons, notes, failed, iterations);
     }
 
-    private static ComponentType? PickOverspender(
+    internal static ComponentType? PickOverspender(
         IReadOnlyDictionary<ComponentType, ComponentSnapshot> chosen,
         BudgetProfile plan,
         decimal budget,
@@ -145,7 +145,7 @@ public static class BuildPlanner
     }
 
     /// <summary>Orden de decision con el ancla al frente.</summary>
-    private static List<ComponentType> OrderedSteps(BudgetProfile plan)
+    internal static List<ComponentType> OrderedSteps(BudgetProfile plan)
     {
         var order = new List<ComponentType> { plan.Anchor };
         order.AddRange(CanonicalOrder.Where(t => t != plan.Anchor));
@@ -153,7 +153,7 @@ public static class BuildPlanner
     }
 
     /// <summary>Un paso se ejecuta si no lo aporta el usuario, tiene franja y hace falta.</summary>
-    private static bool IsEligible(
+    internal static bool IsEligible(
         ComponentType step,
         BudgetProfile plan,
         IReadOnlyList<ComponentSnapshot> owned,
@@ -192,7 +192,7 @@ public static class BuildPlanner
     }
 
     /// <summary>Piso de precio de un tipo: lo mas barato compatible, o lo mas barato a secas.</summary>
-    private static decimal MinPrice(
+    internal static decimal MinPrice(
         IReadOnlyList<ComponentSnapshot> catalog, ComponentType type, CompatibilityProfile profile)
     {
         var ofType = catalog.Where(p => p.ComponentType == type).ToList();
