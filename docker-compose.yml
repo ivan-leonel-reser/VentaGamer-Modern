@@ -35,6 +35,27 @@ services:
       retries: 5
       start_period: 15s
 
+  # Broker de mensajeria (U3). Opcional: `docker compose --profile messaging up -d` y
+  # RABBITMQ_ENABLED=true en .env. Sin el, los eventos del outbox igual llegan al sitio en vivo.
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    container_name: ventagamer-rabbitmq
+    profiles: ["messaging"]
+    environment:
+      RABBITMQ_DEFAULT_USER: "ventagamer"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-}"
+    ports:
+      # Consola de administracion solo en loopback: http://localhost:15672
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   backend:
     build:
       context: ./backend
@@ -68,6 +89,9 @@ services:
       Ollama__AllowedHosts__1: "ollama"
       # Prender solo cuando haya terminacion TLS delante del frontend.
       Security__EnforceHttps: "${ENFORCE_HTTPS:-false}"
+      # Reenvio de eventos a RabbitMQ (perfil "messaging"). Apagado si no se pide.
+      RabbitMq__Enabled: "${RABBITMQ_ENABLED:-false}"
+      RabbitMq__Uri: "amqp://ventagamer:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/"
     ports:
       # Solo loopback (A2): desde afuera se entra por el nginx del frontend. Publicado en todas las
       # interfaces, un cliente podia saltearse el proxy y falsear X-Forwarded-For.
@@ -85,3 +109,4 @@ services:
 volumes:
   sqldata:
   ollamadata:
+  rabbitdata:

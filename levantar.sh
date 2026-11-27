@@ -114,6 +114,8 @@ ensure_var MSSQL_SA_PASSWORD "Vg$(gen_secret 24)!9a"
 ensure_var JWT_SIGNING_KEY "$(gen_secret 64)"
 ensure_var SEED_ADMIN_PASSWORD "Adm$(gen_secret 16)!7"
 ensure_var MAINTENANCE_HMAC_KEY "$(gen_secret 64)"
+# Solo se usa con el perfil "messaging" (RabbitMQ); se genera igual para que activarlo sea un flag.
+ensure_var RABBITMQ_PASSWORD "$(gen_secret 24)"
 ensure_var OLLAMA_MODEL "${DEFAULT_OLLAMA_MODEL}"
 load_env
 

@@ -1,3 +1,7 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VentaGamer.Application.Notifications;
+using VentaGamer.Infrastructure.Messaging;
+using VentaGamer.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -50,6 +54,8 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddSingleton<AuditSaveChangesInterceptor>();
+        services.AddSingleton<OutboxSignal>();
+        services.AddSingleton<OutboxSignalInterceptor>();
 
         services.AddDbContext<AppDbContext>((sp, opts) =>
         {
@@ -58,7 +64,7 @@ public static class DependencyInjection
                 sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
                 sql.EnableRetryOnFailure(maxRetryCount: 3);
             });
-            opts.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
+            opts.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>(), sp.GetRequiredService<OutboxSignalInterceptor>());
         });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
@@ -80,6 +86,18 @@ public static class DependencyInjection
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IMaintenanceService, MaintenanceService>();
+
+        // Outbox + avisos + mensajeria (U3/U4/U6)
+        services.AddScoped<INotificationService, NotificationService>();
+        services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
+        services.AddScoped<IOutboxHandler, StockBroadcastHandler>();
+        services.AddScoped<IOutboxHandler, OrderNotificationsHandler>();
+        services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+        services.AddSingleton<RabbitMqPublisher>();
+        // Singleton (no scoped): un scope que lo resolviera por fabrica lo dispondria al terminar
+        // y cerraria la conexion compartida con el broker.
+        services.AddSingleton<IOutboxHandler>(sp => sp.GetRequiredService<RabbitMqPublisher>());
+        services.AddHostedService<OutboxDispatcher>();
 
         services.AddScoped<ISystemSettingService, SystemSettingService>();
 

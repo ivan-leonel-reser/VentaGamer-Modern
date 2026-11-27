@@ -128,6 +128,7 @@ builder.Services
         };
     });
 
+builder.Services.AddSingleton<VentaGamer.Application.Notifications.IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddSignalR(o =>
 {
     // Mensajes del chat: 2000 caracteres de texto + overhead. 32 KB alcanza y corta abusos.
@@ -239,5 +240,6 @@ app.MapControllers();
 // CloseOnAuthenticationExpiration (A3): cuando vence el JWT con el que se abrio el socket, el
 // servidor corta la conexion; el cliente reconecta con un token nuevo (refresh).
 app.MapHub<AiChatHub>("/hubs/ai", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
+app.MapHub<LiveHub>("/hubs/live", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
 
 app.Run();
