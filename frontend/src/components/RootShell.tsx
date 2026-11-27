@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigate, useNavigation } from "react-router-dom";
+import { useLiveUpdates } from "../features/live/useLiveUpdates";
 import { useSessionKeeper } from "../features/auth/useSessionKeeper";
 import { onSessionEnded } from "../lib/api";
 import type { SessionEndedReason } from "../lib/api";
@@ -20,6 +21,8 @@ function SessionWatcher() {
   const location = useLocation();
   const toast = useToast();
   useSessionKeeper();
+  // Una sola conexion a /hubs/live por pestana (stock, avisos, pedidos).
+  useLiveUpdates();
 
   // Ref para no re-suscribir el listener en cada navegacion.
   const locationRef = useRef(location);

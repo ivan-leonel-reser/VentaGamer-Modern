@@ -1,0 +1,14 @@
+{
+  "button": "Notifications",
+  "buttonUnread_one": "Notifications, {{count}} unread",
+  "buttonUnread_other": "Notifications, {{count}} unread",
+  "title": "Notifications",
+  "markAll": "Mark all as read",
+  "markRead": "Mark as read",
+  "markReadAria": "Mark as read: {{title}}",
+  "open": "View",
+  "unread": "Unread",
+  "empty": "You have no notifications for now.",
+  "loadError": "We couldn't load your notifications.",
+  "markFailed": "The notification couldn't be marked"
+}

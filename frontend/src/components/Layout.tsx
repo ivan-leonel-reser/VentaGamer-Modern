@@ -7,6 +7,7 @@ import { useAuthStore } from "../features/auth/auth.store";
 import { hasSessionHint, signOut } from "../features/auth/session";
 import { queryKeys } from "../lib/queryKeys";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { NotificationBell } from "../features/notifications/NotificationBell";
 import { Spinner } from "./ui/Spinner";
 
 // El widget de chat arrastra react-markdown + remark-gfm + signalr:
@@ -165,6 +166,7 @@ export function Layout() {
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
+            <NotificationBell />
             <LanguageSwitcher className="hidden sm:flex" />
             {user ? (
               <div className="hidden md:flex items-center gap-3">
