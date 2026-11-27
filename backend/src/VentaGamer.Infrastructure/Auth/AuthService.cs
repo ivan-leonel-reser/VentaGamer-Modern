@@ -99,7 +99,7 @@ public class AuthService : IAuthService
 
         var langCode = string.IsNullOrWhiteSpace(request.LanguageCode) ? "es" : request.LanguageCode;
         var lang = await _db.Languages.FirstOrDefaultAsync(l => l.Code == langCode, ct)
-                   ?? throw new InvalidOperationException($"Idioma '{langCode}' no existe");
+                   ?? throw new LanguageNotFoundException(langCode);
 
         var user = new AppUser(request.Username, "", role.Id, lang.Id);
         user.ChangePassword(_hasher.HashPassword(user, request.Password));

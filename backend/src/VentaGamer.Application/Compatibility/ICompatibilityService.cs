@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 using VentaGamer.Domain.Enums;
 
 namespace VentaGamer.Application.Compatibility;
@@ -56,8 +57,8 @@ public interface IComponentResolver
         IEnumerable<string> texts, CancellationToken ct = default);
 }
 
-public class CompatibilityProductNotFoundException : Exception
+public class CompatibilityProductNotFoundException : AppException
 {
     public CompatibilityProductNotFoundException(int id)
-        : base($"No existe un producto con id {id} en el catalogo") { }
+        : base("producto_no_encontrado", ProblemKind.NotFound, $"No existe un producto con id {id} en el catalogo") { }
 }

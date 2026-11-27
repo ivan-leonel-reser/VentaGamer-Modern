@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VentaGamer.Api.Auth;
 using VentaGamer.Application.Admin;
 
 namespace VentaGamer.Api.Controllers;
@@ -10,49 +10,42 @@ namespace VentaGamer.Api.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _service;
-    public AdminController(IAdminService service) => _service = service;
 
-    private bool TryGetCurrentUserId(out int userId)
-        => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
+    public AdminController(IAdminService service) => _service = service;
 
     [HttpGet("roles")]
     [Authorize(Policy = "roles.read")]
-    public async Task<IActionResult> GetRoles(CancellationToken ct) => Ok(await _service.GetRolesAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<RoleDto>>> GetRoles(CancellationToken ct) => Ok(await _service.GetRolesAsync(ct));
 
     [HttpGet("permissions")]
     [Authorize(Policy = "roles.read")]
-    public async Task<IActionResult> GetPermissions(CancellationToken ct) => Ok(await _service.GetPermissionsAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<PermissionDto>>> GetPermissions(CancellationToken ct) => Ok(await _service.GetPermissionsAsync(ct));
 
+    /// <summary>Errores: 409 rol_existe, 400 ciclo / permisos_invalidos.</summary>
     [HttpPost("roles")]
     [Authorize(Policy = "roles.write")]
-    public async Task<IActionResult> CreateRole([FromBody] CreateRoleRequest req, CancellationToken ct)
+    public async Task<ActionResult<RoleDto>> CreateRole([FromBody] CreateRoleRequest req, CancellationToken ct)
     {
-        try { return Ok(await _service.CreateRoleAsync(req, ct)); }
-        catch (InvalidOperationException ex) { return Conflict(new { error = "rol_existe", message = ex.Message }); }
-        catch (CircularRoleHierarchyException ex) { return BadRequest(new { error = "ciclo", message = ex.Message }); }
+        var created = await _service.CreateRoleAsync(req, ct);
+        return Created($"/api/admin/roles/{created.Id}", created);
     }
 
     [HttpPut("roles/{id:int}")]
     [Authorize(Policy = "roles.write")]
-    public async Task<IActionResult> UpdateRole(int id, [FromBody] UpdateRoleRequest req, CancellationToken ct)
-    {
-        try { return Ok(await _service.UpdateRoleAsync(id, req, ct)); }
-        catch (RoleNotFoundException) { return NotFound(); }
-        catch (CircularRoleHierarchyException ex) { return BadRequest(new { error = "ciclo", message = ex.Message }); }
-    }
+    public async Task<ActionResult<RoleDto>> UpdateRole(int id, [FromBody] UpdateRoleRequest req, CancellationToken ct)
+        => Ok(await _service.UpdateRoleAsync(id, req, ct));
 
     [HttpDelete("roles/{id:int}")]
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> DeleteRole(int id, CancellationToken ct)
     {
-        try { await _service.DeleteRoleAsync(id, ct); return NoContent(); }
-        catch (RoleNotFoundException) { return NotFound(); }
-        catch (RoleHasUsersException ex) { return Conflict(new { error = "rol_con_usuarios", message = ex.Message }); }
+        await _service.DeleteRoleAsync(id, ct);
+        return NoContent();
     }
 
     [HttpGet("users")]
     [Authorize(Policy = "users.register")]
-    public async Task<IActionResult> GetUsers(CancellationToken ct) => Ok(await _service.GetUsersAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<UserListItemDto>>> GetUsers(CancellationToken ct) => Ok(await _service.GetUsersAsync(ct));
 
     /// <summary>
     /// Alta de usuario con rol. Es el reemplazo del <c>roleName</c> que antes aceptaba el
@@ -60,16 +53,10 @@ public class AdminController : ControllerBase
     /// </summary>
     [HttpPost("users")]
     [Authorize(Policy = "users.register")]
-    public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest req, CancellationToken ct)
+    public async Task<ActionResult<UserListItemDto>> CreateUser([FromBody] CreateUserRequest req, CancellationToken ct)
     {
-        try
-        {
-            var created = await _service.CreateUserAsync(req, ct);
-            return Created($"/api/admin/users/{created.Id}", created);
-        }
-        catch (UsernameTakenException ex) { return Conflict(new { error = "username_existe", message = ex.Message }); }
-        catch (RoleNotFoundException ex) { return BadRequest(new { error = "rol_invalido", message = ex.Message }); }
-        catch (InvalidOperationException ex) { return BadRequest(new { error = "datos_invalidos", message = ex.Message }); }
+        var created = await _service.CreateUserAsync(req, ct);
+        return Created($"/api/admin/users/{created.Id}", created);
     }
 
     // Bloquear/desbloquear y cambiar rol son operaciones de gestion de privilegios:
@@ -78,22 +65,15 @@ public class AdminController : ControllerBase
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> SetBlocked(int id, [FromBody] SetUserBlockedRequest req, CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var requesterId)) return Unauthorized();
-
-        try { await _service.SetUserBlockedAsync(id, req.IsBlocked, requesterId, ct); return NoContent(); }
-        catch (SelfModificationNotAllowedException ex) { return BadRequest(new { error = "auto_modificacion", message = ex.Message }); }
-        catch (UserNotFoundException ex) { return NotFound(new { error = "usuario_no_encontrado", message = ex.Message }); }
+        await _service.SetUserBlockedAsync(id, req.IsBlocked, User.GetUserId(), ct);
+        return NoContent();
     }
 
     [HttpPut("users/{id:int}/role")]
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> ChangeRole(int id, [FromBody] ChangeUserRoleRequest req, CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var requesterId)) return Unauthorized();
-
-        try { await _service.ChangeUserRoleAsync(id, req.RoleId, requesterId, ct); return NoContent(); }
-        catch (SelfModificationNotAllowedException ex) { return BadRequest(new { error = "auto_modificacion", message = ex.Message }); }
-        catch (RoleNotFoundException) { return NotFound(new { error = "rol_no_encontrado" }); }
-        catch (UserNotFoundException ex) { return NotFound(new { error = "usuario_no_encontrado", message = ex.Message }); }
+        await _service.ChangeUserRoleAsync(id, req.RoleId, User.GetUserId(), ct);
+        return NoContent();
     }
 }

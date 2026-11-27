@@ -13,8 +13,12 @@ public class CartService : ICartService
 
     public async Task<CartDto> GetCurrentAsync(int userId, CancellationToken ct = default)
     {
-        var cart = await GetOrCreateCartAsync(userId, ct);
-        return await BuildDtoAsync(cart.Id, ct);
+        // C1: GET es seguro (RFC 9110): no crea el carrito. Sin carrito todavia -> uno vacio con Id 0.
+        var cartId = await _db.Carts.AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .Select(c => (int?)c.Id)
+            .FirstOrDefaultAsync(ct);
+        return cartId is { } id ? await BuildDtoAsync(id, ct) : new CartDto(0, [], 0m);
     }
 
     public async Task<CartDto> AddItemAsync(int userId, AddItemRequest req, CancellationToken ct = default)

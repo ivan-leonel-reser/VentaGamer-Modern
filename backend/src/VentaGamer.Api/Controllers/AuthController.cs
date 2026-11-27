@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using VentaGamer.Api.Auth;
 using VentaGamer.Application.Auth;
 
 namespace VentaGamer.Api.Controllers;
@@ -18,19 +18,8 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        try
-        {
-            var result = await _auth.LoginAsync(request, ct);
-            return Ok(result);
-        }
-        catch (InvalidCredentialsException)
-        {
-            return Unauthorized(new { error = "credenciales_invalidas" });
-        }
-        catch (UserBlockedException)
-        {
-            return StatusCode(StatusCodes.Status423Locked, new { error = "usuario_bloqueado" });
-        }
+        // Errores: 401 credenciales_invalidas (mismo para usuario inexistente o lockout), 423 usuario_bloqueado.
+        return Ok(await _auth.LoginAsync(request, ct));
     }
 
     /// <summary>
@@ -41,31 +30,16 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        try
-        {
-            var result = await _auth.RegisterAsync(request, ct);
-            return Created("/api/auth/me", result);
-        }
-        catch (UsernameAlreadyExistsException ex)
-        {
-            return Conflict(new { error = "username_existe", message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            // Idioma inexistente y similares: es dato invalido del cliente, no un 500.
-            return BadRequest(new { error = "datos_invalidos", message = ex.Message });
-        }
+        // Errores: 409 username_existe, 400 idioma_invalido / validacion.
+        var result = await _auth.RegisterAsync(request, ct);
+        return Created("/api/auth/me", result);
     }
 
     [Authorize]
     [HttpGet("me")]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
-        var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!int.TryParse(idClaim, out var userId))
-            return Unauthorized();
-
-        var info = await _auth.GetCurrentUserAsync(userId, ct);
+        var info = await _auth.GetCurrentUserAsync(User.GetUserId(), ct);
         return Ok(info);
     }
 }

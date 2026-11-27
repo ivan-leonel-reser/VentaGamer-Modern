@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using VentaGamer.Application.Admin;
+using VentaGamer.Application.Auth;
 using VentaGamer.Domain.Entities;
 using VentaGamer.Infrastructure.Auth;
 using VentaGamer.Infrastructure.Persistence;
@@ -47,7 +48,7 @@ public class AdminService : IAdminService
     public async Task<RoleDto> CreateRoleAsync(CreateRoleRequest req, CancellationToken ct = default)
     {
         if (await _db.Roles.AnyAsync(r => r.Name == req.Name, ct))
-            throw new InvalidOperationException($"Ya existe un rol con nombre '{req.Name}'");
+            throw new RoleNameTakenException(req.Name);
 
         var role = new Role(req.Name, req.Description);
         _db.Roles.Add(role);
@@ -133,7 +134,7 @@ public class AdminService : IAdminService
 
         var langCode = string.IsNullOrWhiteSpace(req.LanguageCode) ? "es" : req.LanguageCode;
         var lang = await _db.Languages.FirstOrDefaultAsync(l => l.Code == langCode, ct)
-                   ?? throw new InvalidOperationException($"Idioma '{langCode}' no existe");
+                   ?? throw new LanguageNotFoundException(langCode);
 
         var user = new AppUser(req.Username, "", role.Id, lang.Id);
         user.ChangePassword(_hasher.HashPassword(user, req.Password));

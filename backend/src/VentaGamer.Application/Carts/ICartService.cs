@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 namespace VentaGamer.Application.Carts;
 
 public interface ICartService
@@ -9,13 +10,19 @@ public interface ICartService
     Task ClearAsync(int userId, CancellationToken ct = default);
 }
 
-public class CartItemNotFoundException : Exception
+public class CartItemNotFoundException : AppException
 {
-    public CartItemNotFoundException() : base("Item del carrito no encontrado") { }
+    public CartItemNotFoundException()
+        : base("item_no_encontrado", ProblemKind.NotFound, "Item del carrito no encontrado") { }
 }
 
-public class InsufficientStockException : Exception
+public class InsufficientStockException : AppException
 {
     public InsufficientStockException(string productTitle, int available)
-        : base($"Stock insuficiente de '{productTitle}' (quedan {available})") { }
+        : base("stock_insuficiente", ProblemKind.Conflict, $"Stock insuficiente de '{productTitle}' (quedan {available})")
+    {
+        Extensions = new Dictionary<string, object?> { ["products"] = new[] { productTitle }, ["available"] = available };
+    }
+
+    public override IReadOnlyDictionary<string, object?> Extensions { get; }
 }

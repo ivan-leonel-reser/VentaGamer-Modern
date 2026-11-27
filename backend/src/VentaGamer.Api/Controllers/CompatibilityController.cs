@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Application.Compatibility;
@@ -27,18 +28,11 @@ public class CompatibilityController : ControllerBase
         [FromQuery] string? cart = null,
         CancellationToken ct = default)
     {
-        if (productId <= 0) return BadRequest(Error("Falta el parametro productId"));
-        if (budget is <= 0) return BadRequest(Error("El presupuesto tiene que ser mayor a 0"));
+        if (productId <= 0) throw new RequestValidationException("Falta el parametro productId");
+        if (budget is <= 0) throw new RequestValidationException("El presupuesto tiene que ser mayor a 0");
 
-        try
-        {
-            var result = await _service.GetRecommendationsAsync(productId, ParseIds(cart), budget, ct);
-            return Ok(result);
-        }
-        catch (CompatibilityProductNotFoundException ex)
-        {
-            return NotFound(Error(ex.Message));
-        }
+        var result = await _service.GetRecommendationsAsync(productId, ParseIds(cart), budget, ct);
+        return Ok(result);
     }
 
     /// <summary>Veredicto de una build completa: reglas violadas, advertencias y faltantes.</summary>
@@ -46,10 +40,10 @@ public class CompatibilityController : ControllerBase
     public async Task<IActionResult> Check([FromBody] CheckBuildRequest req, CancellationToken ct)
     {
         if (req?.ProductIds is null || req.ProductIds.Length == 0)
-            return BadRequest(Error("Hay que mandar al menos un producto"));
+            throw new RequestValidationException("Hay que mandar al menos un producto");
 
         if (req.ProductIds.Length > 30)
-            return BadRequest(Error("No se pueden evaluar mas de 30 productos por vez"));
+            throw new RequestValidationException("No se pueden evaluar mas de 30 productos por vez");
 
         var result = await _service.CheckAsync(req.ProductIds, ct);
         return Ok(result);
@@ -60,11 +54,11 @@ public class CompatibilityController : ControllerBase
     public async Task<IActionResult> Build([FromBody] BuildRequest req, CancellationToken ct)
     {
         if (req is null || req.Budget <= 0)
-            return BadRequest(Error("El presupuesto tiene que ser mayor a 0"));
+            throw new RequestValidationException("El presupuesto tiene que ser mayor a 0");
 
         var owned = req.OwnedProductIds ?? Array.Empty<int>();
         if (owned.Length > 20)
-            return BadRequest(Error("No se pueden fijar mas de 20 productos propios"));
+            throw new RequestValidationException("No se pueden fijar mas de 20 productos propios");
 
         var result = await _service.BuildAsync(
             req.Budget, req.UseCase ?? "gaming1080", owned, req.PreferredBrand, ct);
@@ -84,7 +78,7 @@ public class CompatibilityController : ControllerBase
         CancellationToken ct = default)
     {
         if (!TryParseType(type, out var componentType))
-            return BadRequest(Error($"Tipo de componente invalido: '{type}'. Validos: {string.Join(", ", Enum.GetNames<ComponentType>())}"));
+            throw new RequestValidationException($"Tipo de componente invalido: '{type}'. Validos: {string.Join(", ", Enum.GetNames<ComponentType>())}");
 
         var result = await _service.GetCandidatesAsync(componentType, ParseIds(context), maxPrice, take, ct);
         return Ok(result);
@@ -116,6 +110,4 @@ public class CompatibilityController : ControllerBase
 
     internal static bool TryParseType(string? value, out ComponentType type) =>
         Enum.TryParse(value, ignoreCase: true, out type) && Enum.IsDefined(type);
-
-    private static object Error(string message) => new { error = "invalido", message };
 }

@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using VentaGamer.Api.Auth;
+using VentaGamer.Application.Common;
 using VentaGamer.Application.Orders;
 
 namespace VentaGamer.Api.Controllers;
@@ -12,69 +12,38 @@ namespace VentaGamer.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _service;
-    private readonly ILogger<OrdersController> _logger;
 
-    public OrdersController(IOrderService service, ILogger<OrdersController> logger)
-    {
-        _service = service;
-        _logger = logger;
-    }
+    public OrdersController(IOrderService service) => _service = service;
 
-    private int CurrentUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private bool CanReadAll() => User.HasClaim("permission", "orders.read.all");
+    private bool CanReadAll() => User.HasPermission("orders.read.all");
 
+    /// <summary>Confirma la compra del carrito actual. Errores: carrito_vacio, stock_insuficiente, productos_no_disponibles.</summary>
     [HttpPost("checkout")]
     [Authorize(Policy = "cart.use")]
-    public async Task<IActionResult> Checkout(CancellationToken ct)
+    public async Task<ActionResult<OrderDto>> Checkout(CancellationToken ct)
     {
-        try
-        {
-            var order = await _service.CheckoutAsync(CurrentUserId(), ct);
-            return CreatedAtAction(nameof(GetById), new { id = order.Id }, order);
-        }
-        catch (EmptyCartException) { return BadRequest(new { error = "carrito_vacio" }); }
-        // M1: productos dados de baja del catalogo, con el detalle de cuales son.
-        catch (ProductsUnavailableException ex)
-        {
-            return Conflict(new { error = "productos_no_disponibles", message = ex.Message, products = ex.Products });
-        }
-        // M8: antes se catcheaba TODA InvalidOperationException como 409 stock_insuficiente, lo que
-        // convertia cualquier error interno de EF en un 409 con el mensaje crudo del framework.
-        catch (CheckoutStockException ex)
-        {
-            return Conflict(new { error = "stock_insuficiente", message = ex.Message, products = ex.Products });
-        }
-        catch (DbUpdateException ex)
-        {
-            _logger.LogError(ex, "Fallo de persistencia en checkout del usuario {UserId}", CurrentUserId());
-            return StatusCode(500, new { error = "error_persistencia", message = "No se pudo confirmar la compra. Intentalo de nuevo." });
-        }
+        var order = await _service.CheckoutAsync(User.GetUserId(), ct);
+        return CreatedAtAction(nameof(GetById), new { id = order.Id }, order);
     }
 
     [HttpGet("mine")]
-    public async Task<IActionResult> GetMine(CancellationToken ct)
-        => Ok(await _service.GetMyOrdersAsync(CurrentUserId(), ct));
+    [Authorize(Policy = "orders.read.own")]
+    public async Task<ActionResult<IReadOnlyList<OrderDto>>> GetMine(CancellationToken ct)
+        => Ok(await _service.GetMyOrdersAsync(User.GetUserId(), ct));
 
     [HttpGet]
     [Authorize(Policy = "orders.read.all")]
-    public async Task<IActionResult> GetAll([FromQuery] string? username, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<OrderDto>>> GetAll([FromQuery] string? username, CancellationToken ct)
         => Ok(await _service.GetAllOrdersAsync(username, ct));
 
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id, CancellationToken ct)
-    {
-        var dto = await _service.GetByIdAsync(id, CurrentUserId(), CanReadAll(), ct);
-        return dto is null ? NotFound() : Ok(dto);
-    }
+    public async Task<ActionResult<OrderDto>> GetById(int id, CancellationToken ct)
+        => Ok(await _service.GetByIdAsync(id, User.GetUserId(), CanReadAll(), ct) ?? throw new OrderNotFoundException(id));
 
     [HttpGet("{id:int}/pdf")]
     public async Task<IActionResult> DownloadPdf(int id, CancellationToken ct)
     {
-        try
-        {
-            var bytes = await _service.GeneratePdfAsync(id, CurrentUserId(), CanReadAll(), ct);
-            return File(bytes, "application/pdf", $"VentaGamer-{id}.pdf");
-        }
-        catch (OrderNotFoundException) { return NotFound(); }
+        var bytes = await _service.GeneratePdfAsync(id, User.GetUserId(), CanReadAll(), ct);
+        return File(bytes, "application/pdf", $"VentaGamer-{id}.pdf");
     }
 }

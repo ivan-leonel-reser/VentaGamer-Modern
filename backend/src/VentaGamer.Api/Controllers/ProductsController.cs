@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Application.Compatibility;
+using VentaGamer.Application.Common;
 using VentaGamer.Application.Products;
 
 namespace VentaGamer.Api.Controllers;
@@ -38,7 +39,7 @@ public class ProductsController : ControllerBase
         // Hallazgo B-2 (seguridad): los productos desactivados (soft-delete) solo se exponen
         // a quien puede administrarlos; para el resto el detalle es 404 como el listado.
         var dto = await _service.GetByIdAsync(id, CanManageProducts(), ct);
-        return dto is null ? NotFound() : Ok(dto);
+        return Ok(dto ?? throw new ProductNotFoundException(id));
     }
 
     [HttpGet("categories")]
@@ -54,10 +55,9 @@ public class ProductsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetSpec(int id, CancellationToken ct)
     {
-        var spec = await _compatibility.GetSpecAsync(id, ct);
-        return spec is null
-            ? NotFound(new { error = "sin_ficha", message = "Ese producto no tiene ficha tecnica de componente" })
-            : Ok(spec);
+        var spec = await _compatibility.GetSpecAsync(id, ct)
+                   ?? throw new ResourceNotFoundException("sin_ficha", "Ese producto no tiene ficha tecnica de componente");
+        return Ok(spec);
     }
 
     /// <summary>
@@ -74,7 +74,7 @@ public class ProductsController : ControllerBase
         CancellationToken ct = default)
     {
         if (!CompatibilityController.TryParseType(type, out var componentType))
-            return BadRequest(new { error = "invalido", message = $"Tipo de componente invalido: '{type}'" });
+            throw new RequestValidationException($"Tipo de componente invalido: '{type}'");
 
         var result = await _compatibility.GetCandidatesAsync(componentType, new[] { id }, maxPrice, take, ct);
         return Ok(result);
@@ -84,56 +84,24 @@ public class ProductsController : ControllerBase
     [Authorize(Policy = "products.write")]
     public async Task<IActionResult> Create([FromBody] ProductCreateRequest req, CancellationToken ct)
     {
-        // A3: el DTO ahora trae data annotations. [ApiController] ya corta con 400 antes de entrar,
-        // pero el chequeo explicito deja el contrato claro y sobrevive a un SuppressModelStateInvalidFilter.
-        if (!ModelState.IsValid) return BadRequest(BuildValidationError());
-
-        try
-        {
-            var created = await _service.CreateAsync(req, ct);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
-        }
-        // Ultima linea de defensa: invariantes del dominio (precio negativo, titulo/categoria en blanco).
-        catch (ArgumentException ex) { return BadRequest(new { error = "invalido", message = ex.Message }); }
+        // A3: el DTO trae data annotations; [ApiController] corta con 400 (ValidationProblemDetails)
+        // antes de entrar. Las invariantes del dominio (ArgumentException) las traduce el manejador global.
+        var created = await _service.CreateAsync(req, ct);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:int}")]
     [Authorize(Policy = "products.write")]
     public async Task<IActionResult> Update(int id, [FromBody] ProductUpdateRequest req, CancellationToken ct)
-    {
-        if (!ModelState.IsValid) return BadRequest(BuildValidationError());
-
-        try
-        {
-            var updated = await _service.UpdateAsync(id, req, ct);
-            return Ok(updated);
-        }
-        catch (ProductNotFoundException) { return NotFound(); }
-        catch (ArgumentException ex) { return BadRequest(new { error = "invalido", message = ex.Message }); }
-    }
+        => Ok(await _service.UpdateAsync(id, req, ct));
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = "products.write")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        try
-        {
-            await _service.DeleteAsync(id, ct);
-            return NoContent();
-        }
-        catch (ProductNotFoundException) { return NotFound(); }
+        await _service.DeleteAsync(id, ct);
+        return NoContent();
     }
 
     private bool CanManageProducts() => User.HasClaim("permission", "products.write");
-
-    private object BuildValidationError()
-    {
-        var detalle = ModelState
-            .Where(kv => kv.Value?.Errors.Count > 0)
-            .ToDictionary(
-                kv => kv.Key,
-                kv => kv.Value!.Errors.Select(e => e.ErrorMessage).ToArray());
-
-        return new { error = "invalido", message = "Los datos enviados no son validos", detalle };
-    }
 }

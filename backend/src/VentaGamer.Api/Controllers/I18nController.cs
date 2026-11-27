@@ -25,7 +25,7 @@ public class I18nController : ControllerBase
     public async Task<IActionResult> GetTranslations(string langCode, CancellationToken ct)
     {
         var lang = await _db.Languages.FirstOrDefaultAsync(l => l.Code == langCode, ct);
-        if (lang is null) return NotFound();
+        if (lang is null) throw new VentaGamer.Application.Auth.LanguageNotFoundException(langCode);
 
         var translations = await _db.Translations
             .Where(t => t.LanguageId == lang.Id)

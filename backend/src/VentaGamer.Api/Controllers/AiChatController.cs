@@ -1,4 +1,5 @@
-using System.Security.Claims;
+using VentaGamer.Api.Auth;
+using VentaGamer.Application.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Application.Ai;
@@ -21,9 +22,6 @@ public class AiChatController : ControllerBase
         _log = log;
     }
 
-    // Un token valido sin claim nameid da 401, no un 500 por NullReferenceException (B-4).
-    private bool TryGetCurrentUserId(out int userId)
-        => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct)
@@ -35,14 +33,14 @@ public class AiChatController : ControllerBase
     [HttpGet("conversations")]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        var userId = User.GetUserId();
         return Ok(await _service.GetConversationsAsync(userId, ct));
     }
 
     [HttpPost("conversations")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
+        var userId = User.GetUserId();
         var id = await _service.CreateConversationAsync(userId, ct);
         return Created($"/api/ai/conversations/{id}", new { id });
     }
@@ -50,17 +48,16 @@ public class AiChatController : ControllerBase
     [HttpGet("conversations/{id:int}/messages")]
     public async Task<IActionResult> Messages(int id, CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
-        try { return Ok(await _service.GetMessagesAsync(id, userId, ct)); }
-        catch (AiConversationNotFoundException) { return NotFound(); }
+        var userId = User.GetUserId();
+        return Ok(await _service.GetMessagesAsync(id, userId, ct));
     }
 
     [HttpDelete("conversations/{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        if (!TryGetCurrentUserId(out var userId)) return Unauthorized();
-        try { await _service.DeleteConversationAsync(id, userId, ct); return NoContent(); }
-        catch (AiConversationNotFoundException) { return NotFound(); }
+        var userId = User.GetUserId();
+        await _service.DeleteConversationAsync(id, userId, ct);
+        return NoContent();
     }
 
     // ======== Config admin (igual al panel SuperAdmin de InventarioApp) ========
@@ -95,7 +92,7 @@ public class AiChatController : ControllerBase
             // La URL se persiste y despues la usan TODAS las conversaciones: validarla
             // contra la allowlist es lo que evita redirigir el trafico de IA a un tercero (A-5).
             if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
-                return BadRequest(new { error = errorCode, message = UrlErrorMessage(errorCode, urlValidator) });
+                throw new RequestValidationException(UrlErrorMessage(errorCode, urlValidator), errorCode);
 
             await settings.SetAsync(SettingKeys.AiBaseUrl, uri!.AbsoluteUri.TrimEnd('/'),
                 "URL base donde corre Ollama (debe estar en Ollama:AllowedHosts)", ct);
@@ -116,10 +113,10 @@ public class AiChatController : ControllerBase
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.BaseUrl))
-            return BadRequest(new { error = "url_requerida" });
+            throw new RequestValidationException("Indica la URL a probar", "url_requerida");
 
         if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
-            return BadRequest(new { error = errorCode, message = UrlErrorMessage(errorCode, urlValidator) });
+            throw new RequestValidationException(UrlErrorMessage(errorCode, urlValidator), errorCode);
 
         var http = httpFactory.CreateClient();
         http.Timeout = TimeSpan.FromSeconds(5);

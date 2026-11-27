@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using VentaGamer.Api.Errors;
 using VentaGamer.Api.Hubs;
 using VentaGamer.Api.OpenApi;
 using VentaGamer.Application.Auth;
@@ -48,6 +49,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     foreach (var cidr in trustedProxyNetworks)
         options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
 });
+
+// C1: errores uniformes en ProblemDetails (RFC 9457) para toda la API.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiProblems.Customize);
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 
@@ -133,6 +138,14 @@ builder.Services.AddSignalR(o =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (ctx, ct) =>
+    {
+        var retryAfter = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? (int)Math.Ceiling(wait.TotalSeconds) : 60;
+        ctx.HttpContext.Response.Headers.RetryAfter = retryAfter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await ApiProblems.WriteAsync(ctx.HttpContext, StatusCodes.Status429TooManyRequests, "demasiadas_solicitudes",
+            $"Hiciste demasiadas solicitudes. Proba de nuevo en {retryAfter} segundos.",
+            new Dictionary<string, object?> { ["retryAfterSeconds"] = retryAfter });
+    };
 
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
@@ -206,6 +219,10 @@ if (app.Environment.IsDevelopment())
 
 // Primero de todo: reescribe RemoteIpAddress/Scheme con lo que informa el proxy.
 app.UseForwardedHeaders();
+
+// C1: excepciones -> ProblemDetails; 401/403/404/405 sin cuerpo -> ProblemDetails.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 // HSTS + redirect a HTTPS solo cuando hay terminacion TLS delante (M-3).
 // Con el compose actual nginx escucha en :80, asi que el flag arranca apagado:

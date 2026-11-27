@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 namespace VentaGamer.Application.Products;
 
 public interface IProductService
@@ -14,7 +15,8 @@ public interface IProductService
     Task<IReadOnlyList<string>> GetCategoriesAsync(CancellationToken ct = default);
 }
 
-public class ProductNotFoundException : Exception
+public class ProductNotFoundException : AppException
 {
-    public ProductNotFoundException(int id) : base($"Producto {id} no encontrado") { }
+    public ProductNotFoundException(int id)
+        : base("producto_no_encontrado", ProblemKind.NotFound, $"Producto {id} no encontrado") { }
 }
