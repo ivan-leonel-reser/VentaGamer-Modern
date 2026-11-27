@@ -154,8 +154,10 @@ builder.Services.AddRateLimiter(options =>
             new Dictionary<string, object?> { ["retryAfterSeconds"] = retryAfter });
     };
 
-    // Configurable para las pruebas de carga (RateLimit__GlobalPermitPerMinute); 60 en produccion.
-    var globalPermits = Math.Max(1, builder.Configuration.GetValue("RateLimit:GlobalPermitPerMinute", 60));
+    // Configurable (RateLimit__GlobalPermitPerMinute; las pruebas de carga lo relajan). 300 por IP:
+    // la SPA hace varias llamadas por pantalla (sesion, carrito, avisos, datos) y con 60 navegar
+    // rapido o recargar unas veces daba 429 en todo el sitio.
+    var globalPermits = Math.Max(1, builder.Configuration.GetValue("RateLimit:GlobalPermitPerMinute", 300));
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ClientKey(ctx),
