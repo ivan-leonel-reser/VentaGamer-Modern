@@ -29,9 +29,16 @@ export const queryKeys = {
 
   orders: {
     all: () => ["orders"] as const,
-    mine: () => ["orders", "mine"] as const,
+    /** Sin pagina = prefijo de todas las paginas (para invalidar). */
+    mine: (page?: number) => (page === undefined ? (["orders", "mine"] as const) : (["orders", "mine", page] as const)),
     detail: (id: number) => ["orders", "detail", id] as const,
-    admin: (username: string) => ["orders", "admin", username] as const,
+    admin: (params?: { username?: string; status?: string; page?: number }) =>
+      params === undefined ? (["orders", "admin"] as const) : (["orders", "admin", params] as const),
+  },
+
+  notifications: {
+    all: () => ["notifications"] as const,
+    inbox: (unreadOnly = false) => ["notifications", "inbox", { unreadOnly }] as const,
   },
 
   compatibility: {

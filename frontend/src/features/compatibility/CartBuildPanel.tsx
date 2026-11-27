@@ -7,6 +7,7 @@ import { Spinner } from "../../components/ui/Spinner";
 import { queryKeys } from "../../lib/queryKeys";
 import type { Cart } from "../cart/cart.types";
 import { useAddToCart } from "../cart/useAddToCart";
+import { expandByQuantity } from "./expandByQuantity";
 import { getRecommendations } from "./compatibility.api";
 import { categoryToComponentType, componentTypeLabel, isBuildComponent } from "./componentTypes";
 import { OptionCard, ProfileSummary } from "./OptionCard";
@@ -42,7 +43,9 @@ export function CartBuildPanel({ cart }: { cart: Cart }) {
   const { add, isPending, pendingProductId } = useAddToCart();
 
   const focusProductId = pickFocusProductId(cart);
-  const cartProductIds = cart.items.map((item) => item.productId);
+  // Repetir un id = otra unidad (2 kits de RAM, 2 NVMe): el carrito va
+  // expandido por cantidad, con el tope que acepta el backend.
+  const cartProductIds = expandByQuantity(cart.items);
   const cartKey = cartProductIds.join(",");
 
   const recommendationsQ = useQuery({

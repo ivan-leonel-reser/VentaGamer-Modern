@@ -44,6 +44,17 @@
     "invalido": "A solicitação tem dados inválidos.",
     "datos_invalidos": "A solicitação tem dados inválidos.",
     "validacion": "Revise os campos destacados.",
-    "demasiadas_solicitudes": "Muitas tentativas seguidas. Aguarde um minuto e tente de novo."
+    "demasiadas_solicitudes": "Muitas tentativas seguidas. Aguarde um minuto e tente de novo.",
+    "version_desactualizada": "O pedido mudou enquanto você o via. Recarregue e tente de novo.",
+    "transicion_invalida": "O pedido não aceita mais essa mudança de situação.",
+    "transicion_no_permitida": "Seu perfil não pode fazer essa mudança de situação.",
+    "carrito_ocupado": "Seu carrinho está sendo atualizado em outra aba. Tente de novo em um instante.",
+    "producto_no_disponible": "Esse produto não está mais disponível.",
+    "cantidad_invalida": "A quantidade precisa ser pelo menos 1.",
+    "cantidad_maxima": "Você passou da quantidade máxima por produto.",
+    "armado_muy_grande": "A montagem tem peças demais para analisar de uma vez.",
+    "ia_tiempo_agotado": "O assistente demorou demais para responder. Tente uma pergunta mais curta.",
+    "conversacion_no_encontrada": "A conversa não existe ou não é sua. Comece uma nova.",
+    "sesion_revocada": "Sua sessão foi encerrada. Entre novamente."
   }
 }

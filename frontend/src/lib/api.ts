@@ -24,7 +24,7 @@ export const api = axios.create({
 });
 
 /** Cliente sin interceptores: solo para el refresh (si no, un 401 del refresh dispara otro refresh). */
-const bare = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
+const bare = axios.create({ baseURL: API_BASE_URL, withCredentials: true, timeout: 15_000 });
 
 /* ------------------------------------------------------------------ *
  * Eventos de sesion

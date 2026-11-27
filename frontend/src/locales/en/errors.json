@@ -44,6 +44,17 @@
     "invalido": "The request contains invalid data.",
     "datos_invalidos": "The request contains invalid data.",
     "validacion": "Please review the highlighted fields.",
-    "demasiadas_solicitudes": "Too many attempts in a row. Wait a minute and try again."
+    "demasiadas_solicitudes": "Too many attempts in a row. Wait a minute and try again.",
+    "version_desactualizada": "The order changed while you were looking at it. Reload and try again.",
+    "transicion_invalida": "The order no longer allows that status change.",
+    "transicion_no_permitida": "Your role can't make that status change.",
+    "carrito_ocupado": "Your cart is being updated in another tab. Try again in a moment.",
+    "producto_no_disponible": "That product is no longer available.",
+    "cantidad_invalida": "The quantity must be at least 1.",
+    "cantidad_maxima": "You went over the maximum quantity per product.",
+    "armado_muy_grande": "The build has too many parts to analyze at once.",
+    "ia_tiempo_agotado": "The assistant took too long to answer. Try a shorter question.",
+    "conversacion_no_encontrada": "The conversation doesn't exist or isn't yours. Start a new one.",
+    "sesion_revocada": "Your session was closed. Please sign in again."
   }
 }

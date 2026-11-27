@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { OrderStatusBadge } from "../features/orders/OrderStatusBadge";
+import { Pagination } from "../components/ui/Pagination";
 import { getMyOrders } from "../features/cart/cart.api";
 import { formatDate, formatPrice } from "../lib/format";
 import { queryKeys } from "../lib/queryKeys";
@@ -11,12 +13,20 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 
+const PAGE_SIZE = 12;
+
 export function MyOrdersPage() {
   const { t } = useTranslation();
+  // La pagina vive en la URL: volver atras desde un pedido respeta la posicion.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const ordersQ = useQuery({
-    queryKey: queryKeys.orders.mine(),
-    queryFn: getMyOrders,
+    queryKey: queryKeys.orders.mine(page),
+    queryFn: () => getMyOrders({ page, pageSize: PAGE_SIZE }),
+    placeholderData: (prev) => prev,
   });
+  const setPage = (next: number) =>
+    setSearchParams(next > 1 ? { page: String(next) } : {}, { preventScrollReset: false });
 
   if (ordersQ.isLoading)
     return (
@@ -45,11 +55,13 @@ export function MyOrdersPage() {
         eyebrow={t("orders.eyebrow")}
         title={t("orders.title")}
         subtitle={
-          ordersQ.data.length > 0 ? t("orders.subtitle", { count: ordersQ.data.length }) : t("orders.subtitleEmpty")
+          ordersQ.data.totalItems > 0
+            ? t("orders.subtitle", { count: ordersQ.data.totalItems })
+            : t("orders.subtitleEmpty")
         }
       />
 
-      {ordersQ.data.length === 0 ? (
+      {ordersQ.data.items.length === 0 ? (
         <EmptyState
           icon="∅"
           headingLevel={2}
@@ -63,7 +75,7 @@ export function MyOrdersPage() {
         />
       ) : (
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 stagger">
-          {ordersQ.data.map((o) => {
+          {ordersQ.data.items.map((o) => {
             const units = o.items.reduce((s, i) => s + i.quantity, 0);
             return (
               <li key={o.id}>
@@ -74,6 +86,7 @@ export function MyOrdersPage() {
                     id: o.id,
                     date: formatDate(o.placedAtUtc),
                     total: formatPrice(o.total),
+                    status: t(`orders.status.${o.status}`),
                   })}
                 >
                   <Panel corners padding="md" className="h-full hover:panel-glow transition-all relative">
@@ -88,6 +101,9 @@ export function MyOrdersPage() {
                     </div>
 
                     <div className="mt-3 font-mono text-sm text-neon-cyan break-all">{o.orderNumber}</div>
+                    <div className="mt-2">
+                      <OrderStatusBadge status={o.status} />
+                    </div>
 
                     <dl className="mt-4 grid grid-cols-2 gap-2 text-xs font-mono">
                       <div>
@@ -117,6 +133,13 @@ export function MyOrdersPage() {
           })}
         </ul>
       )}
+
+      <Pagination
+        page={ordersQ.data.page}
+        totalPages={ordersQ.data.totalPages}
+        disabled={ordersQ.isFetching}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

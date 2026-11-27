@@ -13,7 +13,7 @@
   "subtitleEmpty": "You haven't bought anything yet.",
   "emptyTitle": "No purchases yet",
   "emptyDescription": "Your first mission: pick something from the catalog and complete your first purchase.",
-  "cardAria": "Order #{{id}} from {{date}}, total {{total}}",
+  "cardAria": "Order #{{id}} from {{date}}, total {{total}}, {{status}}",
   "orderChip": "Order #{{id}}",
   "view": "View",
   "date": "Date",
@@ -32,5 +32,38 @@
   "colProduct": "Product",
   "colUnitPrice": "Unit price",
   "colQuantity": "Quantity",
-  "rebuy": "Buy again"
+  "rebuy": "Buy again",
+  "statusLabel": "Status",
+  "status": {
+    "Placed": "Placed",
+    "Paid": "Paid",
+    "Shipped": "Shipped",
+    "Delivered": "Delivered",
+    "Cancelled": "Cancelled"
+  },
+  "statusChanged": "Order #{{id}} is now: {{status}}",
+  "statusFailed": "Order #{{id}} couldn't be updated",
+  "staleTitle": "The order changed",
+  "staleVersion": "Someone changed order #{{id}} while you were looking at it. We reloaded it: check it and try again.",
+  "timelineTitle": "Order history",
+  "timelineCreated": "Order created",
+  "timelineFrom": "Before: {{from}}",
+  "timelineBy": "by {{user}}",
+  "cancel": {
+    "button": "Cancel order",
+    "title": "Cancel order",
+    "message": "The order is cancelled and the stock is returned. This can't be undone.",
+    "confirm": "Yes, cancel",
+    "note": "Cancelled by the customer"
+  },
+  "actions": {
+    "pay": "Paid",
+    "ship": "Ship",
+    "deliver": "Delivered",
+    "cancel": "Cancel",
+    "payAria": "Mark order {{number}} as paid",
+    "shipAria": "Mark order {{number}} as shipped",
+    "deliverAria": "Mark order {{number}} as delivered",
+    "cancelAria": "Cancel order {{number}}"
+  }
 }

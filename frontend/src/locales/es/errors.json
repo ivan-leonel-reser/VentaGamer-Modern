@@ -44,6 +44,17 @@
     "invalido": "Hay datos inválidos en la solicitud.",
     "datos_invalidos": "Hay datos inválidos en la solicitud.",
     "validacion": "Revisá los campos marcados.",
-    "demasiadas_solicitudes": "Hiciste demasiados intentos seguidos. Esperá un minuto y probá de nuevo."
+    "demasiadas_solicitudes": "Hiciste demasiados intentos seguidos. Esperá un minuto y probá de nuevo.",
+    "version_desactualizada": "El pedido cambió mientras lo mirabas. Recargá y probá de nuevo.",
+    "transicion_invalida": "El pedido ya no admite ese cambio de estado.",
+    "transicion_no_permitida": "Tu rol no puede hacer ese cambio de estado.",
+    "carrito_ocupado": "Tu carrito se está actualizando en otra pestaña. Probá de nuevo en un instante.",
+    "producto_no_disponible": "Ese producto ya no está disponible.",
+    "cantidad_invalida": "La cantidad tiene que ser al menos 1.",
+    "cantidad_maxima": "Superaste la cantidad máxima por producto.",
+    "armado_muy_grande": "El armado tiene demasiadas piezas para analizarlo de una vez.",
+    "ia_tiempo_agotado": "El asistente tardó demasiado en responder. Probá con una pregunta más corta.",
+    "conversacion_no_encontrada": "La conversación no existe o no es tuya. Empezá una nueva.",
+    "sesion_revocada": "Tu sesión se cerró. Volvé a iniciar sesión."
   }
 }

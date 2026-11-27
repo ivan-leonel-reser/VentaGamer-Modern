@@ -13,7 +13,7 @@
   "subtitleEmpty": "Você ainda não comprou nada.",
   "emptyTitle": "Nenhuma compra ainda",
   "emptyDescription": "Sua primeira missão: escolha algo do catálogo e conclua sua primeira compra.",
-  "cardAria": "Pedido #{{id}} de {{date}}, total {{total}}",
+  "cardAria": "Pedido #{{id}} de {{date}}, total {{total}}, {{status}}",
   "orderChip": "Pedido #{{id}}",
   "view": "Ver",
   "date": "Data",
@@ -32,5 +32,38 @@
   "colProduct": "Produto",
   "colUnitPrice": "Preço unitário",
   "colQuantity": "Quantidade",
-  "rebuy": "Comprar de novo"
+  "rebuy": "Comprar de novo",
+  "statusLabel": "Situação",
+  "status": {
+    "Placed": "Confirmado",
+    "Paid": "Pago",
+    "Shipped": "Enviado",
+    "Delivered": "Entregue",
+    "Cancelled": "Cancelado"
+  },
+  "statusChanged": "O pedido #{{id}} agora está: {{status}}",
+  "statusFailed": "Não foi possível atualizar o pedido #{{id}}",
+  "staleTitle": "O pedido mudou",
+  "staleVersion": "Alguém alterou o pedido #{{id}} enquanto você o via. Recarregamos os dados: confira e tente de novo.",
+  "timelineTitle": "Histórico do pedido",
+  "timelineCreated": "Pedido criado",
+  "timelineFrom": "Antes: {{from}}",
+  "timelineBy": "por {{user}}",
+  "cancel": {
+    "button": "Cancelar pedido",
+    "title": "Cancelar pedido",
+    "message": "O pedido é cancelado e o estoque é devolvido. Não dá para desfazer.",
+    "confirm": "Sim, cancelar",
+    "note": "Cancelado pelo cliente"
+  },
+  "actions": {
+    "pay": "Pago",
+    "ship": "Enviar",
+    "deliver": "Entregue",
+    "cancel": "Cancelar",
+    "payAria": "Marcar o pedido {{number}} como pago",
+    "shipAria": "Marcar o pedido {{number}} como enviado",
+    "deliverAria": "Marcar o pedido {{number}} como entregue",
+    "cancelAria": "Cancelar o pedido {{number}}"
+  }
 }

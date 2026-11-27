@@ -4,6 +4,9 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getOrder } from "../features/cart/cart.api";
 import { useAddManyToCart } from "../features/cart/useAddToCart";
 import { useDownloadPdf } from "../features/orders/useDownloadPdf";
+import { OrderStatusBadge, OrderTimeline } from "../features/orders/OrderStatusBadge";
+import { useChangeOrderStatus } from "../features/orders/useChangeOrderStatus";
+import { useConfirm } from "../components/ui/confirmContext";
 import { useAuthStore } from "../features/auth/auth.store";
 import { useDocumentTitle } from "../lib/documentTitle";
 import { formatDateTime, formatPrice } from "../lib/format";
@@ -27,6 +30,8 @@ export function OrderDetailPage() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const pdf = useDownloadPdf();
   const { addMany, isPending: rebuying } = useAddManyToCart();
+  const statusMut = useChangeOrderStatus();
+  const confirm = useConfirm();
 
   const justPurchased = (location.state as OrderLocationState)?.justPurchased === true;
 
@@ -63,6 +68,19 @@ export function OrderDetailPage() {
   const order = orderQ.data;
   const totalUnits = order.items.reduce((s, i) => s + i.quantity, 0);
   const canRebuy = hasPermission("cart.use");
+  const canCancel = !!order._links?.cancel;
+
+  async function askCancel() {
+    if (statusMut.isPending) return;
+    const ok = await confirm({
+      title: t("orders.cancel.title"),
+      resource: order.orderNumber,
+      message: t("orders.cancel.message"),
+      confirmLabel: t("orders.cancel.confirm"),
+      variant: "danger",
+    });
+    if (ok) statusMut.change({ order, to: "Cancelled", note: t("orders.cancel.note") });
+  }
 
   /**
    * Mejora 6.4: volver a comprar. Secuencial (el backend suma cantidades por
@@ -98,6 +116,9 @@ export function OrderDetailPage() {
             <p className="text-fg-muted mt-2 font-mono text-sm">
               {t("orders.orderNumber", { number: order.orderNumber })}
             </p>
+            <div className="mt-3 flex justify-center">
+              <OrderStatusBadge status={order.status} />
+            </div>
           </div>
         </Panel>
       ) : (
@@ -106,6 +127,7 @@ export function OrderDetailPage() {
           eyebrow={t("orders.detailEyebrow")}
           title={t("orders.detailTitle", { id: order.id })}
           subtitle={`${order.orderNumber} · ${formatDateTime(order.placedAtUtc)}`}
+          actions={<OrderStatusBadge status={order.status} />}
         />
       )}
 
@@ -173,10 +195,29 @@ export function OrderDetailPage() {
         </div>
       </Panel>
 
+      {(order.statusHistory?.length ?? 0) > 0 && (
+        <Panel padding="md" aria-labelledby="order-timeline">
+          <h2 id="order-timeline" className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-cyan mb-4">
+            {t("orders.timelineTitle")}
+          </h2>
+          <OrderTimeline history={order.statusHistory} />
+        </Panel>
+      )}
+
       <div className="flex flex-wrap gap-3 justify-end">
         <Link to="/orders" className="btn btn-ghost">
           <span aria-hidden>←</span> {t("nav.myOrders")}
         </Link>
+        {canCancel && (
+          <Button
+            variant="danger"
+            loading={statusMut.isPendingFor(order.id)}
+            loadingLabel={t("common.processing")}
+            onClick={() => void askCancel()}
+          >
+            {t("orders.cancel.button")}
+          </Button>
+        )}
         {canRebuy && (
           <Button variant="ghost" loading={rebuying} loadingLabel={t("build.addingAll")} onClick={() => void rebuy()}>
             <span aria-hidden>↻</span> {t("orders.rebuy")}
