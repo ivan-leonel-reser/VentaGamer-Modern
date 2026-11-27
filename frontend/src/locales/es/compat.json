@@ -1,0 +1,60 @@
+{
+  "tag": "COMPAT",
+  "types": {
+    "fallback": "Componente",
+    "long": {
+      "Cpu": "Procesador",
+      "Motherboard": "Placa madre",
+      "Ram": "Memoria RAM",
+      "Gpu": "Placa de video",
+      "Storage": "Almacenamiento",
+      "PowerSupply": "Fuente",
+      "Case": "Gabinete",
+      "Cooler": "Refrigeración",
+      "Monitor": "Monitor",
+      "Peripheral": "Periférico"
+    },
+    "short": {
+      "Cpu": "CPU",
+      "Motherboard": "Mother",
+      "Ram": "RAM",
+      "Gpu": "GPU",
+      "Storage": "Disco",
+      "PowerSupply": "Fuente",
+      "Case": "Gabinete",
+      "Cooler": "Cooler",
+      "Monitor": "Monitor",
+      "Peripheral": "Periféricos"
+    }
+  },
+  "useCases": {
+    "gaming1080": "Gaming 1080p",
+    "gaming1440": "Gaming 1440p",
+    "gaming4k": "Gaming 4K",
+    "oficina": "Oficina / uso general",
+    "streaming": "Streaming",
+    "edicion": "Edición y creación"
+  },
+  "warningsLabel": "Avisos de holgura",
+  "profileFixed": "Ya fijaste:",
+  "price": "Precio",
+  "add": "Agregar",
+  "addAria": "{{action}}: {{title}}",
+  "outOfStock": "Sin stock",
+  "outOfStockAria": "{{title}} sin stock",
+  "panel": {
+    "eyebrow": "// Completá tu build",
+    "title": "Lo que te falta para armar la PC",
+    "completeTitle": "Build completa",
+    "completeDescription": "Tenés todos los componentes esenciales y el motor no detectó incompatibilidades.",
+    "recalculating": "Recalculando…",
+    "calculating": "Calculando compatibilidad…",
+    "missingTypes_one": "Falta {{count}} tipo",
+    "missingTypes_other": "Faltan {{count}} tipos",
+    "guided": "Armador guiado",
+    "conflicts": "Conflicto: lo que tenés en el carrito no encaja entre sí",
+    "startHere": "Empezá por acá",
+    "compatibleOptions_one": "{{count}} opción compatible",
+    "compatibleOptions_other": "{{count}} opciones compatibles"
+  }
+}

@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { isValidElement, useId, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorBanner } from "./ErrorBanner";
@@ -21,7 +21,7 @@ type Props = {
    * Error de la operacion del dialogo (mutacion fallida). Se muestra DENTRO
    * del modal, arriba del contenido: antes los errores quedaban detras del
    * overlay y el usuario no veia por que no pasaba nada. Acepta texto o el
-   * error crudo (se formatea con `toApiError`).
+   * error crudo (se formatea con `toApiError`) o JSX ya armado.
    */
   error?: unknown;
   /** Si se pasa, el banner de error tiene boton para descartarlo. */
@@ -90,8 +90,8 @@ export function Modal({
         <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4">
           {hasError && (
             <ErrorBanner
-              message={typeof error === "string" ? error : undefined}
-              error={typeof error === "string" ? undefined : error}
+              message={typeof error === "string" || isValidElement(error) ? (error as ReactNode) : undefined}
+              error={typeof error === "string" || isValidElement(error) ? undefined : error}
               onDismiss={onDismissError}
             />
           )}

@@ -1,17 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { addItem } from "../features/cart/cart.api";
+import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router-dom";
+import { useAddToCart } from "../features/cart/useAddToCart";
 import {
   CATALOG_FILTER_TYPES,
   COMPONENT_TYPE_CATEGORY,
-  COMPONENT_TYPE_SHORT,
+  componentTypeShort,
 } from "../features/compatibility/componentTypes";
 import { getCategories, getProducts } from "../features/products/product.api";
 import type { Product } from "../features/products/product.types";
-import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/errors";
-import { formatPrice } from "../lib/format";
+import { formatNumber, formatPrice } from "../lib/format";
+import { queryKeys } from "../lib/queryKeys";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
@@ -21,7 +21,6 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Pagination } from "../components/ui/Pagination";
 import { ProductImage } from "../components/ui/ProductImage";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/toastContext";
 
 const PAGE_SIZE = 12;
 
@@ -40,11 +39,11 @@ export function CatalogPage() {
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 350);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
 
-  const user = useAuthStore((s) => s.user);
-  const hasPermission = useAuthStore((s) => s.hasPermission);
-  const navigate = useNavigate();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const toast = useToast();
+  const { add, pendingProductId } = useAddToCart({
+    onAdded: (_cart, input) => setQuantities((prev) => ({ ...prev, [input.productId]: 1 })),
+  });
 
   /**
    * Escribe los filtros en la URL sin ensuciarla con claves vacías.
@@ -98,39 +97,26 @@ export function CatalogPage() {
   }
 
   const productsQuery = useQuery({
-    queryKey: ["products", { page, search: urlSearch, category }],
+    queryKey: queryKeys.products.list({ page, pageSize: PAGE_SIZE, search: urlSearch, category }),
     queryFn: () =>
       getProducts({ page, pageSize: PAGE_SIZE, search: urlSearch, category }),
     placeholderData: (prev) => prev,
   });
 
   const categoriesQuery = useQuery({
-    queryKey: ["categories"],
+    queryKey: queryKeys.products.categories(),
     queryFn: getCategories,
     staleTime: 5 * 60 * 1000,
-  });
-
-  const addMut = useMutation({
-    mutationFn: ({ productId, quantity }: { productId: number; quantity: number }) =>
-      addItem(productId, quantity),
-    onSuccess: (cart, variables) => {
-      queryClient.setQueryData(["cart"], cart);
-      setQuantities((prev) => ({ ...prev, [variables.productId]: 1 }));
-      toast.success(
-        variables.quantity === 1
-          ? "Loot agregado al inventario"
-          : `${variables.quantity} unidades agregadas al inventario`,
-        { title: "CARRITO" }
-      );
-    },
-    onError: (err) => toast.error(toErrorMessage(err), { title: "CARRITO" }),
   });
 
   const items = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
 
   /** Mejora 1.1: la lista ya tiene el producto — el detalle abre instantáneo. */
   function prefetchProduct(product: Product) {
-    queryClient.setQueryData(["product", product.id], product);
+    // Solo siembra si no hay dato: no pisa un detalle ya cargado (con spec).
+    if (!queryClient.getQueryData(queryKeys.products.detail(product.id))) {
+      queryClient.setQueryData(queryKeys.products.detail(product.id), product);
+    }
   }
 
   function quantityFor(product: Product): number {
@@ -147,15 +133,7 @@ export function CatalogPage() {
   }
 
   function handleAddToCart(product: Product) {
-    if (!user) {
-      navigate(`/login?return=${encodeURIComponent("/cart")}`);
-      return;
-    }
-    if (!hasPermission("cart.use")) {
-      toast.error("Tu rol no puede comprar", { title: "CARRITO" });
-      return;
-    }
-    addMut.mutate({ productId: product.id, quantity: quantityFor(product) });
+    add({ productId: product.id, title: product.title, quantity: quantityFor(product) });
   }
 
   const hasFilters = !!urlSearch || !!category;
@@ -163,24 +141,29 @@ export function CatalogPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="// CATALOGO"
-        title="Arsenal disponible"
+        eyebrow={t("catalog.eyebrow")}
+        title={t("catalog.title")}
         subtitle={
           productsQuery.data
-            ? `${productsQuery.data.totalItems} items detectados en el sistema`
-            : "Sincronizando inventario..."
+            ? t("catalog.subtitle", {
+                count: productsQuery.data.totalItems,
+                formatted: formatNumber(productsQuery.data.totalItems),
+              })
+            : t("catalog.subtitleLoading")
         }
       />
 
       {/* Search bar */}
       <form
+        role="search"
+        aria-label={t("catalog.searchForm")}
         className="flex flex-wrap gap-3 items-end"
         onSubmit={(e) => {
           e.preventDefault();
           applyParams({ search: commitSearch(searchInput), page: 1 });
         }}
       >
-        <Field label="Búsqueda" className="flex-1 min-w-[260px]">
+        <Field label={t("catalog.searchLabel")} className="flex-1 min-w-[min(260px,100%)]">
           {(control) => (
             <div className="relative">
               <span
@@ -192,7 +175,7 @@ export function CatalogPage() {
               <input
                 {...control}
                 type="search"
-                placeholder="Buscar producto..."
+                placeholder={t("catalog.search")}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="input !pl-9"
@@ -200,7 +183,7 @@ export function CatalogPage() {
             </div>
           )}
         </Field>
-        <Field label="Categoría" className="min-w-[200px]">
+        <Field label={t("catalog.categoryLabel")} className="min-w-[min(200px,100%)]">
           <select
             value={category ?? ""}
             onChange={(e) =>
@@ -208,7 +191,7 @@ export function CatalogPage() {
             }
             className="input"
           >
-            <option value="">Todas</option>
+            <option value="">{t("catalog.allCategories")}</option>
             {categoriesQuery.data?.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -217,7 +200,7 @@ export function CatalogPage() {
           </select>
         </Field>
         <Button variant="primary" type="submit">
-          ▶ Buscar
+          <span aria-hidden>▶</span> {t("common.search")}
         </Button>
         {hasFilters && (
           <Button
@@ -228,7 +211,7 @@ export function CatalogPage() {
               applyParams({ search: "", category: undefined, page: 1 });
             }}
           >
-            Limpiar
+            {t("catalog.clearFilters")}
           </Button>
         )}
       </form>
@@ -242,9 +225,12 @@ export function CatalogPage() {
         Ventaja sobre irse a `/compatibility/candidates`: no se pierde la
         paginación ni la búsqueda por texto.
       */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted mr-1">
-          Tipo:
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="catalog-type-label">
+        <span
+          id="catalog-type-label"
+          className="font-mono text-[0.7rem] uppercase tracking-widest2 text-fg-muted mr-1"
+        >
+          {t("catalog.typeLabel")}
         </span>
         <button
           type="button"
@@ -252,7 +238,7 @@ export function CatalogPage() {
           className={`chip ${category ? "chip-muted" : ""}`}
           aria-pressed={!category}
         >
-          Todos
+          {t("catalog.allTypes")}
         </button>
         {CATALOG_FILTER_TYPES.map((type) => {
           const typeCategory = COMPONENT_TYPE_CATEGORY[type];
@@ -270,7 +256,7 @@ export function CatalogPage() {
               className={`chip ${active ? "chip-magenta" : "chip-muted"}`}
               aria-pressed={active}
             >
-              {COMPONENT_TYPE_SHORT[type]}
+              {componentTypeShort(type)}
             </button>
           );
         })}
@@ -279,25 +265,26 @@ export function CatalogPage() {
       {/* Active filter chips */}
       {hasFilters && (
         <div className="flex flex-wrap gap-2">
-          {urlSearch && <Chip tone="cyan">QUERY · {urlSearch}</Chip>}
-          {category && <Chip tone="magenta">CAT · {category}</Chip>}
+          {urlSearch && <Chip tone="cyan">{t("catalog.chipSearch", { value: urlSearch })}</Chip>}
+          {category && <Chip tone="magenta">{t("catalog.chipCategory", { value: category })}</Chip>}
         </div>
       )}
 
       {productsQuery.isLoading && (
         <div className="py-16 flex justify-center">
-          <Spinner label="cargando_inventario" />
+          <Spinner label={t("catalog.loading")} />
         </div>
       )}
 
       {productsQuery.isError && (
         <EmptyState
           icon="⚠"
-          title="Error de conexión"
-          description="No se pudo cargar el catálogo. Probá de nuevo en unos segundos."
+          headingLevel={2}
+          title={t("catalog.errorTitle")}
+          description={t("catalog.errorDescription")}
           action={
-            <Button variant="primary" onClick={() => productsQuery.refetch()}>
-              ↻ Reintentar
+            <Button variant="primary" onClick={() => void productsQuery.refetch()}>
+              <span aria-hidden>↻</span> {t("common.retry")}
             </Button>
           }
         />
@@ -306,17 +293,21 @@ export function CatalogPage() {
       {productsQuery.data && items.length === 0 && (
         <EmptyState
           icon="∅"
-          title="Sin resultados"
-          description="No hay productos que coincidan con esos filtros. Probá relajar la búsqueda."
+          headingLevel={2}
+          title={t("catalog.emptyTitle")}
+          description={t("catalog.empty")}
         />
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 stagger">
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 stagger"
+        aria-busy={productsQuery.isFetching || undefined}
+      >
         {items.map((p) => {
           const outOfStock = p.stock === 0;
           const lowStock = p.stock > 0 && p.stock < 5;
           // Mejora 1.9: el spinner afecta SOLO al botón que se tocó.
-          const adding = addMut.isPending && addMut.variables?.productId === p.id;
+          const adding = pendingProductId === p.id;
           const qty = quantityFor(p);
           // Specs clave que ya vienen formateadas en el `spec` embebido
           // (socket, tipo de memoria, VRAM…). Las 3 primeras alcanzan.
@@ -332,12 +323,15 @@ export function CatalogPage() {
                 onMouseEnter={() => prefetchProduct(p)}
                 onFocus={() => prefetchProduct(p)}
                 className="aspect-[4/3] relative overflow-hidden bg-ink-800 block w-full"
-                aria-label={`Ver detalle de ${p.title}`}
+                // Mismo destino que el link del titulo: fuera del orden de tab y
+                // del arbol accesible para no duplicar el enlace.
+                tabIndex={-1}
+                aria-hidden
               >
                 <ProductImage
                   imageUrl={p.imageUrl}
                   category={p.category}
-                  alt={p.title}
+                  alt=""
                   className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 ${
                     outOfStock ? "grayscale" : ""
                   }`}
@@ -349,7 +343,7 @@ export function CatalogPage() {
                     className="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity bg-ink-900/40"
                   >
                     <span className="px-3 py-1.5 border border-neon-cyan bg-ink-900/80 text-neon-cyan font-display text-xs tracking-widest2 uppercase shadow-glow-soft">
-                      ▶ VER FICHA
+                      ▶ {t("catalog.viewSheet")}
                     </span>
                   </span>
                 )}
@@ -358,26 +352,26 @@ export function CatalogPage() {
                 </Chip>
                 {outOfStock && (
                   <div className="absolute inset-0 grid place-items-center bg-ink-900/70">
-                    <div className="font-display font-black text-neon-red text-2xl tracking-widest2">
-                      SIN STOCK
+                    <div className="font-display font-black text-neon-red text-2xl tracking-widest2 uppercase">
+                      {t("catalog.outOfStock")}
                     </div>
                   </div>
                 )}
                 {lowStock && !outOfStock && (
                   <Chip className="absolute top-3 right-3" tone="magenta">
-                    LOW · {p.stock}
+                    {t("catalog.lowStock", { count: p.stock })}
                   </Chip>
                 )}
-                <div className="absolute bottom-3 left-3 right-3 font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted flex justify-between pointer-events-none">
+                <div className="absolute bottom-3 left-3 right-3 font-mono text-[0.65rem] uppercase tracking-widest2 text-fg flex justify-between pointer-events-none">
                   <span>SKU.{p.id.toString().padStart(5, "0")}</span>
                   <span className={p.stock > 0 ? "text-neon-green" : "text-neon-red"}>
-                    {p.stock > 0 ? `STK ${p.stock}` : "OFFLINE"}
+                    {p.stock > 0 ? t("catalog.stockShort", { count: p.stock }) : t("catalog.outOfStock")}
                   </span>
                 </div>
               </Link>
 
               <div className="p-4 flex flex-col gap-3 flex-1">
-                <h3 className="font-display font-semibold text-base line-clamp-2 min-h-[2.5em]">
+                <h2 className="font-display font-semibold text-base line-clamp-2 min-h-[2.5em]">
                   <Link
                     to={`/product/${p.id}`}
                     onMouseEnter={() => prefetchProduct(p)}
@@ -386,7 +380,12 @@ export function CatalogPage() {
                   >
                     {p.title}
                   </Link>
-                </h3>
+                </h2>
+                {/* La imagen (con categoria y stock) es decorativa: el dato va aca. */}
+                <p className="sr-only">
+                  {p.category} ·{" "}
+                  {p.stock > 0 ? t("catalog.stockAria", { count: p.stock }) : t("catalog.outOfStock")}
+                </p>
 
                 {/* Altura reservada aunque el producto no tenga specs: si el bloque
                     desaparece, el precio de esa card sube y queda desalineado con el
@@ -405,8 +404,8 @@ export function CatalogPage() {
                 <div className="mt-auto flex flex-col gap-3">
                   <div className="flex items-end justify-between">
                     <div>
-                      <div className="font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-dim">
-                        PRICE
+                      <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted">
+                        {t("catalog.price")}
                       </div>
                       <div className="font-display font-bold text-2xl text-neon-cyan text-glow-cyan">
                         {formatPrice(p.price)}
@@ -416,30 +415,32 @@ export function CatalogPage() {
 
                 {/* Mejora 6.2: cantidad desde la grilla, con tope en el stock. */}
                 <div className="flex items-stretch gap-2">
-                  <div className="flex items-center border border-line shrink-0">
+                  <div
+                    className="flex items-center border border-line shrink-0"
+                    role="group"
+                    aria-label={t("catalog.quantityGroup", { title: p.title })}
+                  >
                     <button
                       type="button"
                       onClick={() => stepQuantity(p, -1)}
                       disabled={outOfStock || qty <= 1}
                       className="w-8 h-full hover:bg-neon-cyan/10 hover:text-neon-cyan font-display text-lg leading-none transition-colors disabled:opacity-40"
-                      aria-label={`Restar cantidad de ${p.title}`}
+                      aria-label={t("catalog.decrease", { title: p.title })}
                     >
-                      −
+                      <span aria-hidden>−</span>
                     </button>
-                    <span
-                      className="w-8 text-center font-display font-bold text-neon-cyan"
-                      aria-live="polite"
-                    >
-                      {qty}
+                    <span className="w-8 text-center font-display font-bold text-neon-cyan" aria-live="polite">
+                      <span aria-hidden>{qty}</span>
+                      <span className="sr-only">{t("cart.quantityValue", { count: qty })}</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => stepQuantity(p, 1)}
                       disabled={outOfStock || qty >= p.stock}
                       className="w-8 h-full hover:bg-neon-cyan/10 hover:text-neon-cyan font-display text-lg leading-none transition-colors disabled:opacity-40"
-                      aria-label={`Sumar cantidad de ${p.title}`}
+                      aria-label={t("catalog.increase", { title: p.title })}
                     >
-                      +
+                      <span aria-hidden>+</span>
                     </button>
                   </div>
                   <Button
@@ -448,8 +449,13 @@ export function CatalogPage() {
                     loading={adding}
                     onClick={() => handleAddToCart(p)}
                     className="!flex-1"
+                    aria-label={
+                      outOfStock
+                        ? t("catalog.outOfStockAria", { title: p.title })
+                        : t("catalog.addAria", { count: qty, title: p.title })
+                    }
                   >
-                    {outOfStock ? "AGOTADO" : "+ AÑADIR"}
+                    {outOfStock ? t("catalog.soldOut") : t("catalog.add")}
                   </Button>
                 </div>
                 </div>

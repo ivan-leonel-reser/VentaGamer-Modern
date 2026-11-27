@@ -1,0 +1,18 @@
+{
+  "loading": "Carregando ficha…",
+  "notFoundTitle": "Produto não encontrado",
+  "notFoundDescription": "O produto não existe ou foi retirado do catálogo.",
+  "breadcrumb": "Localização",
+  "zoom": "Ampliar imagem de {{title}}",
+  "zoomHint": "Ampliar",
+  "eyebrow": "// Ficha do produto",
+  "lastUnits_one": "Última unidade",
+  "lastUnits_other": "Últimas {{count}} unidades",
+  "inStock_one": "Em estoque · {{count}} unidade",
+  "inStock_other": "Em estoque · {{count}} unidades",
+  "inactive": "Fora do catálogo",
+  "sku": "SKU",
+  "stock": "Estoque",
+  "shippingTime": "24/48 h",
+  "goToCart": "Ir ao carrinho"
+}

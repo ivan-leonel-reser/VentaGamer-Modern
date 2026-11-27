@@ -1,0 +1,18 @@
+{
+  "loading": "Loading product…",
+  "notFoundTitle": "Product not found",
+  "notFoundDescription": "The product doesn't exist or was removed from the catalog.",
+  "breadcrumb": "Breadcrumb",
+  "zoom": "Enlarge image of {{title}}",
+  "zoomHint": "Zoom",
+  "eyebrow": "// Product sheet",
+  "lastUnits_one": "Last unit",
+  "lastUnits_other": "Last {{count}} units",
+  "inStock_one": "In stock · {{count}} unit",
+  "inStock_other": "In stock · {{count}} units",
+  "inactive": "Discontinued",
+  "sku": "SKU",
+  "stock": "Stock",
+  "shippingTime": "24/48 h",
+  "goToCart": "Go to cart"
+}

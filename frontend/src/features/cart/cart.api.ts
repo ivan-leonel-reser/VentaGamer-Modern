@@ -1,6 +1,5 @@
-import axios from "axios";
 import { api } from "../../lib/api";
-import { toApiError } from "../../lib/errors";
+import { extensionList, toApiError } from "../../lib/errors";
 import type { Cart, Order } from "./cart.types";
 
 export const getCart = async (): Promise<Cart> => (await api.get<Cart>("/cart")).data;
@@ -18,8 +17,28 @@ export const clearCart = async (): Promise<void> => {
   await api.delete("/cart");
 };
 
-export const checkout = async (): Promise<Order> =>
-  (await api.post<Order>("/orders/checkout")).data;
+export type CheckoutResult = {
+  order: Order;
+  /**
+   * `true` si el backend devolvio una orden YA creada con esta misma
+   * Idempotency-Key (header `Idempotent-Replayed: true`): el primer intento
+   * habia llegado aunque la respuesta se perdio en el camino.
+   */
+  replayed: boolean;
+};
+
+/**
+ * `POST /orders/checkout` idempotente. La key la genera el llamador UNA vez
+ * por intento de compra (ver `checkoutAttempt.ts`) y se reutiliza si el
+ * usuario reintenta el mismo carrito despues de un error de red.
+ */
+export async function checkout(idempotencyKey: string): Promise<CheckoutResult> {
+  const res = await api.post<Order>("/orders/checkout", undefined, {
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
+  const replayed = String(res.headers["idempotent-replayed"] ?? "").toLowerCase() === "true";
+  return { order: res.data, replayed };
+}
 
 export const getOrder = async (id: number): Promise<Order> =>
   (await api.get<Order>(`/orders/${id}`)).data;
@@ -36,69 +55,30 @@ export const downloadOrderPdf = async (id: number): Promise<Blob> => {
 };
 
 /* ------------------------------------------------------------------ *
- * Errores de checkout
- *
- * `POST /orders/checkout` responde:
- *   409 { error: "productos_no_disponibles", products: string[] }
- *   409 { error: "stock_insuficiente",       products: string[] }
- *   400 { error: "carrito_vacio" }
- *   500 { error: "error_persistencia" }  ← sin detalle interno, a propósito
+ * Errores de checkout (ProblemDetails, extension `products` opcional):
+ *   409 error:"productos_no_disponibles" | "stock_insuficiente" (+ products)
+ *   409 error:"checkout_en_curso"   ← otra request con la misma key en vuelo
+ *   422 error:"idempotency_key_reutilizada" ← misma key, carrito distinto
+ *   400 error:"carrito_vacio"
+ *   500 error:"error_persistencia"  ← sin detalle interno, a proposito
  * ------------------------------------------------------------------ */
 
-export type CheckoutErrorKind =
-  | "productos_no_disponibles"
-  | "stock_insuficiente"
-  | "carrito_vacio"
-  | "error_persistencia"
-  | "desconocido";
-
 export type CheckoutError = {
-  kind: CheckoutErrorKind;
-  /** Texto listo para mostrar (sin jerga interna). */
+  /** Codigo de maquina (`error`), o `null` si no vino. */
+  code: string | null;
+  status: number;
+  /** Texto listo para mostrar (traducido si el codigo es conocido). */
   message: string;
   /** Productos afectados cuando el backend los informa. */
   products: string[];
 };
 
-const KNOWN_KINDS: CheckoutErrorKind[] = [
-  "productos_no_disponibles",
-  "stock_insuficiente",
-  "carrito_vacio",
-  "error_persistencia",
-];
-
-const FRIENDLY: Record<CheckoutErrorKind, string> = {
-  productos_no_disponibles:
-    "Hay productos que ya no están disponibles en el catálogo. Sacalos del carrito para poder confirmar.",
-  stock_insuficiente:
-    "No queda stock suficiente para completar la compra. Ajustá las cantidades e intentá de nuevo.",
-  carrito_vacio: "Tu carrito está vacío.",
-  error_persistencia:
-    "No pudimos confirmar la compra. No se descontó stock ni se generó ninguna orden: probá de nuevo en unos segundos.",
-  desconocido: "No pudimos confirmar la compra.",
-};
-
-/** Normaliza el error de checkout a algo mostrable, con la lista de productos. */
 export function toCheckoutError(err: unknown): CheckoutError {
-  if (axios.isAxiosError(err)) {
-    const data = err.response?.data as
-      | { error?: string; message?: string; products?: unknown }
-      | undefined;
-    const raw = data?.error ?? "";
-    const kind =
-      (KNOWN_KINDS.find((k) => k === raw) as CheckoutErrorKind | undefined) ??
-      "desconocido";
-    const products = Array.isArray(data?.products)
-      ? data.products.filter((p): p is string => typeof p === "string")
-      : [];
-
-    // En 500 ignoramos a propósito cualquier `message` del server.
-    const message =
-      kind === "error_persistencia" || kind === "desconocido"
-        ? FRIENDLY[kind]
-        : data?.message?.trim() || FRIENDLY[kind];
-
-    return { kind, message, products };
-  }
-  return { kind: "desconocido", message: toApiError(err).message, products: [] };
+  const apiError = toApiError(err);
+  return {
+    code: apiError.code,
+    status: apiError.status,
+    message: apiError.message,
+    products: extensionList(apiError, "products"),
+  };
 }

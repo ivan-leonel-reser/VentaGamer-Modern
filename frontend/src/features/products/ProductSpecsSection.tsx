@@ -1,15 +1,15 @@
 import { useQueries } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Chip } from "../../components/ui/Chip";
 import { Panel } from "../../components/ui/Panel";
 import { Spinner } from "../../components/ui/Spinner";
 import { getCompatibleWith } from "../compatibility/compatibility.api";
 import type { ComponentType } from "../compatibility/compatibility.types";
-import {
-  COMPONENT_TYPE_LABEL,
-  RELATED_TYPES,
-  componentTypeLabel,
-} from "../compatibility/componentTypes";
+import { RELATED_TYPES, componentTypeLabel } from "../compatibility/componentTypes";
 import { OptionCard } from "../compatibility/OptionCard";
+import i18n from "../../lib/i18n";
+import { formatNumber } from "../../lib/format";
+import { queryKeys } from "../../lib/queryKeys";
 import type { ProductSpec } from "./product.types";
 
 /* ------------------------------------------------------------------ *
@@ -26,60 +26,53 @@ type SpecFieldKey = Exclude<
 >;
 
 /**
- * Etiqueta + unidad de cada campo, en orden de lectura.
+ * Campos de la ficha, en orden de lectura. La etiqueta sale de
+ * `specs.fields.<key>` (traducida); la unidad se formatea con el locale activo.
  *
- * Verificado 1:1 contra `GET /api/products/{id}/spec`: los nombres que ya
- * estaban en esta tabla coinciden con el DTO real; lo que faltaba era
- * `description` y `chips`, que el backend sí manda y ahora se muestran arriba
- * de la tabla.
+ * Verificado 1:1 contra `GET /api/products/{id}/spec`.
  */
-const SPEC_FIELDS: {
-  key: SpecFieldKey;
-  label: string;
-  format?: (value: string | number | boolean) => string;
-}[] = [
-  { key: "brand", label: "Marca" },
-  { key: "model", label: "Modelo" },
-  { key: "socket", label: "Socket" },
-  { key: "chipset", label: "Chipset" },
-  { key: "cores", label: "Núcleos" },
-  { key: "threads", label: "Hilos" },
-  { key: "boostClockGhz", label: "Boost clock", format: (v) => `${v} GHz` },
-  { key: "memoryType", label: "Tipo de memoria" },
-  { key: "memorySpeedMhz", label: "Velocidad de memoria", format: (v) => `${v} MHz` },
-  { key: "memoryCapacityGb", label: "Capacidad", format: (v) => `${v} GB` },
-  { key: "memoryModules", label: "Módulos del kit" },
-  { key: "memorySlots", label: "Slots de RAM" },
-  { key: "maxMemoryGb", label: "RAM máxima", format: (v) => `${v} GB` },
-  { key: "vramGb", label: "VRAM", format: (v) => `${v} GB` },
-  { key: "pcieVersion", label: "PCIe" },
-  { key: "formFactor", label: "Form factor" },
-  { key: "supportedFormFactors", label: "Form factors que admite" },
-  { key: "storageInterface", label: "Interfaz" },
-  { key: "storageCapacityGb", label: "Almacenamiento", format: (v) => `${v} GB` },
-  { key: "m2Slots", label: "Slots M.2" },
-  { key: "sataPorts", label: "Puertos SATA" },
-  { key: "powerWatts", label: "Potencia", format: (v) => `${v} W` },
-  { key: "efficiencyRating", label: "Certificación" },
-  { key: "tdpWatts", label: "TDP", format: (v) => `${v} W` },
-  { key: "recommendedPsuWatts", label: "Fuente recomendada", format: (v) => `${v} W` },
-  { key: "coolerTdpRating", label: "Disipación del cooler", format: (v) => `${v} W` },
-  { key: "supportedSockets", label: "Sockets que soporta" },
-  { key: "lengthMm", label: "Largo", format: (v) => `${v} mm` },
-  { key: "heightMm", label: "Alto", format: (v) => `${v} mm` },
-  { key: "maxGpuLengthMm", label: "Largo máx. de GPU", format: (v) => `${v} mm` },
-  { key: "maxCoolerHeightMm", label: "Alto máx. de cooler", format: (v) => `${v} mm` },
-  {
-    key: "hasIntegratedGraphics",
-    label: "Gráficos integrados",
-    format: (v) => (v ? "Sí" : "No"),
-  },
-  {
-    key: "requiresCooler",
-    label: "Necesita cooler aparte",
-    format: (v) => (v ? "Sí" : "No"),
-  },
+const SPEC_FIELDS: { key: SpecFieldKey; unit?: "GHz" | "MHz" | "GB" | "W" | "mm" | "bool" }[] = [
+  { key: "brand" },
+  { key: "model" },
+  { key: "socket" },
+  { key: "chipset" },
+  { key: "cores" },
+  { key: "threads" },
+  { key: "boostClockGhz", unit: "GHz" },
+  { key: "memoryType" },
+  { key: "memorySpeedMhz", unit: "MHz" },
+  { key: "memoryCapacityGb", unit: "GB" },
+  { key: "memoryModules" },
+  { key: "memorySlots" },
+  { key: "maxMemoryGb", unit: "GB" },
+  { key: "vramGb", unit: "GB" },
+  { key: "pcieVersion" },
+  { key: "formFactor" },
+  { key: "supportedFormFactors" },
+  { key: "storageInterface" },
+  { key: "storageCapacityGb", unit: "GB" },
+  { key: "m2Slots" },
+  { key: "sataPorts" },
+  { key: "powerWatts", unit: "W" },
+  { key: "efficiencyRating" },
+  { key: "tdpWatts", unit: "W" },
+  { key: "recommendedPsuWatts", unit: "W" },
+  { key: "coolerTdpRating", unit: "W" },
+  { key: "supportedSockets" },
+  { key: "lengthMm", unit: "mm" },
+  { key: "heightMm", unit: "mm" },
+  { key: "maxGpuLengthMm", unit: "mm" },
+  { key: "maxCoolerHeightMm", unit: "mm" },
+  { key: "hasIntegratedGraphics", unit: "bool" },
+  { key: "requiresCooler", unit: "bool" },
 ];
+
+function formatSpecValue(value: string | number | boolean, unit?: string): string {
+  if (unit === "bool") return i18n.t(value ? "common.yes" : "common.no");
+  if (unit && typeof value === "number") return `${formatNumber(value)} ${unit}`;
+  if (unit) return `${value} ${unit}`;
+  return typeof value === "number" ? formatNumber(value) : String(value);
+}
 
 type SpecsProps = {
   spec?: ProductSpec | null;
@@ -91,29 +84,24 @@ type SpecsProps = {
  * completa con unidades. Sin `spec` (una consola, un juego) no renderiza nada.
  */
 export function ProductSpecsSection({ spec, className = "" }: SpecsProps) {
+  const { t } = useTranslation();
   if (!spec) return null;
 
-  const rows = SPEC_FIELDS.flatMap(({ key, label, format }) => {
+  const rows = SPEC_FIELDS.flatMap(({ key, unit }) => {
     const value = spec[key];
     if (value === null || value === undefined || value === "") return [];
-    const text = format ? format(value) : String(value);
-    return [{ key: String(key), label, text }];
+    return [{ key: String(key), label: t(`specs.fields.${key}`), text: formatSpecValue(value, unit) }];
   });
 
   if (rows.length === 0) return null;
 
-  const typeLabel =
-    typeof spec.componentType === "string"
-      ? COMPONENT_TYPE_LABEL[spec.componentType as ComponentType] ?? spec.componentType
-      : null;
+  const typeLabel = typeof spec.componentType === "string" ? componentTypeLabel(spec.componentType) : null;
   const chips = spec.chips ?? [];
 
   return (
     <Panel padding="none" className={`overflow-hidden ${className}`}>
       <div className="px-5 py-3 border-b border-line bg-ink-700/40 flex items-center justify-between gap-3">
-        <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-cyan">
-          // ESPECIFICACIONES
-        </div>
+        <h2 className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-cyan">{t("specs.title")}</h2>
         {typeLabel && <Chip tone="magenta">{typeLabel}</Chip>}
       </div>
 
@@ -179,17 +167,14 @@ type CompatibilityProps = {
  * relacionado, porque `type` es obligatorio (sin él el backend responde 400) —
  * y se muestra el motivo en castellano que devuelve el motor.
  */
-export function ProductCompatibilitySection({
-  productId,
-  spec,
-  className = "",
-}: CompatibilityProps) {
+export function ProductCompatibilitySection({ productId, spec, className = "" }: CompatibilityProps) {
+  const { t } = useTranslation();
   const componentType = spec?.componentType as ComponentType | undefined;
   const relatedTypes = componentType ? RELATED_TYPES[componentType] ?? [] : [];
 
   const results = useQueries({
     queries: relatedTypes.map((type) => ({
-      queryKey: ["compatibility", "compatible-with", productId, type],
+      queryKey: queryKeys.compatibility.compatibleWith(productId, type),
       queryFn: () => getCompatibleWith(productId, type, { take: OPTIONS_PER_TYPE }),
       staleTime: 5 * 60 * 1000,
     })),
@@ -209,14 +194,12 @@ export function ProductCompatibilitySection({
     <Panel padding="none" className={`overflow-hidden ${className}`}>
       <div className="px-5 py-3 border-b border-line bg-ink-700/40 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta">
-            // COMPATIBILIDAD
-          </div>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Compatible con estos componentes, según las reglas del motor.
-          </p>
+          <h2 className="font-mono text-[0.7rem] uppercase tracking-widest2 text-neon-magenta">
+            {t("specs.compatTitle")}
+          </h2>
+          <p className="text-sm text-fg-muted mt-0.5">{t("specs.compatDescription")}</p>
         </div>
-        {loading && <Spinner label="buscando_compatibles" />}
+        {loading && <Spinner label={t("specs.compatLoading")} />}
       </div>
 
       <div className="p-5 space-y-5">
