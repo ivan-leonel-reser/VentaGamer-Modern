@@ -124,8 +124,9 @@ async function doRefresh(tokenBefore: string | null): Promise<RefreshResult> {
     return { ok: true, session };
   } catch (err) {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-    // Sin respuesta (offline, timeout) no es un rechazo: no tiramos la sesion.
-    if (status === undefined) return { ok: false, reason: "network" };
+    // Sin respuesta (offline, timeout), limitador (429) o caida del servidor (5xx) no son un
+    // rechazo de la cookie: no tiramos la sesion, se reintenta en la proxima llamada.
+    if (status === undefined || status === 429 || status >= 500) return { ok: false, reason: "network" };
     return { ok: false, reason: "rejected" };
   }
 }

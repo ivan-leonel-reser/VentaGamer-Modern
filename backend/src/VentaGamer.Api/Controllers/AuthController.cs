@@ -48,7 +48,7 @@ public class AuthController : ControllerBase
     /// Errores: 401 refresh_invalido (vencida, revocada, usuario bloqueado o reuso detectado).
     /// </summary>
     [HttpPost("refresh")]
-    [EnableRateLimiting("auth")]
+    [EnableRateLimiting("auth-refresh")]
     public async Task<ActionResult<AuthResponse>> Refresh(CancellationToken ct)
     {
         var raw = Request.Cookies[RefreshCookie];

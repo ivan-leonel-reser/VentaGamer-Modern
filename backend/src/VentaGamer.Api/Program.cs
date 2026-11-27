@@ -178,6 +178,19 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             }));
 
+    // Renovacion de sesion: cada carga de pagina (F5, pestana nueva) la usa una vez. Con el
+    // limite del login (5/min) recargar 5 veces cerraba la sesion. No admite fuerza bruta: el
+    // refresh es una cookie HttpOnly opaca, rotativa y con deteccion de reuso.
+    options.AddPolicy("auth-refresh", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"auth-refresh|{ClientKey(ctx)}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
     // CPU-bound (optimizador exacto): pocas por IP y, como mucho, 2 corriendo a la vez en todo
     // el servidor; si no, unos pocos clientes ocupan todos los nucleos (U7).
     options.AddPolicy("heavy", ctx =>

@@ -55,6 +55,16 @@ describe("refreshSession", () => {
       Promise.reject(new AxiosError("Network Error", "ERR_NETWORK", config))) as AxiosAdapter;
     await expect(refreshSession()).resolves.toEqual({ ok: false, reason: "network" });
   });
+
+  it("un 429 o un 5xx del refresh no cierran la sesion (son transitorios)", async () => {
+    // Recargar varias veces seguidas topaba el limitador y el front lo tomaba como rechazo.
+    refreshClient.defaults.adapter = ((config) =>
+      respond(config, 429, { status: 429, error: "demasiadas_solicitudes" })) as AxiosAdapter;
+    await expect(refreshSession()).resolves.toEqual({ ok: false, reason: "network" });
+
+    refreshClient.defaults.adapter = ((config) => respond(config, 503, { status: 503 })) as AxiosAdapter;
+    await expect(refreshSession()).resolves.toEqual({ ok: false, reason: "network" });
+  });
 });
 
 describe("interceptor de 401", () => {
