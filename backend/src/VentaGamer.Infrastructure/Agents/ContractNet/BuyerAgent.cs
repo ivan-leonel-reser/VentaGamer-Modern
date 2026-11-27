@@ -130,7 +130,7 @@ public sealed class BuyerAgent : Agent
             if (failed is null) break;
             if (iter == BuildPlanner.MaxRepairIterations) break;
 
-            var overspender = BuildPlanner.PickOverspender(chosen, _plan, _budget, repaired);
+            var overspender = BuildPlanner.PickOverspender(_priceList, _owned, chosen, _plan, _budget, repaired);
             if (overspender is null) break;
 
             repaired.Add(overspender.Value);

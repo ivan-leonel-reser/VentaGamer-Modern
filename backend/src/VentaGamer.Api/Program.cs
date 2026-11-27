@@ -265,3 +265,6 @@ app.MapHub<LiveHub>("/hubs/live", o => o.CloseOnAuthenticationExpiration = true)
 app.MapB2BIntegration();
 
 app.Run();
+
+// Expone el punto de entrada a WebApplicationFactory<Program> (tests de integracion).
+public partial class Program;

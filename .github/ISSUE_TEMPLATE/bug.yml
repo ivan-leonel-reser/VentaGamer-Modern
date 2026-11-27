@@ -1,0 +1,64 @@
+name: Bug
+description: Algo no funciona como debería.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de pegar logs o capturas, borrá tokens, contraseñas y datos personales.
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Entrar a ...
+        2. Hacer clic en ...
+        3. Ver el error
+    validations:
+      required: true
+
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Comportamiento esperado
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportamiento actual
+    validations:
+      required: true
+
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Entorno
+      description: Navegador y versión, dispositivo, sistema operativo, commit o versión desplegada.
+      placeholder: Chrome 140 en Windows 11, commit abc1234
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severidad
+    attributes:
+      label: Severidad
+      options:
+        - "Crítica: bloquea el uso o pierde datos"
+        - "Alta: una funcionalidad principal no anda"
+        - "Media: hay un rodeo posible"
+        - "Baja: detalle visual o de texto"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs o capturas
+      description: Se formatea como código automáticamente.
+      render: shell
+    validations:
+      required: false
