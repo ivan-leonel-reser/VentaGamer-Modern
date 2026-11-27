@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getCart } from "../features/cart/cart.api";
 import { useAuthStore } from "../features/auth/auth.store";
-import { signOut } from "../features/auth/session";
+import { hasSessionHint, signOut } from "../features/auth/session";
 import { queryKeys } from "../lib/queryKeys";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Spinner } from "./ui/Spinner";
@@ -178,7 +178,7 @@ export function Layout() {
                   {t("nav.logout")}
                 </button>
               </div>
-            ) : status === "checking" ? (
+            ) : status === "checking" && hasSessionHint() ? (
               <span className="hidden md:inline font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted">
                 {t("session.restoring")}
               </span>

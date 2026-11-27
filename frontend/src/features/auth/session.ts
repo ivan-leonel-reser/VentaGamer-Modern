@@ -13,20 +13,24 @@ import type { AuthResponse } from "./auth.types";
  */
 
 /**
- * Al arrancar: si hubo sesion en este navegador intentamos recuperarla con
- * la cookie antes de declarar "no logueado". Un 401/404 (endpoint todavia no
- * desplegado) equivale a "sin sesion".
+ * Al arrancar sin token en memoria se intenta SIEMPRE un refresh con la
+ * cookie antes de declarar "no logueado" (la cookie es HttpOnly: el front no
+ * puede saber si existe). Un 401/404 (endpoint todavia no desplegado)
+ * equivale a "sin sesion". Mientras tanto `status` es "checking" y las rutas
+ * protegidas esperan en vez de mandar a /login.
  */
 export async function bootstrapSession(): Promise<void> {
-  const store = useAuthStore.getState();
-  if (store.token || !hasSessionHint()) {
-    store.markReady();
+  if (useAuthStore.getState().token) {
+    useAuthStore.getState().markReady();
     return;
   }
   const result = await refreshSession();
   if (!result.ok && result.reason === "rejected") clearSessionHint();
   useAuthStore.getState().markReady();
 }
+
+/** Hubo sesion en este navegador (para mostrar "recuperando sesion…"). */
+export { hasSessionHint };
 
 /** Login / registro exitoso: guarda la sesion y avisa a las otras pestanas. */
 export function startSession(res: AuthResponse): void {

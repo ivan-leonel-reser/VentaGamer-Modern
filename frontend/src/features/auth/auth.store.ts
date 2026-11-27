@@ -80,7 +80,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   token: null,
   expiresAtUtc: null,
   user: null,
-  status: hasSessionHint() ? "checking" : "ready",
+  // "checking" hasta que bootstrapSession() intente el refresh con la cookie.
+  status: "checking",
   setSession: ({ token, expiresAtUtc, user }) => {
     const previous = get().user;
     set({ token, expiresAtUtc, user, status: "ready" });
