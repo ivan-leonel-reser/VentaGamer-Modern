@@ -174,13 +174,8 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddAuthorization(options =>
 {
-    // Una policy por permiso del catalogo
-    string[] perms = {
-        "products.read","products.write","cart.use","orders.read.own","orders.read.all",
-        "users.register","roles.read","roles.write","audit.read","backup.manage",
-        "integrity.check","profile.read","chat.use"
-    };
-    foreach (var p in perms)
+    // Una policy por permiso del catalogo (fuente unica: PermissionCatalog).
+    foreach (var p in PermissionCatalog.Codes)
         options.AddPolicy(p, b => b.RequireClaim("permission", p));
 });
 

@@ -5,18 +5,20 @@ public interface IAdminService
 {
     Task<IReadOnlyList<RoleDto>> GetRolesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PermissionDto>> GetPermissionsAsync(CancellationToken ct = default);
-    Task<RoleDto> CreateRoleAsync(CreateRoleRequest request, CancellationToken ct = default);
-    Task<RoleDto> UpdateRoleAsync(int roleId, UpdateRoleRequest request, CancellationToken ct = default);
-    Task DeleteRoleAsync(int roleId, CancellationToken ct = default);
+
+    // Etapa 13 (A4): toda mutacion recibe al solicitante. Reglas:
+    //  - no se otorga (a un rol o a un usuario) un permiso que el solicitante no tiene;
+    //  - no se toca un rol/usuario con mas privilegios que el solicitante;
+    //  - no se edita el rol propio ni sus ancestros (seria auto-promocion);
+    //  - los roles del sistema no se borran y no se deja al sistema sin administrador.
+    Task<RoleDto> CreateRoleAsync(CreateRoleRequest request, AdminRequester requester, CancellationToken ct = default);
+    Task<RoleDto> UpdateRoleAsync(int roleId, UpdateRoleRequest request, AdminRequester requester, CancellationToken ct = default);
+    Task DeleteRoleAsync(int roleId, AdminRequester requester, CancellationToken ct = default);
 
     Task<IReadOnlyList<UserListItemDto>> GetUsersAsync(CancellationToken ct = default);
-    Task<UserListItemDto> CreateUserAsync(CreateUserRequest request, CancellationToken ct = default);
-
-    /// <param name="requesterUserId">Id del usuario que ejecuta la accion (no puede ser el mismo que <paramref name="userId"/>).</param>
-    Task SetUserBlockedAsync(int userId, bool isBlocked, int requesterUserId, CancellationToken ct = default);
-
-    /// <param name="requesterUserId">Id del usuario que ejecuta la accion (no puede ser el mismo que <paramref name="userId"/>).</param>
-    Task ChangeUserRoleAsync(int userId, int roleId, int requesterUserId, CancellationToken ct = default);
+    Task<UserListItemDto> CreateUserAsync(CreateUserRequest request, AdminRequester requester, CancellationToken ct = default);
+    Task SetUserBlockedAsync(int userId, bool isBlocked, AdminRequester requester, CancellationToken ct = default);
+    Task ChangeUserRoleAsync(int userId, int roleId, AdminRequester requester, CancellationToken ct = default);
 }
 
 public class RoleNotFoundException : AppException

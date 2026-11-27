@@ -13,6 +13,9 @@ public class AdminController : ControllerBase
 
     public AdminController(IAdminService service) => _service = service;
 
+    /// <summary>Solicitante con sus permisos efectivos (claims del JWT revalidado).</summary>
+    private AdminRequester Requester() => new(User.GetUserId(), User.GetPermissions());
+
     [HttpGet("roles")]
     [Authorize(Policy = "roles.read")]
     public async Task<ActionResult<IReadOnlyList<RoleDto>>> GetRoles(CancellationToken ct) => Ok(await _service.GetRolesAsync(ct));
@@ -21,25 +24,25 @@ public class AdminController : ControllerBase
     [Authorize(Policy = "roles.read")]
     public async Task<ActionResult<IReadOnlyList<PermissionDto>>> GetPermissions(CancellationToken ct) => Ok(await _service.GetPermissionsAsync(ct));
 
-    /// <summary>Errores: 409 rol_existe, 400 ciclo / permisos_invalidos.</summary>
+    /// <summary>Errores: 409 rol_existe, 400 ciclo / permisos_invalidos, 403 privilegios_insuficientes.</summary>
     [HttpPost("roles")]
     [Authorize(Policy = "roles.write")]
     public async Task<ActionResult<RoleDto>> CreateRole([FromBody] CreateRoleRequest req, CancellationToken ct)
     {
-        var created = await _service.CreateRoleAsync(req, ct);
+        var created = await _service.CreateRoleAsync(req, Requester(), ct);
         return Created($"/api/admin/roles/{created.Id}", created);
     }
 
     [HttpPut("roles/{id:int}")]
     [Authorize(Policy = "roles.write")]
     public async Task<ActionResult<RoleDto>> UpdateRole(int id, [FromBody] UpdateRoleRequest req, CancellationToken ct)
-        => Ok(await _service.UpdateRoleAsync(id, req, ct));
+        => Ok(await _service.UpdateRoleAsync(id, req, Requester(), ct));
 
     [HttpDelete("roles/{id:int}")]
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> DeleteRole(int id, CancellationToken ct)
     {
-        await _service.DeleteRoleAsync(id, ct);
+        await _service.DeleteRoleAsync(id, Requester(), ct);
         return NoContent();
     }
 
@@ -55,7 +58,7 @@ public class AdminController : ControllerBase
     [Authorize(Policy = "users.register")]
     public async Task<ActionResult<UserListItemDto>> CreateUser([FromBody] CreateUserRequest req, CancellationToken ct)
     {
-        var created = await _service.CreateUserAsync(req, ct);
+        var created = await _service.CreateUserAsync(req, Requester(), ct);
         return Created($"/api/admin/users/{created.Id}", created);
     }
 
@@ -65,7 +68,7 @@ public class AdminController : ControllerBase
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> SetBlocked(int id, [FromBody] SetUserBlockedRequest req, CancellationToken ct)
     {
-        await _service.SetUserBlockedAsync(id, req.IsBlocked, User.GetUserId(), ct);
+        await _service.SetUserBlockedAsync(id, req.IsBlocked, Requester(), ct);
         return NoContent();
     }
 
@@ -73,7 +76,7 @@ public class AdminController : ControllerBase
     [Authorize(Policy = "roles.write")]
     public async Task<IActionResult> ChangeRole(int id, [FromBody] ChangeUserRoleRequest req, CancellationToken ct)
     {
-        await _service.ChangeUserRoleAsync(id, req.RoleId, User.GetUserId(), ct);
+        await _service.ChangeUserRoleAsync(id, req.RoleId, Requester(), ct);
         return NoContent();
     }
 }

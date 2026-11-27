@@ -136,28 +136,9 @@ public class AuthService : IAuthService
 
     private async Task<IReadOnlyCollection<string>> GetEffectivePermissionsAsync(int roleId, CancellationToken ct)
     {
-        // Recoge permisos del rol + roles padre (jerarquia Composite)
-        var roleIds = new HashSet<int> { roleId };
-        var queue = new Queue<int>();
-        queue.Enqueue(roleId);
-
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            var parents = await _db.RoleHierarchies
-                .Where(h => h.ChildRoleId == current)
-                .Select(h => h.ParentRoleId)
-                .ToListAsync(ct);
-
-            foreach (var p in parents)
-                if (roleIds.Add(p)) queue.Enqueue(p);
-        }
-
-        return await _db.RolePermissions
-            .Where(rp => roleIds.Contains(rp.RoleId))
-            .Select(rp => rp.Permission.Code)
-            .Distinct()
-            .ToListAsync(ct);
+        // Permisos del rol + roles padre (jerarquia Composite), misma logica que el panel admin.
+        var graph = await RoleGraph.LoadAsync(_db, ct);
+        return graph.EffectivePermissions(roleId).Order(StringComparer.Ordinal).ToList();
     }
 
     private void BurnHashCycles(string password)
