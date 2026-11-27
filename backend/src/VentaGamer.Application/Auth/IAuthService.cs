@@ -3,9 +3,28 @@ namespace VentaGamer.Application.Auth;
 
 public interface IAuthService
 {
-    Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default);
-    Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
+    Task<AuthSession> LoginAsync(LoginRequest request, CancellationToken ct = default);
+    Task<AuthSession> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
     Task<UserInfo> GetCurrentUserAsync(int userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// B8: canjea un refresh token por un JWT nuevo y ROTA el refresh (el viejo queda revocado).
+    /// Reusar uno ya rotado (fuera de la ventana de gracia) revoca toda la familia y corta las
+    /// sesiones del usuario: es la senal de que alguien lo robo.
+    /// </summary>
+    Task<AuthSession> RefreshAsync(string refreshToken, CancellationToken ct = default);
+
+    /// <summary>Revoca la familia del refresh token (cierra la sesion de ese dispositivo).</summary>
+    Task LogoutAsync(string? refreshToken, CancellationToken ct = default);
+}
+
+/// <summary>Respuesta para el cliente + refresh token crudo (viaja SOLO en cookie HttpOnly).</summary>
+public record AuthSession(AuthResponse Response, string RefreshToken, DateTime RefreshExpiresAtUtc);
+
+public class RefreshTokenInvalidException : AppException
+{
+    public RefreshTokenInvalidException()
+        : base("refresh_invalido", ProblemKind.Unauthorized, "La sesion vencio. Volve a iniciar sesion.") { }
 }
 
 /// <summary>

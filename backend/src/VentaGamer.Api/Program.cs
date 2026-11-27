@@ -29,7 +29,9 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(corsOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowCredentials()
+              // Headers de respuesta que el frontend necesita leer (paginacion, ETag, idempotencia).
+              .WithExposedHeaders("ETag", "Link", "X-Total-Count", "Idempotent-Replayed", "Retry-After", "Location");
     });
 });
 
@@ -179,6 +181,7 @@ builder.Services.AddAuthorization(options =>
         options.AddPolicy(p, b => b.RequireClaim("permission", p));
 });
 
+builder.Services.AddRouting(o => o.LowercaseUrls = true);
 builder.Services.AddControllers();
 // OpenAPI nativo de .NET 10 (reemplaza a Swashbuckle.SwaggerGen): el documento sale de
 // /openapi/v1.json y alimenta tanto el Swagger UI como la generacion de tipos del frontend.

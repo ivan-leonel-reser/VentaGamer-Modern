@@ -126,6 +126,23 @@ public static class ApiProblems
     }
 }
 
+public static class ControllerProblemExtensions
+{
+    /// <summary>
+    /// ProblemDetails para devolver desde una accion sin lanzar (cuando hay que conservar headers
+    /// de la respuesta, ej. borrar una cookie: el manejador de excepciones limpia la respuesta).
+    /// </summary>
+    public static ObjectResult AppProblem(this ControllerBase controller, AppException ex)
+    {
+        var status = ApiProblems.ToStatus(ex.Kind);
+        var pd = controller.ProblemDetailsFactory.CreateProblemDetails(controller.HttpContext, status,
+            ApiProblems.TitleFor(status), ApiProblems.TypeFor(ex.Code), ex.Message);
+        pd.Extensions[ApiProblems.ErrorCodeKey] = ex.Code;
+        foreach (var (k, v) in ex.Extensions) pd.Extensions[k] = v;
+        return new ObjectResult(pd) { StatusCode = status, ContentTypes = { "application/problem+json" } };
+    }
+}
+
 /// <summary>Traduce excepciones a ProblemDetails. Nunca expone <c>ex.Message</c> de errores no esperados.</summary>
 internal sealed class GlobalExceptionHandler : IExceptionHandler
 {

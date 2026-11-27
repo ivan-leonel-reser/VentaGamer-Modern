@@ -33,4 +33,10 @@ public class MaintenanceController : ControllerBase
     [Authorize(Policy = "integrity.check")]
     public async Task<ActionResult<IntegrityReport>> CheckIntegrity(CancellationToken ct)
         => Ok(await _service.CheckIntegrityAsync(ct));
+
+    /// <summary>Re-sella con la clave/formato vigente las filas validas (nunca las adulteradas).</summary>
+    [HttpPost("integrity/reseal")]
+    [Authorize(Policy = "backup.manage")]
+    public async Task<ActionResult<ResealResult>> Reseal(CancellationToken ct)
+        => Ok(await _service.ResealAsync(ct));
 }

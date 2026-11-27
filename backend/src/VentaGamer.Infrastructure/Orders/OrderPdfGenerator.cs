@@ -1,7 +1,9 @@
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using System.Globalization;
 using VentaGamer.Application.Orders;
+using VentaGamer.Domain.Enums;
 
 namespace VentaGamer.Infrastructure.Orders;
 
@@ -13,6 +15,19 @@ public class OrderPdfGenerator
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
+    /// <summary>Los precios del catalogo estan en dolares: se rotula "US$" para no confundir con pesos.</summary>
+    private static string Usd(decimal amount) => string.Create(CultureInfo.InvariantCulture, $"US$ {amount:N2}");
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Placed => "Confirmado",
+        OrderStatus.Paid => "Pagado",
+        OrderStatus.Shipped => "Enviado",
+        OrderStatus.Delivered => "Entregado",
+        OrderStatus.Cancelled => "Cancelado",
+        _ => status.ToString(),
+    };
+
     public byte[] Generate(OrderDto order)
     {
         var doc = Document.Create(c =>
@@ -21,7 +36,9 @@ public class OrderPdfGenerator
             {
                 p.Size(PageSizes.A4);
                 p.Margin(40);
-                p.DefaultTextStyle(t => t.FontSize(11).FontFamily("Helvetica"));
+                // QuestPDF >= 2026.9 no usa fuentes del sistema (y el contenedor no tiene): Lato viene
+                // embebida en el paquete, asi el PDF sale igual en la Mac, en Docker y en CI.
+                p.DefaultTextStyle(t => t.FontSize(11).FontFamily(Fonts.Lato));
 
                 p.Header().Element(BuildHeader);
                 p.Content().Element(e => BuildContent(e, order));
@@ -76,7 +93,12 @@ public class OrderPdfGenerator
                 r.RelativeItem().Column(c =>
                 {
                     c.Item().Text("Fecha").FontSize(9).FontColor(Colors.Grey.Darken1);
-                    c.Item().Text(order.PlacedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")).Bold();
+                    c.Item().Text(order.PlacedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)).Bold();
+                });
+                r.RelativeItem().Column(c =>
+                {
+                    c.Item().Text("Estado").FontSize(9).FontColor(Colors.Grey.Darken1);
+                    c.Item().Text(StatusLabel(order.Status)).Bold();
                 });
             });
 
@@ -101,9 +123,9 @@ public class OrderPdfGenerator
                 foreach (var item in order.Items)
                 {
                     t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).Text(item.ProductTitle);
-                    t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).AlignRight().Text($"${item.UnitPrice:F2}");
+                    t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).AlignRight().Text(Usd(item.UnitPrice));
                     t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).AlignCenter().Text(item.Quantity.ToString());
-                    t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).AlignRight().Text($"${item.LineTotal:F2}");
+                    t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).AlignRight().Text(Usd(item.LineTotal));
                 }
             });
 
@@ -113,7 +135,7 @@ public class OrderPdfGenerator
                 c.Item().Text(t =>
                 {
                     t.Span("TOTAL: ").FontSize(13).Bold();
-                    t.Span($"${order.Total:F2}").FontSize(16).Bold().FontColor("#1e3a8a");
+                    t.Span(Usd(order.Total)).FontSize(16).Bold().FontColor("#1e3a8a");
                 });
                 c.Item().Text($"{order.Items.Sum(i => i.Quantity)} producto(s)").FontSize(9).FontColor(Colors.Grey.Darken1);
             });

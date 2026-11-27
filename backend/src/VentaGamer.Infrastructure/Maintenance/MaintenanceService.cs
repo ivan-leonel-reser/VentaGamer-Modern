@@ -3,7 +3,9 @@ using System.Text;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using System.Globalization;
 using VentaGamer.Application.Maintenance;
+using VentaGamer.Domain.Entities;
 using VentaGamer.Infrastructure.Persistence;
 
 namespace VentaGamer.Infrastructure.Maintenance;
@@ -96,43 +98,108 @@ public class MaintenanceService : IMaintenanceService
         )).ToList();
     }
 
+    private const int IntegrityBatchSize = 500;
+
     public async Task<IntegrityReport> CheckIntegrityAsync(CancellationToken ct = default)
     {
         var findings = new List<IntegrityFinding>();
         var checkedRows = 0;
+        var resealable = 0;
 
-        // B3: antes se calculaba el HMAC y se comparaba contra string vacio (imposible), asi que
-        // mismatches era SIEMPRE 0 y la UI decia "SYSTEM INTEGRITY OK" pasara lo que pasara.
-        // Ahora se compara contra el sello persistido en la fila, en tiempo constante.
-        var orders = await _db.Orders.AsNoTracking().OrderBy(o => o.Id).ToListAsync(ct);
-
-        foreach (var o in orders)
+        // B3: se compara contra el sello persistido, en tiempo constante.
+        // A10: por lotes (antes se cargaba la tabla entera en memoria) y con los items (sello v2).
+        var lastId = 0;
+        while (true)
         {
-            checkedRows++;
+            var batch = await _db.Orders.AsNoTracking()
+                .Include(o => o.Items)
+                .Where(o => o.Id > lastId)
+                .OrderBy(o => o.Id)
+                .Take(IntegrityBatchSize)
+                .AsSplitQuery()
+                .ToListAsync(ct);
+            if (batch.Count == 0) break;
+            lastId = batch[^1].Id;
 
-            switch (_keys.Verify(o.IntegrityPayload(), o.RowHmac))
+            foreach (var o in batch)
             {
-                case RowSealStatus.Missing:
+                checkedRows++;
+
+                if (!o.TotalMatchesItems())
                     findings.Add(new IntegrityFinding("Orders", o.Id,
-                        "Fila sin sello de integridad (anterior al sellado HMAC o insertada fuera de la aplicacion)"));
-                    break;
-                case RowSealStatus.ValidWithPreviousKey:
-                    findings.Add(new IntegrityFinding("Orders", o.Id,
-                        "Sellada con una clave anterior: es valida, pero conviene volver a sellarla con la clave vigente"));
-                    break;
-                case RowSealStatus.Tampered:
-                    findings.Add(new IntegrityFinding("Orders", o.Id,
-                        "HMAC no coincide: la fila fue alterada fuera de la aplicacion"));
-                    break;
+                        "El total no coincide con la suma de los items", IntegrityFindingKind.TotalMismatch));
+
+                switch (_keys.Verify(o.IntegrityPayload(), o.RowHmac))
+                {
+                    case RowSealStatus.Missing:
+                        findings.Add(new IntegrityFinding("Orders", o.Id,
+                            "Fila sin sello de integridad (anterior al sellado HMAC o insertada fuera de la aplicacion)",
+                            IntegrityFindingKind.Missing));
+                        break;
+                    case RowSealStatus.Tampered:
+                        findings.Add(new IntegrityFinding("Orders", o.Id,
+                            "HMAC no coincide: la fila fue alterada fuera de la aplicacion", IntegrityFindingKind.Tampered));
+                        break;
+                    case RowSealStatus.ValidWithPreviousKey:
+                        resealable++;
+                        findings.Add(new IntegrityFinding("Orders", o.Id,
+                            "Sellada con una clave anterior: es valida; usa 'Volver a sellar' para pasarla a la clave vigente",
+                            IntegrityFindingKind.PreviousKey));
+                        break;
+                    case RowSealStatus.Valid when o.HmacVersion < Order.CurrentHmacVersion:
+                        resealable++;
+                        findings.Add(new IntegrityFinding("Orders", o.Id,
+                            "Sello en formato v1 (no cubre los items): usa 'Volver a sellar' para protegerlos",
+                            IntegrityFindingKind.LegacyFormat));
+                        break;
+                }
             }
         }
 
-        return new IntegrityReport(
-            DateTime.UtcNow.ToString("O"),
-            checkedRows,
-            findings.Count,
-            findings
-        );
+        var problems = findings.Count(f => f.Kind is IntegrityFindingKind.Tampered or IntegrityFindingKind.Missing or IntegrityFindingKind.TotalMismatch);
+        return new IntegrityReport(DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture), checkedRows, problems, findings)
+        {
+            Resealable = resealable,
+        };
+    }
+
+    /// <summary>
+    /// Vuelve a sellar con la clave y el formato vigentes SOLO las filas cuyo sello actual es
+    /// valido (clave anterior o formato v1). Una fila adulterada o sin sello nunca se sella:
+    /// eso "lavaria" la adulteracion.
+    /// </summary>
+    public async Task<ResealResult> ResealAsync(CancellationToken ct = default)
+    {
+        var resealed = 0;
+        var skipped = 0;
+        var lastId = 0;
+        while (true)
+        {
+            var batch = await _db.Orders
+                .Include(o => o.Items)
+                .Where(o => o.Id > lastId)
+                .OrderBy(o => o.Id)
+                .Take(IntegrityBatchSize)
+                .AsSplitQuery()
+                .ToListAsync(ct);
+            if (batch.Count == 0) break;
+            lastId = batch[^1].Id;
+
+            foreach (var o in batch)
+            {
+                var status = _keys.Verify(o.IntegrityPayload(), o.RowHmac);
+                var needs = status == RowSealStatus.ValidWithPreviousKey
+                            || (status == RowSealStatus.Valid && o.HmacVersion < Order.CurrentHmacVersion);
+                if (!needs) { if (status is RowSealStatus.Tampered or RowSealStatus.Missing) skipped++; continue; }
+                if (!o.TotalMatchesItems()) { skipped++; continue; }
+
+                o.SealIntegrity(_keys.Seal(o.IntegrityPayload(Order.CurrentHmacVersion)), Order.CurrentHmacVersion);
+                resealed++;
+            }
+            await _db.SaveChangesAsync(ct);
+            _db.ChangeTracker.Clear();
+        }
+        return new ResealResult(resealed, skipped);
     }
 
     private string? TryGetCatalogFromConnection()
