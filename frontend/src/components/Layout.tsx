@@ -136,7 +136,7 @@ export function Layout() {
 
           {/* Desktop nav: con rol Admin son 12 items; si no entran, scrollea. */}
           <nav
-            className="hidden xl:flex items-center gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
+            className="hidden xl:flex items-center gap-0.5 2xl:gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
             aria-label={t("layout.mainNav")}
           >
             {visible.map((item) => (
@@ -145,7 +145,7 @@ export function Layout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `relative shrink-0 whitespace-nowrap px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
+                  `relative shrink-0 whitespace-nowrap px-2 2xl:px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
                     isActive ? "text-neon-cyan" : "text-fg-muted hover:text-fg"
                   }`
                 }
