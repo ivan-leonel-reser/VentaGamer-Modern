@@ -10,6 +10,18 @@ public interface ICartService
     Task ClearAsync(int userId, CancellationToken ct = default);
 }
 
+public class CartBusyException : AppException
+{
+    public CartBusyException()
+        : base("carrito_ocupado", ProblemKind.Conflict, "El carrito se esta modificando desde otra pestaña. Proba de nuevo en un momento.") { }
+}
+
+public class CartProductNotFoundException : AppException
+{
+    public CartProductNotFoundException(int productId)
+        : base("producto_no_disponible", ProblemKind.NotFound, $"El producto {productId} no existe o fue dado de baja") { }
+}
+
 public class CartItemNotFoundException : AppException
 {
     public CartItemNotFoundException()

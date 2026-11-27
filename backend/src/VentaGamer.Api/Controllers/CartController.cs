@@ -28,6 +28,16 @@ public class CartController : ControllerBase
     public async Task<ActionResult<CartDto>> Update(int cartItemId, [FromBody] UpdateItemRequest req, CancellationToken ct)
         => Ok(await _service.UpdateItemAsync(User.GetUserId(), cartItemId, req, ct));
 
+    /// <summary>
+    /// Cambio parcial de un item (JSON Merge Patch, RFC 7396): hoy el unico campo editable es
+    /// <c>quantity</c>. PUT queda por compatibilidad; PATCH es la semantica correcta para "cambiar
+    /// la cantidad" sin reenviar el recurso entero.
+    /// </summary>
+    [HttpPatch("items/{cartItemId:int}")]
+    [Consumes("application/merge-patch+json", "application/json")]
+    public async Task<ActionResult<CartDto>> Patch(int cartItemId, [FromBody] UpdateItemRequest req, CancellationToken ct)
+        => Ok(await _service.UpdateItemAsync(User.GetUserId(), cartItemId, req, ct));
+
     [HttpDelete("items/{cartItemId:int}")]
     public async Task<ActionResult<CartDto>> Remove(int cartItemId, CancellationToken ct)
         => Ok(await _service.RemoveItemAsync(User.GetUserId(), cartItemId, ct));

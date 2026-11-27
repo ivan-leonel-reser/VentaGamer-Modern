@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VentaGamer.Api.Http;
 using VentaGamer.Application.Compatibility;
 using VentaGamer.Application.Common;
 using VentaGamer.Application.Products;
@@ -20,6 +21,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
+    [ConditionalGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetPaginated(
         [FromQuery] int page = 1,
@@ -33,6 +35,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [ConditionalGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
@@ -43,6 +46,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("categories")]
+    [ConditionalGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetCategories(CancellationToken ct)
     {
@@ -52,6 +56,7 @@ public class ProductsController : ControllerBase
 
     /// <summary>Ficha tecnica del producto. 404 si no es un componente de PC.</summary>
     [HttpGet("{id:int}/spec")]
+    [ConditionalGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetSpec(int id, CancellationToken ct)
     {

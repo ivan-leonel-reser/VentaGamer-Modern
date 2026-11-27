@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using VentaGamer.Application.Orders;
 using VentaGamer.Domain.Entities;
 using VentaGamer.Domain.Enums;
+using VentaGamer.Infrastructure.Carts;
 using VentaGamer.Infrastructure.Maintenance;
 using VentaGamer.Infrastructure.Messaging;
 using VentaGamer.Infrastructure.Persistence;
@@ -63,6 +64,10 @@ public class OrderService : IOrderService
             // 409 en vez de quedar esperando y terminar en "carrito_vacio" o en un pedido duplicado.
             // El lock es de la transaccion: se libera solo en el commit o el rollback.
             if (!await TryAcquireCheckoutLockAsync(userId, ct))
+                throw new CheckoutInProgressException();
+            // Y el del carrito: un "agregar" que llega en medio del checkout espera a que termine,
+            // en vez de sumar una unidad a una fila que el checkout esta por borrar.
+            if (!await CartLock.TryAcquireAsync(_db, userId, CartService.LockWaitMs, ct))
                 throw new CheckoutInProgressException();
 
             // Dentro del lock: otra request con la misma clave pudo haber terminado recien.

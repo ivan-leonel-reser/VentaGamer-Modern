@@ -1,3 +1,4 @@
+using VentaGamer.Api.Http;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -183,12 +184,14 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddRouting(o => o.LowercaseUrls = true);
-builder.Services.AddControllers();
+builder.Services.AddControllers(o => o.Conventions.Add(new ApiVersioningSetup.VersionedRouteConvention()));
+builder.Services.AddVentaGamerApiVersioning();
 // OpenAPI nativo de .NET 10 (reemplaza a Swashbuckle.SwaggerGen): el documento sale de
 // /openapi/v1.json y alimenta tanto el Swagger UI como la generacion de tipos del frontend.
 builder.Services.AddOpenApi("v1", options =>
 {
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+    options.AddDocumentTransformer<ApiVersioningSetup.OnlyVersionedPathsTransformer>();
 });
 
 var app = builder.Build();
