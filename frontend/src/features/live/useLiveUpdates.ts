@@ -4,6 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useToast } from "../../components/ui/toastContext";
 import { getValidAccessToken } from "../../lib/api";
+import type { AiAction } from "../ai/ai.types";
+import { applyAiActionProposed } from "../ai/aiActions";
+import { useChatUi } from "../ai/chatUi.store";
+import { notifyProposals } from "../ai/notifyProposals";
 import { useAuthStore } from "../auth/auth.store";
 import { pushNotification } from "../notifications/notifications.api";
 import type { AppNotification } from "../notifications/notifications.api";
@@ -24,6 +28,8 @@ const retryForever: IRetryPolicy = {
  * - `stockChanged` [{productId, stock}] → caches de productos en el lugar.
  * - `notification` (NotificationDto) → campanita + toast (live region).
  * - `orderChanged` {orderId, status} → invalida ese pedido y los listados.
+ * - `aiActionProposed` (AiActionDto) → upsert en las propuestas pendientes
+ *   del asistente; si el chat GG esta cerrado, un toast que lo abre.
  */
 export function useLiveUpdates(): void {
   const qc = useQueryClient();
@@ -56,6 +62,14 @@ export function useLiveUpdates(): void {
     conn.on("notification", (notification: AppNotification) => {
       pushNotification(qc, notification);
       toastRef.current.info(notification.body, { title: notification.title });
+    });
+
+    conn.on("aiActionProposed", (action: AiAction) => {
+      if (!action || typeof action.id !== "string") return;
+      applyAiActionProposed(qc, action);
+      if (action.status === "Pending" && !useChatUi.getState().open) {
+        notifyProposals(toastRef.current, { summary: action.summary });
+      }
     });
 
     conn.on("orderChanged", (payload: { orderId: number; status?: string }) => {

@@ -34,5 +34,35 @@
     "notConnected": "There's no connection to the assistant. Your message was kept so you can retry it.",
     "sendFailed": "We couldn't send the message. You can retry it.",
     "createFailed": "A new conversation couldn't be started"
+  },
+  "actions": {
+    "regionLabel": "Assistant proposals",
+    "eyebrow": "Assistant proposal",
+    "kind": {
+      "cartAdd": "Add to cart",
+      "other": "Action"
+    },
+    "explain": "GG never changes anything on its own: it only runs if you confirm it.",
+    "confirm": "Confirm",
+    "confirmAria": "Confirm: {{summary}}",
+    "confirming": "Confirming…",
+    "reject": "Reject",
+    "rejectAria": "Reject: {{summary}}",
+    "rejecting": "Rejecting…",
+    "dismiss": "Remove",
+    "dismissAria": "Remove the expired proposal: {{summary}}",
+    "expiresIn": "expires in {{time}}",
+    "expiresAt": "Expires at {{time}}.",
+    "expired": "Expired",
+    "expiredHint": "The time to confirm it ran out. Ask GG to propose it again.",
+    "needsCart": "Your account cannot use the cart, so you cannot confirm it.",
+    "confirmed": "Done: {{summary}}",
+    "rejected": "You rejected the proposal: {{summary}}",
+    "failedTitle": "The proposal could not be applied",
+    "toastTitle": "The assistant has a proposal",
+    "toastPending_one": "You have {{count}} assistant proposal waiting for your confirmation.",
+    "toastPending_other": "You have {{count}} assistant proposals waiting for your confirmation.",
+    "openChat": "View in chat",
+    "dismissNotice": "Close notice"
   }
 }

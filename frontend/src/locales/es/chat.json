@@ -34,5 +34,35 @@
     "notConnected": "No hay conexión con el asistente. Tu mensaje quedó guardado para reintentarlo.",
     "sendFailed": "No pudimos enviar el mensaje. Podés reintentarlo.",
     "createFailed": "No se pudo abrir una conversación nueva"
+  },
+  "actions": {
+    "regionLabel": "Propuestas del asistente",
+    "eyebrow": "Propuesta del asistente",
+    "kind": {
+      "cartAdd": "Agregar al carrito",
+      "other": "Acción"
+    },
+    "explain": "GG no hace cambios por su cuenta: solo se ejecuta si la confirmás.",
+    "confirm": "Confirmar",
+    "confirmAria": "Confirmar: {{summary}}",
+    "confirming": "Confirmando…",
+    "reject": "Rechazar",
+    "rejectAria": "Rechazar: {{summary}}",
+    "rejecting": "Rechazando…",
+    "dismiss": "Quitar",
+    "dismissAria": "Quitar la propuesta vencida: {{summary}}",
+    "expiresIn": "vence en {{time}}",
+    "expiresAt": "Vence a las {{time}}.",
+    "expired": "Vencida",
+    "expiredHint": "Pasó el tiempo para confirmarla. Pedile a GG que la vuelva a proponer.",
+    "needsCart": "Tu cuenta no puede usar el carrito, así que no podés confirmarla.",
+    "confirmed": "Listo: {{summary}}",
+    "rejected": "Rechazaste la propuesta: {{summary}}",
+    "failedTitle": "No se pudo aplicar la propuesta",
+    "toastTitle": "El asistente propone algo",
+    "toastPending_one": "Tenés {{count}} propuesta del asistente esperando tu confirmación.",
+    "toastPending_other": "Tenés {{count}} propuestas del asistente esperando tu confirmación.",
+    "openChat": "Ver en el chat",
+    "dismissNotice": "Cerrar aviso"
   }
 }
