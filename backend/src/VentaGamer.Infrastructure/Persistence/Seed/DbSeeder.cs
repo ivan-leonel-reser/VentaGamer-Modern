@@ -111,9 +111,12 @@ public static class DbSeeder
         ("juan",       "Juan123!",       "User"),
         ("webmaster",  "WebMaster123!",  "WebMaster"),
         ("tester",     "Tester123!",     "Tester"),
+        // Socio B2B de prueba (unidad 3): consume /soap/b2b. El rol Partner lo crea la
+        // migracion RBAC v2, que corre antes que este bloque; si faltara, el usuario se saltea.
+        ("partner",    "Partner123!",    "Partner"),
     };
 
-    /// <param name="seedDemoUsers">Solo <c>true</c> en Development: crea cliente/juan/webmaster/tester.</param>
+    /// <param name="seedDemoUsers">Solo <c>true</c> en Development: crea cliente/juan/webmaster/tester/partner.</param>
     /// <param name="adminPassword">Password del admin bootstrap. Si viene null se usa la de desarrollo.</param>
     public static async Task SeedAsync(
         AppDbContext db,

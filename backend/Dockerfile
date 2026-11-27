@@ -19,6 +19,6 @@ WORKDIR /app
 COPY --from=build /app .
 
 ENV ASPNETCORE_URLS=http://+:8080
-EXPOSE 8080
+EXPOSE 8080 5051
 
 ENTRYPOINT ["dotnet", "VentaGamer.Api.dll"]

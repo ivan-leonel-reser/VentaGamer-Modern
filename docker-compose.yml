@@ -95,10 +95,15 @@ services:
       # Reenvio de eventos a RabbitMQ (perfil "messaging"). Apagado si no se pide.
       RabbitMq__Enabled: "${RABBITMQ_ENABLED:-false}"
       RabbitMq__Uri: "amqp://ventagamer:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/"
+      # gRPC (unidad 3): puerto h2c propio, HTTP/2 solamente. El :8080 sigue igual.
+      Grpc__Port: "5051"
+      Grpc__Host: "0.0.0.0"
     ports:
       # Solo loopback (A2): desde afuera se entra por el nginx del frontend. Publicado en todas las
       # interfaces, un cliente podia saltearse el proxy y falsear X-Forwarded-For.
       - "127.0.0.1:5050:8080"
+      # gRPC h2c, tambien solo loopback (nginx no lo proxya: es para clientes B2B locales/tunel).
+      - "127.0.0.1:5051:5051"
 
   frontend:
     build:

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Cliente de ejemplo de la integracion B2B (unidad 3): gRPC + SOAP a mano con HttpClient. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AnalysisMode>Default</AnalysisMode>
+    <NoWarn>$(NoWarn);CA1303;CA1515;CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Mismo .proto que el servidor: el contrato es el archivo, no el codigo. -->
+    <Protobuf Include="..\..\src\VentaGamer.Api\Protos\compatibility.proto" GrpcServices="Client" Link="Protos\compatibility.proto" />
+  </ItemGroup>
+</Project>
