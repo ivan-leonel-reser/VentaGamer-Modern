@@ -1,0 +1,63 @@
+{
+  "eyebrow": "// Products",
+  "title": "Catalog · Admin",
+  "subtitle_one": "{{count}} product in the catalog",
+  "subtitle_other": "{{count}} products in the catalog",
+  "new": "New product",
+  "loading": "Loading products…",
+  "errorTitle": "The catalog couldn't be loaded",
+  "errorDescription": "The server didn't respond. Please try again.",
+  "searchPlaceholder": "Title or SKU…",
+  "chipQuery": "Search · {{value}}",
+  "chipCategory": "Category · {{value}}",
+  "stock": {
+    "legend": "Stock",
+    "all": "All · {{count}}",
+    "in": "In stock · {{count}}",
+    "low": "Low · {{count}}",
+    "out": "Sold out · {{count}}"
+  },
+  "stats": {
+    "visible": "Visible",
+    "thisPage": "on this page",
+    "totalStock": "Total stock",
+    "lowStock": "Low stock",
+    "outOfStock": "Out of stock"
+  },
+  "emptyTitle": "No results",
+  "emptyDescription": "No products match those filters. Try a broader search.",
+  "caption": "Catalog products",
+  "colImage": "Image",
+  "zoomAria": "Enlarge the image of {{title}}",
+  "editAria": "Edit {{title}}",
+  "deleteAria": "Delete {{title}}",
+  "fields": {
+    "title": "Product",
+    "category": "Category",
+    "price": "Price",
+    "priceUsd": "Price (USD)",
+    "stock": "Stock",
+    "imageUrl": "Image URL"
+  },
+  "createTitle": "New product",
+  "editTitle": "Edit product",
+  "stockReadonly": "Adjusted by purchases",
+  "imageHint": "Optional: without one, a category image is used",
+  "validation": {
+    "title": "Enter the product name.",
+    "category": "Enter the category.",
+    "price": "The price can't be negative.",
+    "stock": "The stock can't be negative."
+  },
+  "delete": {
+    "title": "Delete product",
+    "message": "It's removed from the catalog. Carts that contain it will show it as unavailable.",
+    "confirm": "Delete product"
+  },
+  "toast": {
+    "created": "“{{title}}” was created",
+    "updated": "“{{title}}” was updated",
+    "deleted": "“{{title}}” was removed from the catalog",
+    "deleteFailed": "“{{title}}” couldn't be deleted"
+  }
+}

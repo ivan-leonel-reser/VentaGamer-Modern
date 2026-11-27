@@ -1,0 +1,63 @@
+{
+  "eyebrow": "// Productos",
+  "title": "Catálogo · Administración",
+  "subtitle_one": "{{count}} producto en el catálogo",
+  "subtitle_other": "{{count}} productos en el catálogo",
+  "new": "Nuevo producto",
+  "loading": "Cargando productos…",
+  "errorTitle": "No se pudo cargar el catálogo",
+  "errorDescription": "El servidor no respondió. Probá de nuevo.",
+  "searchPlaceholder": "Título o SKU…",
+  "chipQuery": "Búsqueda · {{value}}",
+  "chipCategory": "Categoría · {{value}}",
+  "stock": {
+    "legend": "Stock",
+    "all": "Todos · {{count}}",
+    "in": "Con stock · {{count}}",
+    "low": "Bajo · {{count}}",
+    "out": "Agotados · {{count}}"
+  },
+  "stats": {
+    "visible": "Visibles",
+    "thisPage": "en esta página",
+    "totalStock": "Stock total",
+    "lowStock": "Stock bajo",
+    "outOfStock": "Sin stock"
+  },
+  "emptyTitle": "Sin resultados",
+  "emptyDescription": "No hay productos con esos filtros. Probá con una búsqueda más amplia.",
+  "caption": "Productos del catálogo",
+  "colImage": "Imagen",
+  "zoomAria": "Ampliar la imagen de {{title}}",
+  "editAria": "Editar {{title}}",
+  "deleteAria": "Eliminar {{title}}",
+  "fields": {
+    "title": "Producto",
+    "category": "Categoría",
+    "price": "Precio",
+    "priceUsd": "Precio (USD)",
+    "stock": "Stock",
+    "imageUrl": "URL de la imagen"
+  },
+  "createTitle": "Nuevo producto",
+  "editTitle": "Editar producto",
+  "stockReadonly": "Se ajusta desde las compras",
+  "imageHint": "Opcional: si no hay, se usa una imagen de la categoría",
+  "validation": {
+    "title": "Escribí el nombre del producto.",
+    "category": "Indicá la categoría.",
+    "price": "El precio no puede ser negativo.",
+    "stock": "El stock no puede ser negativo."
+  },
+  "delete": {
+    "title": "Eliminar producto",
+    "message": "Se da de baja del catálogo. Los carritos que lo tengan lo van a mostrar como no disponible.",
+    "confirm": "Eliminar producto"
+  },
+  "toast": {
+    "created": "Se creó «{{title}}»",
+    "updated": "Se actualizó «{{title}}»",
+    "deleted": "Se eliminó «{{title}}» del catálogo",
+    "deleteFailed": "No se pudo eliminar «{{title}}»"
+  }
+}
