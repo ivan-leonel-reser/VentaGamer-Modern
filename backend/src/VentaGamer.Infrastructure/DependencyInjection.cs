@@ -28,7 +28,10 @@ using VentaGamer.Application.Settings;
 using VentaGamer.Infrastructure.Ai;
 using VentaGamer.Infrastructure.Ai.Tools;
 using VentaGamer.Infrastructure.Auth;
+using VentaGamer.Application.Wishlist;
+using VentaGamer.Infrastructure.Agents;
 using VentaGamer.Infrastructure.Persistence;
+using VentaGamer.Infrastructure.Wishlist;
 using VentaGamer.Infrastructure.Settings;
 
 namespace VentaGamer.Infrastructure;
@@ -92,6 +95,10 @@ public static class DependencyInjection
         services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
         services.AddScoped<IOutboxHandler, StockBroadcastHandler>();
         services.AddScoped<IOutboxHandler, OrderNotificationsHandler>();
+        // U6: lista de deseos + armados guardados + agente vigia (reacciona a precio/stock).
+        services.AddScoped<IWishlistService, WishlistService>();
+        services.AddScoped<ISavedBuildService, SavedBuildService>();
+        services.AddScoped<IOutboxHandler, WatcherAgent>();
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         services.AddSingleton<RabbitMqPublisher>();
         // Singleton (no scoped): un scope que lo resolviera por fabrica lo dispondria al terminar

@@ -13,6 +13,12 @@ public interface IProductService
     Task<ProductDto> UpdateAsync(int id, ProductUpdateRequest request, CancellationToken ct = default);
     Task DeleteAsync(int id, CancellationToken ct = default);
     Task<IReadOnlyList<string>> GetCategoriesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// "Comprados juntos" (U6): productos que aparecen en los mismos pedidos (no cancelados) que
+    /// <paramref name="productId"/>. Confidence = pedidos con ambos / pedidos con el producto.
+    /// </summary>
+    Task<BoughtTogetherResult> GetBoughtTogetherAsync(int productId, int take, CancellationToken ct = default);
 }
 
 public class ProductNotFoundException : AppException

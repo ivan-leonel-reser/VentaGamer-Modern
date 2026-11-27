@@ -86,6 +86,13 @@ public class ProductsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>"Comprados juntos": productos que suelen ir en el mismo pedido que este.</summary>
+    [HttpGet("{id:int}/bought-together")]
+    [ConditionalGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetBoughtTogether(int id, [FromQuery] int take = 4, CancellationToken ct = default)
+        => Ok(await _service.GetBoughtTogetherAsync(id, take, ct));
+
     [HttpPost]
     [Authorize(Policy = "products.write")]
     public async Task<IActionResult> Create([FromBody] ProductCreateRequest req, CancellationToken ct)

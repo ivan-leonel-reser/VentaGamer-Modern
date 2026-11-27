@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using VentaGamer.Application.Products;
 using VentaGamer.Domain.Entities;
 using VentaGamer.Infrastructure.Compatibility;
+using VentaGamer.Domain.Enums;
+using VentaGamer.Infrastructure.Messaging;
 using VentaGamer.Infrastructure.Persistence;
 
 namespace VentaGamer.Infrastructure.Products;
@@ -67,7 +69,14 @@ public class ProductService : IProductService
         var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id, ct)
                       ?? throw new ProductNotFoundException(id);
 
+        var oldPrice = product.Price;
         product.Update(req.Title, req.Category, req.Price, req.ImageUrl);
+        if (product.Price != oldPrice)
+        {
+            // Evento en la misma transaccion que el cambio (outbox): lo consume el agente vigia.
+            _db.OutboxMessages.Add(IntegrationEvents.Message(IntegrationEvents.PriceChanged,
+                new IntegrationEvents.PriceChangedV1(product.Id, oldPrice, product.Price)));
+        }
         await _db.SaveChangesAsync(ct);
         return Map(product);
     }
@@ -89,6 +98,41 @@ public class ProductService : IProductService
             .Distinct()
             .OrderBy(c => c)
             .ToListAsync(ct);
+    }
+
+    public async Task<BoughtTogetherResult> GetBoughtTogetherAsync(int productId, int take, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 12);
+        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct))
+            throw new ProductNotFoundException(productId);
+
+        // Pedidos validos que contienen el producto (un cancelado no es evidencia de interes conjunto).
+        var orderIds = _db.OrderItems
+            .Where(i => i.ProductId == productId && i.Order.Status != OrderStatus.Cancelled)
+            .Select(i => i.OrderId)
+            .Distinct();
+        var basedOn = await orderIds.CountAsync(ct);
+        if (basedOn == 0) return new BoughtTogetherResult(productId, 0, []);
+
+        var ranked = await _db.OrderItems
+            .Where(i => orderIds.Contains(i.OrderId) && i.ProductId != productId
+                        && i.Product.IsActive && i.Product.Stock > 0)
+            .GroupBy(i => i.ProductId)
+            .Select(g => new { ProductId = g.Key, Shared = g.Select(x => x.OrderId).Distinct().Count() })
+            .OrderByDescending(x => x.Shared).ThenBy(x => x.ProductId)
+            .Take(take)
+            .ToListAsync(ct);
+
+        var ids = ranked.Select(r => r.ProductId).ToList();
+        var products = await _db.Products.AsNoTracking().Include(p => p.Spec)
+            .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+
+        var items = ranked
+            .Where(r => products.ContainsKey(r.ProductId))
+            .Select(r => new BoughtTogetherItemDto(Map(products[r.ProductId]), r.Shared,
+                Math.Round(r.Shared / (decimal)basedOn, 3)))
+            .ToList();
+        return new BoughtTogetherResult(productId, basedOn, items);
     }
 
     /// <summary>La ficha solo viaja si esta cargada (Include); Create/Update no la tocan.</summary>

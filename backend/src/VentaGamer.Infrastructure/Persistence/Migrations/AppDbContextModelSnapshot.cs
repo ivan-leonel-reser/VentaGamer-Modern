@@ -849,6 +849,62 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.ToTable("RolePermissions", (string)null);
                 });
 
+            modelBuilder.Entity("VentaGamer.Domain.Entities.SavedBuild", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "UpdatedAtUtc");
+
+                    b.ToTable("SavedBuilds", (string)null);
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.SavedBuildItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SavedBuildId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("SavedBuildId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("SavedBuildItems", (string)null);
+                });
+
             modelBuilder.Entity("VentaGamer.Domain.Entities.SystemSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -918,6 +974,53 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Translations", (string)null);
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.WishlistItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("LastSeenPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("NotifyBackInStock")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("NotifyPriceDrop")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("TargetPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("WasOutOfStock")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("UserId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("WishlistItems", (string)null);
                 });
 
             modelBuilder.Entity("VentaGamer.Domain.Entities.AiConversation", b =>
@@ -1107,6 +1210,32 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("VentaGamer.Domain.Entities.SavedBuild", b =>
+                {
+                    b.HasOne("VentaGamer.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.SavedBuildItem", b =>
+                {
+                    b.HasOne("VentaGamer.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VentaGamer.Domain.Entities.SavedBuild", null)
+                        .WithMany("Items")
+                        .HasForeignKey("SavedBuildId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("VentaGamer.Domain.Entities.Translation", b =>
                 {
                     b.HasOne("VentaGamer.Domain.Entities.Language", "Language")
@@ -1116,6 +1245,23 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Language");
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.WishlistItem", b =>
+                {
+                    b.HasOne("VentaGamer.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VentaGamer.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("VentaGamer.Domain.Entities.AiConversation", b =>
@@ -1152,6 +1298,11 @@ namespace VentaGamer.Infrastructure.Persistence.Migrations
                     b.Navigation("Parents");
 
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("VentaGamer.Domain.Entities.SavedBuild", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

@@ -64,3 +64,8 @@ public record PaginatedResult<T>(
     int TotalItems,
     int TotalPages
 );
+
+public record BoughtTogetherItemDto(ProductDto Product, int SharedOrders, decimal Confidence);
+
+/// <summary><c>BasedOnOrders</c> = pedidos que contienen el producto: con pocos, la señal es debil.</summary>
+public record BoughtTogetherResult(int ProductId, int BasedOnOrders, IReadOnlyList<BoughtTogetherItemDto> Items);
