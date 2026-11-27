@@ -12,6 +12,7 @@ import { StatTile } from "../../components/ui/StatTile";
 import { formatNumber, formatPrice } from "../../lib/format";
 import { queryKeys } from "../../lib/queryKeys";
 import { useAuthStore } from "../auth/auth.store";
+import { SaveBuildButton } from "../builds/SaveBuildButton";
 import { getCart } from "../cart/cart.api";
 import { useAddManyToCart } from "../cart/useAddToCart";
 import { buildPc, getUseCases } from "../compatibility/compatibility.api";
@@ -19,6 +20,8 @@ import { componentTypeLabel, labelForUseCase } from "../compatibility/componentT
 import { BuildItemRow } from "./BuildItemRow";
 import { DEFAULT_USE_CASE } from "./buildParams";
 import type { BuildModeProps } from "./buildParams";
+import { NegotiationPanel } from "./NegotiationPanel";
+import { OptimizerPanel } from "./OptimizerPanel";
 import { RuleList } from "./RuleList";
 
 /** Modo 1 del armador: el motor arma la PC completa para un presupuesto. */
@@ -173,15 +176,24 @@ export function BudgetMode({ params, setParam }: BuildModeProps) {
                 </h2>
                 <p className="text-sm text-fg-muted mt-0.5">{build.summary}</p>
               </div>
-              <Button
-                variant="magenta"
-                loading={isPending}
-                loadingLabel={t("build.addingAll")}
-                disabled={toBuy.length === 0}
-                onClick={() => void addAll()}
-              >
-                <span aria-hidden>▶</span> {t("build.addAll", { count: toBuy.length })}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <SaveBuildButton
+                  items={build.items.map((item) => ({ productId: item.productId, quantity: 1 }))}
+                  defaultName={t("builds.save.defaultName", {
+                    useCase: labelForUseCase(build.useCase),
+                    budget: formatPrice(build.budget),
+                  })}
+                />
+                <Button
+                  variant="magenta"
+                  loading={isPending}
+                  loadingLabel={t("build.addingAll")}
+                  disabled={toBuy.length === 0}
+                  onClick={() => void addAll()}
+                >
+                  <span aria-hidden>▶</span> {t("build.addAll", { count: toBuy.length })}
+                </Button>
+              </div>
             </div>
             <ul>
               {build.items.map((item) => (
@@ -216,6 +228,14 @@ export function BudgetMode({ params, setParam }: BuildModeProps) {
             </Panel>
           )}
         </div>
+      )}
+
+      {/* U7 y U6: alternativas al greedy, a pedido (son mas caras). */}
+      {build && (
+        <>
+          <OptimizerPanel budget={budget} useCase={useCase} ownedIds={ownedIds} />
+          <NegotiationPanel budget={budget} useCase={useCase} ownedIds={ownedIds} />
+        </>
       )}
     </div>
   );
