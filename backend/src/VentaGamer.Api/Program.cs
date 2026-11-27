@@ -260,3 +260,6 @@ app.MapHub<AiChatHub>("/hubs/ai", o => o.CloseOnAuthenticationExpiration = true)
 app.MapHub<LiveHub>("/hubs/live", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
 
 app.Run();
+
+// Expone el punto de entrada a WebApplicationFactory<Program> (tests de integracion).
+public partial class Program;
