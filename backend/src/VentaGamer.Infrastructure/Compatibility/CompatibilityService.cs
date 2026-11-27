@@ -281,18 +281,80 @@ public class CompatibilityService : ICompatibilityService
         var result = BuildPlanner.Plan(catalog, owned, budget, plan, preferredBrand);
         notes.AddRange(result.Notes);
 
-        var finalBuild = owned.Concat(result.Chosen.Values).ToList();
+        return ToBuildResult(plan, budget, owned, result.Chosen.Values.ToList(), result.Reasons, notes, result.Iterations);
+    }
+
+    private static readonly SemaphoreSlim OptimizerGate = new(2, 2);
+
+    public async Task<OptimizeResultDto> OptimizeAsync(
+        decimal budget, string useCase, IReadOnlyList<int> ownedProductIds, int top = 3, bool parallel = true,
+        CancellationToken ct = default)
+    {
+        var plan = BudgetProfiles.Resolve(useCase);
+        var catalog = await LoadCatalogAsync(ct);
+        var owned = await LoadAsync(ownedProductIds, ct);
+
+        // CPU-bound: corre en el pool para no ocupar el hilo del request mientras dura la busqueda,
+        // y con un semaforo global: como mucho 2 optimizaciones a la vez en todo el proceso.
+        if (!await OptimizerGate.WaitAsync(TimeSpan.FromSeconds(10), ct))
+            throw new OptimizerBusyException();
+        OptimizerResult result;
+        try
+        {
+            result = await Task.Run(() => BuildOptimizer.Optimize(
+            catalog, owned, budget, plan, top, parallel ? -1 : 1, BuildOptimizer.DefaultNodeBudget, ct), ct);
+        }
+        finally
+        {
+            OptimizerGate.Release();
+        }
+
+        var greedy = BuildPlanner.Plan(catalog, owned, budget, plan);
+        var greedyScore = greedy.Failed is null ? BuildOptimizer.Score(plan, greedy.Chosen.Values) : double.NegativeInfinity;
+
+        var notes = result.Stats.Exhaustive
+            ? new List<string>()
+            : new List<string> { "La busqueda se corto por tamaño: el resultado es el mejor encontrado, no necesariamente el optimo" };
+
+        var options = result.Top.Select((o, i) =>
+        {
+            var reasons = o.Chosen.ToDictionary(c => c.ComponentType, c => i == 0
+                ? "Parte de la combinacion de mayor utilidad para el caso de uso"
+                : $"Alternativa {i + 1}: cambia al menos dos componentes respecto de las otras");
+            var build = ToBuildResult(plan, budget, owned, o.Chosen, reasons, notes, 0);
+            return new OptimizedOptionDto(i + 1, Math.Round(o.Score, 4), build);
+        }).ToList();
+
+        double? improvement = null;
+        if (options.Count > 0 && double.IsFinite(greedyScore) && greedyScore > 0)
+            improvement = Math.Round((options[0].Score - greedyScore) / greedyScore * 100, 2);
+
+        var st = result.Stats;
+        return new OptimizeResultDto(options, double.IsFinite(greedyScore) ? Math.Round(greedyScore, 4) : 0, improvement,
+            new OptimizerStatsDto(st.NodesExplored, st.Pruned, st.Workers, st.WorkItems,
+                Math.Round(st.Elapsed.TotalMilliseconds, 2), Math.Round(st.SequentialPart.TotalMilliseconds, 2), st.Exhaustive));
+    }
+
+    /// <summary>
+    /// Arma el DTO de un armado (greedy, optimizador exacto o negociacion entre agentes): los tres
+    /// se evaluan con las mismas reglas finales, asi son comparables.
+    /// </summary>
+    internal static BuildResultDto ToBuildResult(
+        BudgetProfile plan, decimal budget, IReadOnlyList<ComponentSnapshot> owned, IReadOnlyList<ComponentSnapshot> chosen,
+        IReadOnlyDictionary<ComponentType, string> reasons, IReadOnlyList<string> notes, int iterations)
+    {
+        var finalBuild = owned.Concat(chosen).ToList();
         var finalProfile = CompatibilityProfile.From(finalBuild);
         var findings = CompatibilityRules.Evaluate(finalBuild, finalProfile);
         var missing = CompatibilityRules.MissingTypes(finalBuild);
 
-        var toBuy = result.Chosen.Values.Sum(c => c.Price);
+        var toBuy = chosen.Sum(c => c.Price);
         var items = finalBuild
             .OrderBy(x => OrderIndex(x.ComponentType))
             .Select(x => SpecMapper.ToBuildItem(
                 x,
                 owned.Any(o => o.ProductId == x.ProductId),
-                result.Reasons.TryGetValue(x.ComponentType, out var r) ? r : "Ya lo tenes: se usa como restriccion fija"))
+                reasons.TryGetValue(x.ComponentType, out var r) ? r : "Ya lo tenes: se usa como restriccion fija"))
             .ToList();
 
         var summary = missing.Count == 0
@@ -311,10 +373,9 @@ public class CompatibilityService : ICompatibilityService
             finalProfile.EstimatedDrawWatts,
             finalProfile.RequiredPsuWatts,
             notes,
-            result.Iterations,
+            iterations,
             summary);
     }
-
 
     // ------------------------------------------------------------------
     // Spec

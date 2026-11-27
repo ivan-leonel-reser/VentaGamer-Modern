@@ -173,6 +173,18 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             }));
 
+    // CPU-bound (optimizador exacto): pocas por IP y, como mucho, 2 corriendo a la vez en todo
+    // el servidor; si no, unos pocos clientes ocupan todos los nucleos (U7).
+    options.AddPolicy("heavy", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"heavy|{ClientKey(ctx)}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
     static string ClientKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 });
 

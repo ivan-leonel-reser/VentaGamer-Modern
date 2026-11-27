@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using VentaGamer.Application.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VentaGamer.Application.Compatibility;
 using VentaGamer.Domain.Enums;
 
@@ -51,6 +52,15 @@ public class CompatibilityController : ControllerBase
     }
 
     /// <summary>Arma una build completa dentro del presupuesto.</summary>
+    /// <summary>
+    /// Optimizador exacto (U7): las mejores builds por branch and bound en paralelo, con la
+    /// comparacion contra el greedy y las metricas de la busqueda.
+    /// </summary>
+    [HttpPost("optimize")]
+    [EnableRateLimiting("heavy")]
+    public async Task<ActionResult<OptimizeResultDto>> Optimize([FromBody] OptimizeBuildRequest req, CancellationToken ct)
+        => Ok(await _service.OptimizeAsync(req.Budget, req.UseCase ?? "gaming1080", req.OwnedProductIds ?? [], req.Top, req.Parallel, ct));
+
     [HttpPost("build")]
     public async Task<IActionResult> Build([FromBody] BuildRequest req, CancellationToken ct)
     {

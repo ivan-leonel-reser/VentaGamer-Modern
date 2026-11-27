@@ -38,6 +38,18 @@ public interface ICompatibilityService
         string? preferredBrand = null,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Optimizador exacto (branch and bound en paralelo): las <paramref name="top"/> mejores builds,
+    /// comparadas con lo que da el greedy de <see cref="BuildAsync"/>.
+    /// </summary>
+    Task<OptimizeResultDto> OptimizeAsync(
+        decimal budget,
+        string useCase,
+        IReadOnlyList<int> ownedProductIds,
+        int top = 3,
+        bool parallel = true,
+        CancellationToken ct = default);
+
     /// <summary>Ficha tecnica de un producto. null si no existe o no es un componente.</summary>
     Task<ProductSpecDto?> GetSpecAsync(int productId, CancellationToken ct = default);
 
@@ -61,4 +73,10 @@ public class CompatibilityProductNotFoundException : AppException
 {
     public CompatibilityProductNotFoundException(int id)
         : base("producto_no_encontrado", ProblemKind.NotFound, $"No existe un producto con id {id} en el catalogo") { }
+}
+
+public class OptimizerBusyException : AppException
+{
+    public OptimizerBusyException()
+        : base("optimizador_ocupado", ProblemKind.ServiceUnavailable, "El optimizador esta ocupado: proba de nuevo en unos segundos") { }
 }

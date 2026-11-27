@@ -155,6 +155,23 @@ public record BuildResultDto(
     string Summary
 );
 
+/// <summary>Una opcion del optimizador: el armado y su utilidad (Σ share·ln(precio)).</summary>
+public record OptimizedOptionDto(int Rank, double Score, BuildResultDto Build);
+
+/// <summary>
+/// Metricas de la busqueda (para la ley de Amdahl): nodos visitados y podados, workers, unidades
+/// de trabajo paralelas, tiempo total y la parte secuencial.
+/// </summary>
+public record OptimizerStatsDto(long NodesExplored, long Pruned, int Workers, int WorkItems,
+    double ElapsedMs, double SequentialMs, bool Exhaustive);
+
+/// <summary>
+/// <c>GreedyScore</c>: utilidad del armado del greedy con la misma funcion; si el optimo la supera,
+/// <c>ImprovementPct</c> dice por cuanto.
+/// </summary>
+public record OptimizeResultDto(IReadOnlyList<OptimizedOptionDto> Options, double GreedyScore, double? ImprovementPct,
+    OptimizerStatsDto Stats);
+
 // ---------- Requests ----------
 
 public record CheckBuildRequest(
@@ -188,4 +205,20 @@ public record ComponentMatchDto(
     int? Stock,
     double Score,
     string Message
+);
+
+public record OptimizeBuildRequest(
+    [Range(1, 100000000, ErrorMessage = "El presupuesto tiene que ser mayor a 0")]
+    decimal Budget,
+
+    [StringLength(20, ErrorMessage = "El caso de uso no puede superar 20 caracteres")]
+    string? UseCase,
+
+    [MaxLength(20, ErrorMessage = "Hasta 20 componentes propios")]
+    int[]? OwnedProductIds,
+
+    [Range(1, 5, ErrorMessage = "Entre 1 y 5 opciones")]
+    int Top = 3,
+
+    bool Parallel = true
 );
