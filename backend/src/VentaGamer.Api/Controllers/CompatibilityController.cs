@@ -61,6 +61,21 @@ public class CompatibilityController : ControllerBase
     public async Task<ActionResult<OptimizeResultDto>> Optimize([FromBody] OptimizeBuildRequest req, CancellationToken ct)
         => Ok(await _service.OptimizeAsync(req.Budget, req.UseCase ?? "gaming1080", req.OwnedProductIds ?? [], req.Top, req.Parallel, ct));
 
+    /// <summary>
+    /// Sistema multiagente (U6): el mismo armado que /build pero decidido por agentes que negocian
+    /// con FIPA Contract Net (un comprador y un vendedor por marca). Devuelve el transcript ACL.
+    /// </summary>
+    [HttpPost("negotiate")]
+    [EnableRateLimiting("heavy")]
+    public async Task<ActionResult<NegotiationResultDto>> Negotiate([FromBody] NegotiateBuildRequest req, CancellationToken ct)
+    {
+        if (req is null || req.Budget <= 0)
+            throw new RequestValidationException("El presupuesto tiene que ser mayor a 0");
+
+        return Ok(await _service.NegotiateAsync(
+            req.Budget, req.UseCase ?? "gaming1080", req.OwnedProductIds ?? [], req.PreferredBrand, ct));
+    }
+
     [HttpPost("build")]
     public async Task<IActionResult> Build([FromBody] BuildRequest req, CancellationToken ct)
     {

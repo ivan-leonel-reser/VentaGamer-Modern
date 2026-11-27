@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VentaGamer.Application.Common;
 using VentaGamer.Application.Compatibility;
 using VentaGamer.Domain.Enums;
+using VentaGamer.Infrastructure.Agents.ContractNet;
 using VentaGamer.Infrastructure.Persistence;
 
 namespace VentaGamer.Infrastructure.Compatibility;
@@ -333,6 +334,35 @@ public class CompatibilityService : ICompatibilityService
         return new OptimizeResultDto(options, double.IsFinite(greedyScore) ? Math.Round(greedyScore, 4) : 0, improvement,
             new OptimizerStatsDto(st.NodesExplored, st.Pruned, st.Workers, st.WorkItems,
                 Math.Round(st.Elapsed.TotalMilliseconds, 2), Math.Round(st.SequentialPart.TotalMilliseconds, 2), st.Exhaustive));
+    }
+
+    // ------------------------------------------------------------------
+    // Negociacion multiagente (U6): FIPA Contract Net
+    // ------------------------------------------------------------------
+
+    public async Task<NegotiationResultDto> NegotiateAsync(
+        decimal budget, string useCase, IReadOnlyList<int> ownedProductIds, string? preferredBrand = null,
+        CancellationToken ct = default)
+    {
+        var plan = BudgetProfiles.Resolve(useCase);
+        var catalog = await LoadCatalogAsync(ct);
+        var owned = await LoadAsync(ownedProductIds, ct);
+
+        var run = await ContractNetNegotiation.RunAsync(catalog, owned, budget, plan, preferredBrand, ct: ct);
+        var outcome = run.Outcome;
+
+        var notes = new List<string>();
+        if (!BudgetProfiles.IsKnown(useCase) && !string.IsNullOrWhiteSpace(useCase))
+            notes.Add($"No conozco el caso de uso '{useCase}', arme para {plan.Label}");
+        notes.AddRange(outcome.Notes);
+
+        var build = ToBuildResult(plan, budget, owned, outcome.Chosen.Values.ToList(), outcome.Reasons, notes, outcome.Iterations);
+
+        var transcript = run.Transcript.Select(m => new AclMessageDto(
+            m.Seq, m.Performative.Wire(), m.Sender, m.Receivers, m.ConversationId, m.InReplyTo, m.Content, m.AtMs, m.ReplyWith)).ToList();
+        var agents = run.Agents.Select(a => new NegotiationAgentDto(a.Name, a.Kind, a.ComponentTypes)).ToList();
+
+        return new NegotiationResultDto(build, transcript, outcome.Rounds, agents, Math.Round(run.Elapsed.TotalMilliseconds, 2));
     }
 
     /// <summary>
