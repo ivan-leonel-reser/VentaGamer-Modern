@@ -50,6 +50,17 @@ public interface ICompatibilityService
         bool parallel = true,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Sistema multiagente (U6): un comprador licita cada paso del armado entre vendedores por
+    /// marca con FIPA Contract Net. Devuelve el armado y el transcript ACL completo.
+    /// </summary>
+    Task<NegotiationResultDto> NegotiateAsync(
+        decimal budget,
+        string useCase,
+        IReadOnlyList<int> ownedProductIds,
+        string? preferredBrand = null,
+        CancellationToken ct = default);
+
     /// <summary>Ficha tecnica de un producto. null si no existe o no es un componente.</summary>
     Task<ProductSpecDto?> GetSpecAsync(int productId, CancellationToken ct = default);
 
