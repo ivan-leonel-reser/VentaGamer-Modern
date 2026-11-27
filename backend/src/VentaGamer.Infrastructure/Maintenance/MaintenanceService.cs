@@ -18,9 +18,9 @@ public class MaintenanceService : IMaintenanceService
     private readonly AppDbContext _db;
     private readonly string _backupDir;
     private readonly string _databaseName;
-    private readonly byte[] _hmacKey;
+    private readonly RowIntegrityKeyRing _keys;
 
-    public MaintenanceService(AppDbContext db, IConfiguration config)
+    public MaintenanceService(AppDbContext db, IConfiguration config, RowIntegrityKeyRing keys)
     {
         _db = db;
         _backupDir = NullIfBlank(config["Maintenance:BackupDirectory"]) ?? DefaultBackupDir;
@@ -31,7 +31,7 @@ public class MaintenanceService : IMaintenanceService
                         ?? NullIfBlank(TryGetCatalogFromConnection())
                         ?? DefaultDatabaseName;
 
-        _hmacKey = RowIntegrity.ResolveKey(config);
+        _keys = keys;
     }
 
     public async Task<BackupResult> CreateBackupAsync(CancellationToken ct = default)
@@ -110,16 +110,21 @@ public class MaintenanceService : IMaintenanceService
         {
             checkedRows++;
 
-            if (string.IsNullOrEmpty(o.RowHmac))
+            switch (_keys.Verify(o.IntegrityPayload(), o.RowHmac))
             {
-                findings.Add(new IntegrityFinding("Orders", o.Id,
-                    "Fila sin sello de integridad (anterior al sellado HMAC o insertada fuera de la aplicacion)"));
-                continue;
+                case RowSealStatus.Missing:
+                    findings.Add(new IntegrityFinding("Orders", o.Id,
+                        "Fila sin sello de integridad (anterior al sellado HMAC o insertada fuera de la aplicacion)"));
+                    break;
+                case RowSealStatus.ValidWithPreviousKey:
+                    findings.Add(new IntegrityFinding("Orders", o.Id,
+                        "Sellada con una clave anterior: es valida, pero conviene volver a sellarla con la clave vigente"));
+                    break;
+                case RowSealStatus.Tampered:
+                    findings.Add(new IntegrityFinding("Orders", o.Id,
+                        "HMAC no coincide: la fila fue alterada fuera de la aplicacion"));
+                    break;
             }
-
-            if (!RowIntegrity.Verify(_hmacKey, o.IntegrityPayload(), o.RowHmac))
-                findings.Add(new IntegrityFinding("Orders", o.Id,
-                    "HMAC no coincide: la fila fue alterada fuera de la aplicacion"));
         }
 
         return new IntegrityReport(
@@ -157,27 +162,89 @@ public class MaintenanceService : IMaintenanceService
 }
 
 /// <summary>
-/// B3: sellado/verificacion HMAC-SHA256 de filas criticas. La clave sale de configuracion
-/// (Maintenance:HmacKey); el fallback existe solo para que el entorno de desarrollo arranque.
+/// Llavero de claves HMAC para el sellado de filas criticas (B3).
+/// <para>
+/// Etapa 13 (A1): fuera de Development NO hay clave de respaldo. Antes, si faltaba
+/// <c>Maintenance:HmacKey</c> se usaba una constante publicada en el repo, asi que cualquiera
+/// podia recalcular el sello de una fila adulterada y el chequeo de integridad daba OK.
+/// </para>
+/// <para>
+/// Rotacion: <c>Maintenance:HmacPreviousKeys:0..n</c> lista claves viejas que solo se usan para
+/// VERIFICAR. Una fila que valida con una clave vieja se informa como "sellada con clave anterior"
+/// en vez de "alterada", y se vuelve a sellar con la vigente desde el chequeo de integridad.
+/// </para>
 /// </summary>
-public static class RowIntegrity
+public sealed class RowIntegrityKeyRing
 {
     public const string KeyConfigPath = "Maintenance:HmacKey";
+    public const string PreviousKeysConfigPath = "Maintenance:HmacPreviousKeys";
+    public const int MinKeyBytes = 32;
 
-    private const string DevFallbackKey = "DEV_HMAC_KEY_change_in_prod_at_least_32_bytes";
+    /// <summary>Solo Development. Nunca firma nada fuera de una maquina de desarrollo.</summary>
+    internal const string DevelopmentOnlyKey = "DEV_HMAC_KEY_change_in_prod_at_least_32_bytes";
 
-    public static byte[] ResolveKey(IConfiguration config)
+    public byte[] Current { get; }
+    public IReadOnlyList<byte[]> Previous { get; }
+    public bool UsingDevelopmentKey { get; }
+
+    public RowIntegrityKeyRing(byte[] current, IReadOnlyList<byte[]>? previous = null, bool usingDevelopmentKey = false)
+    {
+        if (current.Length < MinKeyBytes)
+            throw new InvalidOperationException($"{KeyConfigPath} debe tener al menos {MinKeyBytes} bytes.");
+        Current = current;
+        Previous = previous ?? [];
+        UsingDevelopmentKey = usingDevelopmentKey;
+    }
+
+    public static RowIntegrityKeyRing FromConfiguration(IConfiguration config, bool isDevelopment)
     {
         var raw = config[KeyConfigPath];
-        if (string.IsNullOrWhiteSpace(raw)) raw = DevFallbackKey;
-        return Encoding.UTF8.GetBytes(raw);
+        var usingDev = false;
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            if (!isDevelopment)
+                throw new InvalidOperationException(
+                    $"{KeyConfigPath} no configurada. Definila por user-secrets (dev) o por la variable de " +
+                    "entorno Maintenance__HmacKey (prod), con al menos 32 bytes aleatorios " +
+                    "(openssl rand -base64 48). No existe valor por defecto fuera de Development.");
+            raw = DevelopmentOnlyKey;
+            usingDev = true;
+        }
+
+        var previous = config.GetSection(PreviousKeysConfigPath).Get<string[]>() ?? [];
+        var previousKeys = previous
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Select(k => Encoding.UTF8.GetBytes(k))
+            .ToList();
+
+        // En Development la clave de desarrollo siempre verifica: los datos sellados antes de
+        // configurar una clave propia no aparecen como "alterados".
+        if (isDevelopment && !usingDev)
+            previousKeys.Add(Encoding.UTF8.GetBytes(DevelopmentOnlyKey));
+
+        return new RowIntegrityKeyRing(Encoding.UTF8.GetBytes(raw), previousKeys, usingDev);
     }
 
-    public static string Compute(byte[] key, string payload)
+    public string Seal(string payload) => RowIntegrity.Compute(Current, payload);
+
+    public RowSealStatus Verify(string payload, string? storedHex)
     {
-        using var hmac = new HMACSHA256(key);
-        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload)));
+        if (string.IsNullOrWhiteSpace(storedHex)) return RowSealStatus.Missing;
+        if (RowIntegrity.Verify(Current, payload, storedHex)) return RowSealStatus.Valid;
+        foreach (var key in Previous)
+            if (RowIntegrity.Verify(key, payload, storedHex)) return RowSealStatus.ValidWithPreviousKey;
+        return RowSealStatus.Tampered;
     }
+}
+
+public enum RowSealStatus { Valid, ValidWithPreviousKey, Missing, Tampered }
+
+/// <summary>Primitivas HMAC-SHA256 (hex) con comparacion en tiempo constante.</summary>
+public static class RowIntegrity
+{
+    public static string Compute(byte[] key, string payload)
+        => Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(payload)));
 
     public static bool Verify(byte[] key, string payload, string? storedHex)
     {

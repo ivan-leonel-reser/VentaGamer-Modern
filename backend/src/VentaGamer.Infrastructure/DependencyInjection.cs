@@ -33,7 +33,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
         // Fail-closed: la connection string (con credenciales) NUNCA vive en el repo.
         // Dev: dotnet user-secrets set "ConnectionStrings:Default" "..."
@@ -42,6 +43,9 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException(
                 "ConnectionStrings:Default no configurado. Definilo por user-secrets (dev) " +
                 "o por la variable de entorno ConnectionStrings__Default (prod).");
+
+        // Fail-closed (A1): sin Maintenance:HmacKey fuera de Development la app no arranca.
+        services.AddSingleton(RowIntegrityKeyRing.FromConfiguration(configuration, isDevelopment));
 
         services.AddHttpContextAccessor();
         services.AddMemoryCache();

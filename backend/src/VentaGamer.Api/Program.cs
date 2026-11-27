@@ -43,7 +43,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 
 var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
 var jwtOpts = jwtSection.Get<JwtOptions>()

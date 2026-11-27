@@ -88,15 +88,34 @@ fi
 
 load_env
 
-if [[ ! -f .env ]]; then
-  info "Creando .env con valores de desarrollo..."
-  cat > .env <<EOF
-MSSQL_SA_PASSWORD=Cambiar-Esta-Clave-1
-JWT_SIGNING_KEY=cambiar-esta-clave-jwt-minimo-32-caracteres
-OLLAMA_MODEL=${DEFAULT_OLLAMA_MODEL}
-EOF
-  load_env
+# Secretos: se generan al azar la primera vez (nunca valores fijos conocidos) y se guardan
+# en .env con permisos 600. Si .env ya existe, solo se completan las variables que falten.
+gen_secret() { openssl rand -base64 48 | tr -d '\n/+=' | cut -c1-"$1"; }
+
+ensure_var() {
+  local name="$1" value="$2"
+  if ! grep -q "^${name}=." .env 2>/dev/null; then
+    echo "${name}=${value}" >> .env
+    info "Generado ${name} en .env"
+  fi
+}
+
+if ! command -v openssl &>/dev/null; then
+  error "Falta openssl para generar los secretos de .env."
+  exit 1
 fi
+
+touch .env
+chmod 600 .env
+# Si la ultima linea no termina en salto, lo agregamos: si no, la variable nueva se pegaria a ella.
+if [[ -s .env && -n "$(tail -c1 .env)" ]]; then echo >> .env; fi
+# La password del sa exige mayuscula, minuscula, numero y simbolo.
+ensure_var MSSQL_SA_PASSWORD "Vg$(gen_secret 24)!9a"
+ensure_var JWT_SIGNING_KEY "$(gen_secret 64)"
+ensure_var SEED_ADMIN_PASSWORD "Adm$(gen_secret 16)!7"
+ensure_var MAINTENANCE_HMAC_KEY "$(gen_secret 64)"
+ensure_var OLLAMA_MODEL "${DEFAULT_OLLAMA_MODEL}"
+load_env
 
 info "Construyendo e iniciando contenedores (puede tardar varios minutos la primera vez)..."
 compose up -d --build --wait
@@ -106,14 +125,12 @@ setup_ollama_model
 echo ""
 info "VentaGamer está online:"
 echo "  Frontend:   http://localhost:8080"
-echo "  Swagger:    http://localhost:5050/swagger"
+echo "  API:        http://localhost:5050/api (solo desde esta maquina)"
 echo "  API health: http://localhost:5050/api/health"
 echo "  Ollama:     http://localhost:11434  (modelo: ${OLLAMA_MODEL})"
 echo ""
-echo "Usuarios demo:"
-echo "  admin     / Admin123!      (Admin — config IA + productos)"
-echo "  cliente   / Cliente123!    (User — comprar + chat GG)"
-echo "  webmaster / WebMaster123!  (WebMaster)"
+echo "Usuario inicial: admin (la password es SEED_ADMIN_PASSWORD en .env; cambiala al entrar)."
+echo "Los usuarios demo (cliente, webmaster, tester) solo existen corriendo el backend en Development."
 echo ""
 info "El asistente GG debería aparecer como 'online' tras iniciar sesión."
 info "Para ver logs: docker compose logs -f"

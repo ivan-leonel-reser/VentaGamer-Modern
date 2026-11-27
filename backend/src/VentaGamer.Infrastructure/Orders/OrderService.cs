@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using VentaGamer.Application.Orders;
 using VentaGamer.Domain.Entities;
 using VentaGamer.Infrastructure.Maintenance;
@@ -11,13 +10,13 @@ public class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
     private readonly OrderPdfGenerator _pdfGen;
-    private readonly byte[] _hmacKey;
+    private readonly RowIntegrityKeyRing _keys;
 
-    public OrderService(AppDbContext db, OrderPdfGenerator pdfGen, IConfiguration config)
+    public OrderService(AppDbContext db, OrderPdfGenerator pdfGen, RowIntegrityKeyRing keys)
     {
         _db = db;
         _pdfGen = pdfGen;
-        _hmacKey = RowIntegrity.ResolveKey(config);
+        _keys = keys;
     }
 
     public async Task<OrderDto> CheckoutAsync(int userId, CancellationToken ct = default)
@@ -94,7 +93,7 @@ public class OrderService : IOrderService
             var order = new Order(userId, orderItems);
 
             // B3: sello HMAC de los campos criticos, verificable despues por CheckIntegrityAsync.
-            order.SealIntegrity(RowIntegrity.Compute(_hmacKey, order.IntegrityPayload()));
+            order.SealIntegrity(_keys.Seal(order.IntegrityPayload()));
 
             _db.Orders.Add(order);
             _db.CartItems.RemoveRange(items);

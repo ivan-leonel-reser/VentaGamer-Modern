@@ -7,7 +7,7 @@ set -euo pipefail
 DEFAULT_OLLAMA_MODEL="qwen2.5:3b"
 
 if [[ "${EUID}" -eq 0 ]]; then
-  TARGET_USER="${SUDO_USER:-u606098}"
+  TARGET_USER="${SUDO_USER:?Ejecutalo con sudo desde tu usuario (no como root directo)}"
 else
   TARGET_USER="$(whoami)"
 fi
@@ -31,18 +31,7 @@ if [[ "${FREE_GB}" != "?" ]] && (( FREE_GB < 5 )); then
   echo "       Recomendado: al menos 5 GB para imágenes Docker + modelo Ollama."
 fi
 
-if [[ ! -f .env ]]; then
-  echo ""
-  echo "==> Creando .env con valores de desarrollo..."
-  cat > .env <<EOF
-MSSQL_SA_PASSWORD=Cambiar-Esta-Clave-1
-JWT_SIGNING_KEY=cambiar-esta-clave-jwt-minimo-32-caracteres
-OLLAMA_MODEL=${DEFAULT_OLLAMA_MODEL}
-EOF
-elif ! grep -q '^OLLAMA_MODEL=' .env 2>/dev/null; then
-  echo "OLLAMA_MODEL=${DEFAULT_OLLAMA_MODEL}" >> .env
-  echo "==> Agregado OLLAMA_MODEL=${DEFAULT_OLLAMA_MODEL} a .env"
-fi
+# Los secretos de .env los genera ./levantar.sh al azar la primera vez.
 
 echo ""
 echo "Listo. Para aplicar el grupo docker sin cerrar sesión:"

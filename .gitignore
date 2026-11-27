@@ -14,6 +14,8 @@ dist/
 *.env
 *.env.local
 .env*
+# La plantilla SI se versiona: es la documentacion de que variables hacen falta.
+!.env.example
 
 # OS
 .DS_Store
