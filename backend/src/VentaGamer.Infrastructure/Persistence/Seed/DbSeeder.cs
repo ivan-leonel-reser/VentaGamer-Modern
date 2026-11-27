@@ -1,72 +1,95 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using VentaGamer.Application.Auth;
 using VentaGamer.Domain.Entities;
 
 namespace VentaGamer.Infrastructure.Persistence.Seed;
 
 public static class DbSeeder
 {
-    // Permisos canónicos del sistema.
-    public static readonly (string Code, string Description)[] PermissionsCatalog =
-    {
-        ("products.read", "Ver catalogo de productos"),
-        ("products.write", "Crear / editar / eliminar productos"),
-        ("cart.use", "Usar el carrito y comprar"),
-        ("orders.read.own", "Ver pedidos propios"),
-        ("orders.read.all", "Ver pedidos de todos los usuarios"),
-        ("users.register", "Listar y registrar usuarios"),
-        ("roles.read", "Ver roles y permisos"),
-        ("roles.write", "Crear / editar / eliminar roles y permisos"),
-        ("audit.read", "Consultar bitacora"),
-        ("backup.manage", "Crear / restaurar backups"),
-        ("integrity.check", "Validar integridad de datos"),
-        ("profile.read", "Ver perfil propio (idioma, ayuda)"),
-        ("chat.use", "Usar el chat IA (GG)"),
-    };
+    /// <summary>Permisos canonicos (fuente unica en <see cref="PermissionCatalog"/>).</summary>
+    public static IEnumerable<(string Code, string Description)> PermissionsCatalog =>
+        PermissionCatalog.All.Select(p => (p.Code, p.Description));
 
+    /// <summary>
+    /// Estado DESEADO de los roles del sistema en la ultima version del RBAC. Solo se usa entero
+    /// en una BD nueva; en una BD existente se aplican las <see cref="RbacMigrations"/> pendientes.
+    /// </summary>
     public static readonly (string Name, string Description, string[] Permissions)[] RolesCatalog =
     {
         ("Admin", "Administrador del sistema", new[]
         {
             "products.read", "products.write",
-            "orders.read.all",
+            "orders.read.all", "orders.manage",
             "users.register",
             "roles.read", "roles.write",
             "audit.read",
             "backup.manage", "integrity.check",
-            "profile.read", "chat.use",
+            "profile.read", "chat.use", "ai.manage", "b2b.access",
         }),
         ("WebMaster", "Mantenimiento tecnico", new[]
         {
             "products.read",
-            "orders.read.all",       // ← nuevo: para diagnostico
-            "users.register",         // ← nuevo: para correlacionar bitacora con usuarios
+            "orders.read.all",       // para diagnostico
+            "users.register",        // para correlacionar bitacora con usuarios
             "audit.read",
             "backup.manage",
             "integrity.check",
-            "profile.read", "chat.use",
+            "profile.read", "chat.use", "ai.manage",
         }),
         ("User", "Cliente final", new[]
         {
             "products.read",
             "cart.use",
             "orders.read.own",
-            "profile.read", "chat.use",
+            "profile.read", "chat.use", "wishlist.use",
         }),
         ("Tester", "QA / pruebas (read-only total)", new[]
         {
             "products.read",
             "cart.use",
-            "orders.read.own", "orders.read.all",  // ← nuevo: ve los suyos y los de todos
+            "orders.read.own", "orders.read.all",
             // "users.register" removido (A-1): habilitaba listar usuarios y era el permiso
             // con el que un rol read-only podia auto-promoverse a Admin.
             "roles.read",
             "audit.read",
-            "integrity.check",                      // ← nuevo: puede verificar integridad
-            "profile.read", "chat.use",
+            "integrity.check",
+            "profile.read", "chat.use", "wishlist.use",
+        }),
+        ("Partner", "Socio B2B (consume catalogo y stock por SOAP/gRPC)", new[]
+        {
+            "products.read", "b2b.access",
         }),
     };
+
+    /// <summary>Clave de SystemSettings con la version del RBAC aplicada a la BD.</summary>
+    public const string RbacVersionKey = "Seed:RbacVersion";
+
+    /// <summary>
+    /// Etapa 13 (A5): cambios de permisos de los roles base como MIGRACIONES numeradas que se
+    /// aplican UNA vez. Antes el seeder "reconciliaba" los roles base contra el catalogo en cada
+    /// arranque: si un admin le sacaba un permiso a "User" desde el panel, al reiniciar la API el
+    /// permiso volvia solo (y viceversa). Ahora lo que el admin cambia, queda.
+    /// La version 1 es el estado de la etapa 12 (BD creadas antes de esta etapa).
+    /// </summary>
+    internal sealed record RbacMigration(int Version, string Description,
+        (string Role, string[] Grant)[] Grants, string[] NewRoles);
+
+    internal static readonly RbacMigration[] RbacMigrations =
+    {
+        new(2, "Etapa 13: estados de pedido, config IA, lista de deseos, B2B y rol Partner",
+            Grants:
+            [
+                ("Admin", ["orders.manage", "ai.manage", "b2b.access"]),
+                ("WebMaster", ["ai.manage"]),
+                ("User", ["wishlist.use"]),
+                ("Tester", ["wishlist.use"]),
+            ],
+            NewRoles: ["Partner"]),
+    };
+
+    public static int LatestRbacVersion => RbacMigrations.Max(m => m.Version);
 
     public static readonly (string Code, string Name)[] LanguagesCatalog =
     {
@@ -153,66 +176,22 @@ public static class DbSeeder
 
         if (!await db.Roles.AnyAsync(ct))
         {
+            // BD nueva: se crea el estado deseado completo y se marca la ultima version del RBAC.
             var permissionsByCode = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
-
             foreach (var (name, desc, perms) in RolesCatalog)
-            {
-                var role = new Role(name, desc);
-                db.Roles.Add(role);
-                await db.SaveChangesAsync(ct);
+                await CreateRoleAsync(db, name, desc, perms, permissionsByCode, ct);
 
-                foreach (var pcode in perms)
-                {
-                    if (permissionsByCode.TryGetValue(pcode, out var perm))
-                        db.RolePermissions.Add(new RolePermission(role.Id, perm.Id));
-                }
-            }
+            await SetRbacVersionAsync(db, LatestRbacVersion, ct);
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Seeded {Count} roles", RolesCatalog.Length);
+            logger.LogInformation("Seeded {Count} roles (RBAC v{Version})", RolesCatalog.Length, LatestRbacVersion);
+        }
+        else
+        {
+            await ApplyPendingRbacMigrationsAsync(db, logger, ct);
         }
 
         var spanish = await db.Languages.FirstAsync(l => l.Code == "es", ct);
         var rolesByName = await db.Roles.ToDictionaryAsync(r => r.Name, ct);
-
-        // Reconciliar permisos de TODOS los roles del catalogo segun RolesCatalog.
-        // Idempotente: por cada rol, agrega los permisos faltantes y remueve los que sobran.
-        var permsByCode = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
-        foreach (var (roleName, _, expectedCodes) in RolesCatalog)
-        {
-            if (!rolesByName.TryGetValue(roleName, out var role)) continue;
-
-            var expectedIds = expectedCodes
-                .Select(c => permsByCode.TryGetValue(c, out var p) ? p.Id : 0)
-                .Where(id => id > 0)
-                .ToHashSet();
-
-            var currentIds = await db.RolePermissions
-                .Where(rp => rp.RoleId == role.Id)
-                .Select(rp => rp.PermissionId)
-                .ToListAsync(ct);
-
-            var missing = expectedIds.Except(currentIds).ToList();
-            var extra = currentIds.Except(expectedIds).ToList();
-
-            if (missing.Count > 0)
-            {
-                foreach (var pid in missing)
-                    db.RolePermissions.Add(new RolePermission(role.Id, pid));
-                logger.LogInformation("[{Role}] Granted {Count} permissions", roleName, missing.Count);
-            }
-
-            if (extra.Count > 0)
-            {
-                var toRemove = await db.RolePermissions
-                    .Where(rp => rp.RoleId == role.Id && extra.Contains(rp.PermissionId))
-                    .ToListAsync(ct);
-                db.RolePermissions.RemoveRange(toRemove);
-                logger.LogInformation("[{Role}] Revoked {Count} permissions", roleName, extra.Count);
-            }
-
-            if (missing.Count > 0 || extra.Count > 0)
-                await db.SaveChangesAsync(ct);
-        }
 
         // Admin (con tratamiento del placeholder hash de etapa 1)
         var adminUser = await db.Users.FirstOrDefaultAsync(u => u.Username == "admin", ct);
@@ -319,5 +298,66 @@ public static class DbSeeder
         // Catalogo de componentes de PC (Product + ProductSpec). Va DESPUES del seed generico:
         // es idempotente por Title y convive con los 20 productos demo, que quedan sin Spec.
         await ComponentCatalogSeeder.SeedAsync(db, logger, ct);
+    }
+
+    private static async Task<Role> CreateRoleAsync(AppDbContext db, string name, string description,
+        IEnumerable<string> permissionCodes, IReadOnlyDictionary<string, Permission> permissionsByCode, CancellationToken ct)
+    {
+        var role = new Role(name, description);
+        db.Roles.Add(role);
+        await db.SaveChangesAsync(ct);
+        foreach (var code in permissionCodes)
+            if (permissionsByCode.TryGetValue(code, out var perm))
+                db.RolePermissions.Add(new RolePermission(role.Id, perm.Id));
+        return role;
+    }
+
+    private static async Task ApplyPendingRbacMigrationsAsync(AppDbContext db, ILogger logger, CancellationToken ct)
+    {
+        var stored = await db.SystemSettings.AsNoTracking()
+            .Where(s => s.Key == RbacVersionKey)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(ct);
+        var current = int.TryParse(stored, out var v) ? v : 1;
+
+        var pending = RbacMigrations.Where(m => m.Version > current).OrderBy(m => m.Version).ToList();
+        if (pending.Count == 0) return;
+
+        var permissionsByCode = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
+        foreach (var migration in pending)
+        {
+            var rolesByName = await db.Roles.ToDictionaryAsync(r => r.Name, ct);
+
+            foreach (var roleName in migration.NewRoles)
+            {
+                if (rolesByName.ContainsKey(roleName)) continue;
+                var def = RolesCatalog.First(r => r.Name == roleName);
+                rolesByName[roleName] = await CreateRoleAsync(db, def.Name, def.Description, def.Permissions, permissionsByCode, ct);
+            }
+
+            foreach (var (roleName, grant) in migration.Grants)
+            {
+                // Si el admin renombro o borro el rol, la migracion no lo recrea: respeta su decision.
+                if (!rolesByName.TryGetValue(roleName, out var role)) continue;
+                var has = await db.RolePermissions.Where(rp => rp.RoleId == role.Id).Select(rp => rp.PermissionId).ToListAsync(ct);
+                foreach (var code in grant)
+                    if (permissionsByCode.TryGetValue(code, out var perm) && !has.Contains(perm.Id))
+                        db.RolePermissions.Add(new RolePermission(role.Id, perm.Id));
+            }
+
+            await SetRbacVersionAsync(db, migration.Version, ct);
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("RBAC migrado a v{Version}: {Description}", migration.Version, migration.Description);
+        }
+    }
+
+    private static async Task SetRbacVersionAsync(AppDbContext db, int version, CancellationToken ct)
+    {
+        var value = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var setting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == RbacVersionKey, ct);
+        if (setting is null)
+            db.SystemSettings.Add(new SystemSetting(RbacVersionKey, value, "Version del RBAC aplicada por el seeder (no editar)"));
+        else
+            setting.UpdateValue(value);
     }
 }

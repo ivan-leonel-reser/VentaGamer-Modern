@@ -10,7 +10,8 @@ namespace VentaGamer.Api.Controllers;
 
 [ApiController]
 [Route("api/ai")]
-[Authorize]
+// A10: el chat REST pedia solo [Authorize]; el hub ya exigia chat.use. Mismo criterio en los dos.
+[Authorize(Policy = "chat.use")]
 public class AiChatController : ControllerBase
 {
     private readonly IAiChatService _service;
@@ -66,7 +67,7 @@ public class AiChatController : ControllerBase
     public record UpdateAiConfigRequest(string? BaseUrl, string? Model);
 
     [HttpGet("config")]
-    [Authorize(Policy = "roles.write")]
+    [Authorize(Policy = "ai.manage")]
     public async Task<IActionResult> GetConfig(
         [FromServices] OllamaClient ollama,
         CancellationToken ct)
@@ -79,7 +80,7 @@ public class AiChatController : ControllerBase
     }
 
     [HttpPut("config")]
-    [Authorize(Policy = "roles.write")]
+    [Authorize(Policy = "ai.manage")]
     public async Task<IActionResult> UpdateConfig(
         [FromBody] UpdateAiConfigRequest req,
         [FromServices] ISystemSettingService settings,
@@ -105,7 +106,7 @@ public class AiChatController : ControllerBase
     }
 
     [HttpPost("config/test")]
-    [Authorize(Policy = "roles.write")]
+    [Authorize(Policy = "ai.manage")]
     public async Task<IActionResult> TestConnection(
         [FromBody] UpdateAiConfigRequest req,
         [FromServices] IHttpClientFactory httpFactory,
