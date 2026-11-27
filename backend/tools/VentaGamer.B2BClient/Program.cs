@@ -71,6 +71,7 @@ static async Task RunGrpcAsync(string url)
     foreach (var v in reply.Violations)
         Console.WriteLine($"  [{v.Code}] {v.Message}");
     Console.WriteLine($"faltan: {string.Join(", ", reply.MissingTypes)}");
+    Console.WriteLine($"tamanio del mensaje protobuf: {reply.CalculateSize()} bytes");
 
     // Placas compatibles con el Ryzen 5 5600 (contexto acumulativo: socket AM4 + DDR4).
     var candidatesReq = new CandidatesRequest { ComponentType = "Motherboard", Take = 5 };
