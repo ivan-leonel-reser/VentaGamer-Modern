@@ -33,4 +33,8 @@ public sealed class SignalRRealtimeNotifier : IRealtimeNotifier
 
     public Task OrderChangedAsync(int userId, int orderId, OrderStatus status, CancellationToken ct = default)
         => _hub.Clients.User(userId.ToString(System.Globalization.CultureInfo.InvariantCulture)).SendAsync("orderChanged", new { orderId, status }, ct);
+
+    /// <summary>El asistente propuso una accion de escritura: el front muestra Confirmar / Rechazar.</summary>
+    public Task AiActionProposedAsync(int userId, VentaGamer.Application.Ai.AiActionDto action, CancellationToken ct = default)
+        => _hub.Clients.User(userId.ToString(System.Globalization.CultureInfo.InvariantCulture)).SendAsync("aiActionProposed", action, ct);
 }

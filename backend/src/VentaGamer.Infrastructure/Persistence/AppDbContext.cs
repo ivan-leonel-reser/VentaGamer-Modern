@@ -29,6 +29,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
     public DbSet<SavedBuild> SavedBuilds => Set<SavedBuild>();
+    public DbSet<AiPendingAction> AiPendingActions => Set<AiPendingAction>();
     public DbSet<AiConversation> AiConversations => Set<AiConversation>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();

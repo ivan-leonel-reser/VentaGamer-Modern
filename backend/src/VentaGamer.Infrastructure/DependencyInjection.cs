@@ -136,6 +136,9 @@ public static class DependencyInjection
         services.AddScoped<IAiTool, VerificarCompatibilidadTool>();
         services.AddScoped<IAiTool, BuscarCompatiblesTool>();
         services.AddScoped<IAiTool, ExplicarComponenteTool>();
+        // Unica tool de escritura: propone, el usuario confirma (human-in-the-loop).
+        services.AddScoped<IAiActionService, AiActionService>();
+        services.AddScoped<IAiTool, ProponerAgregarCarritoTool>();
         services.AddScoped<AiToolRegistry>();
         services.AddScoped<IAiChatService, AiChatService>();
 

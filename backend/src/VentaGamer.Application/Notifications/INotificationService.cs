@@ -25,6 +25,7 @@ public interface IRealtimeNotifier
     Task StockChangedAsync(IReadOnlyList<StockLevelDto> levels, CancellationToken ct = default);
     Task NotificationCreatedAsync(int userId, NotificationDto notification, CancellationToken ct = default);
     Task OrderChangedAsync(int userId, int orderId, OrderStatus status, CancellationToken ct = default);
+    Task AiActionProposedAsync(int userId, VentaGamer.Application.Ai.AiActionDto action, CancellationToken ct = default);
 }
 
 public class NotificationNotFoundException : AppException

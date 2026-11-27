@@ -59,4 +59,5 @@ public sealed class NullRealtimeNotifier : IRealtimeNotifier
     public Task StockChangedAsync(IReadOnlyList<StockLevelDto> levels, CancellationToken ct = default) => Task.CompletedTask;
     public Task NotificationCreatedAsync(int userId, NotificationDto notification, CancellationToken ct = default) => Task.CompletedTask;
     public Task OrderChangedAsync(int userId, int orderId, OrderStatus status, CancellationToken ct = default) => Task.CompletedTask;
+    public Task AiActionProposedAsync(int userId, VentaGamer.Application.Ai.AiActionDto action, CancellationToken ct = default) => Task.CompletedTask;
 }

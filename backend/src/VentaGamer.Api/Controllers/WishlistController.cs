@@ -11,7 +11,7 @@ namespace VentaGamer.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "cart.use")]
+[Authorize(Policy = "wishlist.use")]
 public class WishlistController : ControllerBase
 {
     private readonly IWishlistService _service;
@@ -45,7 +45,7 @@ public class WishlistController : ControllerBase
 /// <summary>Armados de PC guardados. El detalle recalcula precio y compatibilidad con el catalogo de hoy.</summary>
 [ApiController]
 [Route("api/builds")]
-[Authorize(Policy = "cart.use")]
+[Authorize(Policy = "wishlist.use")]
 public class SavedBuildsController : ControllerBase
 {
     private readonly ISavedBuildService _service;
@@ -81,6 +81,7 @@ public class SavedBuildsController : ControllerBase
 
     /// <summary>Pasa el armado al carrito con exito parcial: <c>failed</c> lista lo que no entro y por que.</summary>
     [HttpPost("{id:int}/add-to-cart")]
+    [Authorize(Policy = "cart.use")]
     public async Task<ActionResult<BuildToCartResult>> AddToCart(int id, CancellationToken ct)
         => Ok(await _service.AddToCartAsync(User.GetUserId(), id, ct));
 }
