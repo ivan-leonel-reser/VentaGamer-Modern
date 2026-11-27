@@ -1,0 +1,70 @@
+{
+  "eyebrow": "// Administração",
+  "title": "Administração",
+  "subtitle": "Perfis, permissões e usuários",
+  "loadErrorTitle": "Não foi possível carregar",
+  "tabs": {
+    "label": "Seções de administração",
+    "roles": "Perfis e permissões",
+    "users": "Usuários"
+  },
+  "roles": {
+    "loading": "Carregando perfis…",
+    "loadError": "Não conseguimos buscar os perfis e permissões.",
+    "count_one": "{{count}} perfil configurado",
+    "count_other": "{{count}} perfis configurados",
+    "new": "Novo perfil",
+    "editAria": "Editar o perfil {{name}}",
+    "deleteAria": "Excluir o perfil {{name}}",
+    "permissions": "Permissões",
+    "noPermissions": "Sem permissões próprias",
+    "inherits": "Herda de:",
+    "createTitle": "Novo perfil",
+    "editTitle": "Editar · {{name}}",
+    "parentsHint": "O perfil soma todas as permissões dos perfis que você escolher aqui.",
+    "fields": {
+      "name": "Nome",
+      "description": "Descrição",
+      "permissions": "Permissões ({{selected}} de {{total}})",
+      "parents": "Perfis dos quais herda"
+    },
+    "validation": {
+      "name": "Escreva um nome para o perfil."
+    },
+    "delete": {
+      "title": "Excluir perfil",
+      "message": "Os usuários que o tiverem perdem essas permissões.",
+      "confirm": "Excluir perfil"
+    },
+    "toast": {
+      "created": "O perfil «{{name}}» foi criado",
+      "updated": "O perfil «{{name}}» foi atualizado",
+      "deleted": "O perfil «{{name}}» foi excluído",
+      "deleteFailed": "Não foi possível excluir o perfil «{{name}}»"
+    }
+  },
+  "users": {
+    "loading": "Carregando usuários…",
+    "loadError": "Não conseguimos buscar a lista de usuários.",
+    "readOnly": "Somente leitura: para trocar perfis ou bloquear usuários é preciso permissão para administrar perfis.",
+    "caption": "Usuários cadastrados",
+    "colRole": "Perfil",
+    "colLanguage": "Idioma",
+    "colCreated": "Cadastro",
+    "colStatus": "Situação",
+    "you": "você",
+    "roleAria": "Perfil de {{username}}",
+    "blocked": "Bloqueado",
+    "active": "Ativo",
+    "block": "Bloquear",
+    "unblock": "Desbloquear",
+    "blockAria": "Bloquear {{username}}",
+    "unblockAria": "Desbloquear {{username}}",
+    "toast": {
+      "blocked": "{{username}} foi bloqueado",
+      "unblocked": "{{username}} foi desbloqueado",
+      "roleChanged": "{{username}} agora tem o perfil {{role}}",
+      "failed": "Não foi possível atualizar o usuário"
+    }
+  }
+}
