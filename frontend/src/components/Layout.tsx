@@ -110,7 +110,10 @@ export function Layout() {
       <header className="sticky top-0 z-40 backdrop-blur-md bg-ink-900/85 border-b border-line">
         <div className="absolute inset-x-0 -bottom-px h-px bg-gradient-to-r from-transparent via-neon-cyan/60 to-transparent" />
         <div className="max-w-[1400px] mx-auto px-4 lg:px-6 h-16 flex items-center gap-6">
-          <Link to="/" className="flex items-center gap-3 group shrink-0" aria-label={t("layout.home")}>
+          {/* Nombre desde el contenido (no aria-label): asi el texto visible y el
+              nombre accesible no se contradicen (WCAG 2.5.3). */}
+          <Link to="/" className="flex items-center gap-3 group shrink-0">
+            <span className="sr-only">{t("layout.home")}</span>
             <span
               aria-hidden
               className="relative inline-flex items-center justify-center w-9 h-9 border border-neon-cyan text-neon-cyan font-display font-bold text-sm group-hover:shadow-glow-cyan transition-shadow"

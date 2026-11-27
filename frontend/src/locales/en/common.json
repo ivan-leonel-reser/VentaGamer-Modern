@@ -47,5 +47,6 @@
     "dangerTag": "// Destructive action",
     "message": "Review the details before continuing.",
     "dangerMessage": "This action cannot be undone."
-  }
+  },
+  "closeWithEsc": "Close (Esc)"
 }

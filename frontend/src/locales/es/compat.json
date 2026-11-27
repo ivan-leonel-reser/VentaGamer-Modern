@@ -41,7 +41,7 @@
   "add": "Agregar",
   "addAria": "{{action}}: {{title}}",
   "outOfStock": "Sin stock",
-  "outOfStockAria": "{{title}} sin stock",
+  "outOfStockAria": "Sin stock: {{title}}",
   "panel": {
     "eyebrow": "// Completá tu build",
     "title": "Lo que te falta para armar la PC",

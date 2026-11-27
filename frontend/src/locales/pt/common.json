@@ -47,5 +47,6 @@
     "dangerTag": "// Ação destrutiva",
     "message": "Revise os dados antes de continuar.",
     "dangerMessage": "Esta operação não pode ser desfeita."
-  }
+  },
+  "closeWithEsc": "Fechar (Esc)"
 }

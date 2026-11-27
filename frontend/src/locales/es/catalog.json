@@ -34,5 +34,5 @@
   "addAria_one": "Agregar {{title}} al carrito",
   "addAria_other": "Agregar {{count}} unidades de {{title}} al carrito",
   "soldOut": "Agotado",
-  "outOfStockAria": "{{title}}: sin stock"
+  "outOfStockAria": "Agotado: {{title}}"
 }

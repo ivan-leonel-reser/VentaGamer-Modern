@@ -47,5 +47,6 @@
     "dangerTag": "// Acción destructiva",
     "message": "Revisá los datos antes de continuar.",
     "dangerMessage": "Esta operación no se puede deshacer."
-  }
+  },
+  "closeWithEsc": "Cerrar (Esc)"
 }

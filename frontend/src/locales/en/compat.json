@@ -41,7 +41,7 @@
   "add": "Add",
   "addAria": "{{action}}: {{title}}",
   "outOfStock": "Out of stock",
-  "outOfStockAria": "{{title}} out of stock",
+  "outOfStockAria": "Out of stock: {{title}}",
   "panel": {
     "eyebrow": "// Complete your build",
     "title": "What you still need for the PC",

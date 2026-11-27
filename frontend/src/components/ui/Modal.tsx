@@ -82,9 +82,11 @@ export function Modal({
             type="button"
             onClick={onClose}
             className="min-h-[24px] text-fg-muted hover:text-neon-magenta font-mono text-sm shrink-0"
-            aria-label={t("common.close")}
           >
+            {/* Nombre desde el contenido ("Cerrar (Esc)"): incluye la tecla que
+                se ve, para quien maneja la pagina por voz (WCAG 2.5.3). */}
             <span aria-hidden>[ESC] ✕</span>
+            <span className="sr-only">{t("common.closeWithEsc")}</span>
           </button>
         </header>
         <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4">
