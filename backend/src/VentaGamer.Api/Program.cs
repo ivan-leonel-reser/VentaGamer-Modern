@@ -121,7 +121,12 @@ builder.Services
         };
     });
 
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(o =>
+{
+    // Mensajes del chat: 2000 caracteres de texto + overhead. 32 KB alcanza y corta abusos.
+    o.MaximumReceiveMessageSize = 32 * 1024;
+    o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+});
 
 // Rate limiting: 60 req/min global + 5/min en endpoints sensibles de auth.
 // Requiere UseForwardedHeaders antes de UseRateLimiter para particionar por IP real (A-4).
@@ -216,6 +221,8 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<AiChatHub>("/hubs/ai").DisableRateLimiting();
+// CloseOnAuthenticationExpiration (A3): cuando vence el JWT con el que se abrio el socket, el
+// servidor corta la conexion; el cliente reconecta con un token nuevo (refresh).
+app.MapHub<AiChatHub>("/hubs/ai", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
 
 app.Run();
