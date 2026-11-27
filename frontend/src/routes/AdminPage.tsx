@@ -12,11 +12,11 @@ import {
   type Role,
 } from "../features/admin/admin.api";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toApiError, toErrorMessage } from "../lib/api";
+import { toApiError, toErrorMessage } from "../lib/errors";
 import { formatDate } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
-import { useConfirm } from "../components/ui/ConfirmDialog";
+import { useConfirm } from "../components/ui/confirmContext";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";
@@ -24,7 +24,7 @@ import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 type Tab = "roles" | "users";
 

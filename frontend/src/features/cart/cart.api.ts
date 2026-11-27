@@ -1,5 +1,6 @@
 import axios from "axios";
-import { api, toApiError } from "../../lib/api";
+import { api } from "../../lib/api";
+import { toApiError } from "../../lib/errors";
 import type { Cart, Order } from "./cart.types";
 
 export const getCart = async (): Promise<Cart> => (await api.get<Cart>("/cart")).data;

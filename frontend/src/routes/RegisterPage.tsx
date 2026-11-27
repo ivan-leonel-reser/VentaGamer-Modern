@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "../features/auth/auth.api";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toApiError } from "../lib/api";
+import { toApiError } from "../lib/errors";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";

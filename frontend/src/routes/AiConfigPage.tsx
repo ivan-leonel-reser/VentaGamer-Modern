@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, toApiError } from "../lib/api";
+import { api } from "../lib/api";
+import { toApiError } from "../lib/errors";
 import { useAuthStore } from "../features/auth/auth.store";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 type AiConfig = {
   baseUrl: string;

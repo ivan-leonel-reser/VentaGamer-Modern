@@ -9,7 +9,7 @@ import {
 } from "../features/maintenance/maintenance.api";
 import type { IntegrityReport } from "../features/maintenance/maintenance.types";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatBytes, formatDate, formatDateTime, formatTime } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
@@ -18,7 +18,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 export function MaintenancePage() {
   // El guard (backup.manage | integrity.check) lo hace <RequirePermission>.

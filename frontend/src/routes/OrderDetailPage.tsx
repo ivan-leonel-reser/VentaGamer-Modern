@@ -4,7 +4,7 @@ import { addItem, getOrder } from "../features/cart/cart.api";
 import type { Order } from "../features/cart/cart.types";
 import { useDownloadPdf } from "../features/orders/useDownloadPdf";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatDateTime, formatPrice } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
@@ -12,7 +12,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 /** Flag que manda el checkout con `navigate(..., { state })` (mejora 1.3). */
 type OrderLocationState = { justPurchased?: boolean } | null;

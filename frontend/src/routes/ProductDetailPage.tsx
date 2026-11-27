@@ -8,7 +8,7 @@ import {
 } from "../features/products/ProductSpecsSection";
 import { getProduct } from "../features/products/product.api";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatPrice } from "../lib/format";
 import { productImage } from "../lib/productImage";
 import { Button } from "../components/ui/Button";
@@ -18,7 +18,7 @@ import { Lightbox } from "../components/ui/Lightbox";
 import { Panel } from "../components/ui/Panel";
 import { ProductImage } from "../components/ui/ProductImage";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 /**
  * Detalle de producto (mejora 1.1).

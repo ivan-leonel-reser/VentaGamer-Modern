@@ -11,7 +11,7 @@ import { Field } from "../components/ui/Field";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { StatTile } from "../components/ui/StatTile";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 export function ConfigurationPage() {
   // Selectores de grano fino (mejora 4.5) y sin copiar permisos a estado

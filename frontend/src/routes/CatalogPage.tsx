@@ -10,7 +10,7 @@ import {
 import { getCategories, getProducts } from "../features/products/product.api";
 import type { Product } from "../features/products/product.types";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatPrice } from "../lib/format";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
@@ -21,7 +21,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Pagination } from "../components/ui/Pagination";
 import { ProductImage } from "../components/ui/ProductImage";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 const PAGE_SIZE = 12;
 

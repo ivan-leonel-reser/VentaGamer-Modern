@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../features/auth/auth.store";
 import { EmptyState } from "./ui/EmptyState";
+import { Spinner } from "./ui/Spinner";
 
 type Props = {
   /** Alcanza con tener UNO de estos permisos. */
@@ -20,18 +22,16 @@ type Props = {
 };
 
 /**
- * Guard declarativo de rutas (bug M3 / mejora 5.3).
+ * Guard declarativo de rutas.
  *
- * ```tsx
- * <Route path="audit" element={
- *   <RequirePermission anyOf={["audit.read"]}><AuditPage /></RequirePermission>
- * } />
- * ```
+ * - Mientras se recupera la sesion con la cookie de refresh (`status:
+ *   "checking"`) muestra un spinner: antes de esperar, mandaba a /login a
+ *   alguien que SI tenia sesion.
+ * - Sin sesion redirige a `/login?return=<ruta actual>`.
+ * - Con sesion pero sin permiso muestra el EmptyState de acceso restringido.
  *
- * Sin sesion redirige a `/login?return=<ruta actual>`; con sesion pero sin
- * permiso muestra el EmptyState de acceso restringido. Al vivir FUERA de la
- * pagina, el early-return ya no cambia la cantidad de hooks del componente
- * hijo (que era la causa del "Rendered fewer hooks than expected").
+ * Vive FUERA de la pagina: el early-return no cambia la cantidad de hooks
+ * del componente hijo ("Rendered fewer hooks than expected").
  */
 export function RequirePermission({
   anyOf,
@@ -40,12 +40,22 @@ export function RequirePermission({
   fallback,
   children,
 }: Props) {
+  const { t } = useTranslation();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
+  const status = useAuthStore((s) => s.status);
   const hasAnyPermission = useAuthStore((s) => s.hasAnyPermission);
   const hasAllPermissions = useAuthStore((s) => s.hasAllPermissions);
 
   const needsAuth = requireAuth || !!anyOf?.length || !!allOf?.length;
+
+  if (needsAuth && !user && status === "checking") {
+    return (
+      <div className="py-24 flex justify-center">
+        <Spinner label={t("session.restoring")} />
+      </div>
+    );
+  }
 
   if (needsAuth && !user) {
     const returnTo = `${location.pathname}${location.search}`;
@@ -53,8 +63,7 @@ export function RequirePermission({
   }
 
   const granted =
-    (!anyOf?.length || hasAnyPermission(anyOf)) &&
-    (!allOf?.length || hasAllPermissions(allOf));
+    (!anyOf?.length || hasAnyPermission(anyOf)) && (!allOf?.length || hasAllPermissions(allOf));
 
   if (!granted) {
     if (fallback !== undefined) return <>{fallback}</>;
@@ -62,15 +71,18 @@ export function RequirePermission({
     return (
       <EmptyState
         icon="⊘"
-        title="Acceso restringido"
+        title={t("guard.restrictedTitle")}
+        headingLevel={1}
         description={
           <>
-            Tu rol no tiene permisos para esta sección.
+            {t("guard.restrictedDescription")}
             {missing.length > 0 && (
               <>
                 <br />
-                <span className="font-mono text-[0.7rem] text-fg-muted">
-                  requiere :: {missing.join(allOf?.length ? " + " : " | ")}
+                <span className="font-mono text-[0.75rem] text-fg-muted">
+                  {t("guard.requires", {
+                    permissions: missing.join(allOf?.length ? " + " : " | "),
+                  })}
                 </span>
               </>
             )}
@@ -78,7 +90,7 @@ export function RequirePermission({
         }
         action={
           <Link to="/" className="btn btn-primary">
-            ▶ Volver al catálogo
+            <span aria-hidden>▶</span> {t("guard.backToCatalog")}
           </Link>
         }
       />

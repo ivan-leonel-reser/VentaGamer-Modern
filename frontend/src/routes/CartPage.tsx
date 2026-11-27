@@ -12,7 +12,7 @@ import type { CheckoutError } from "../features/cart/cart.api";
 import type { Cart } from "../features/cart/cart.types";
 import { CartBuildPanel } from "../features/compatibility/CartBuildPanel";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatPrice } from "../lib/format";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
@@ -23,7 +23,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { ProductImage } from "../components/ui/ProductImage";
 import { Spinner } from "../components/ui/Spinner";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 const CART_KEY = ["cart"] as const;
 

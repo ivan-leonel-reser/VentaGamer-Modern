@@ -1,7 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchLanguages, loadLanguage } from "../lib/i18n";
+import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, loadLanguage, normalizeLanguage } from "../lib/i18n";
 
 type Props = {
   /**
@@ -11,36 +10,33 @@ type Props = {
   className?: string;
 };
 
+/**
+ * Selector de idioma. Las opciones son los idiomas que el front trae
+ * traducidos (no la tabla `Languages`): ofrecer un idioma sin recursos
+ * locales mostraba la UI en espanol igual.
+ */
 export function LanguageSwitcher({ className = "hidden sm:flex" }: Props) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const selectId = `lang-${useId()}`;
-
-  const langsQ = useQuery({
-    queryKey: ["i18n-languages"],
-    queryFn: fetchLanguages,
-    staleTime: 10 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-  });
-
-  const options = langsQ.data ?? [{ code: "es", name: "Español" }];
+  const current = normalizeLanguage(i18n.language);
 
   return (
     <div
-      className={`${className} items-center gap-1.5 font-mono text-[0.6rem] uppercase tracking-widest2 text-fg-muted`}
+      className={`${className} items-center gap-1.5 font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-muted`}
     >
       <label htmlFor={selectId} className="text-neon-cyan">
-        LANG
+        <span aria-hidden>LANG</span>
+        <span className="sr-only">{t("layout.language")}</span>
       </label>
       <select
         id={selectId}
-        value={i18n.language}
+        value={current}
         onChange={(e) => void loadLanguage(e.target.value)}
-        aria-label="Idioma de la interfaz"
-        className="bg-transparent border border-line hover:border-neon-cyan text-fg px-1.5 py-0.5 text-[0.65rem] font-mono tracking-widest2 cursor-pointer focus:border-neon-cyan transition-colors"
+        className="bg-transparent border border-line hover:border-neon-cyan text-fg min-h-[28px] px-1.5 py-0.5 text-[0.7rem] font-mono tracking-widest2 cursor-pointer focus:border-neon-cyan transition-colors"
       >
-        {options.map((l) => (
-          <option key={l.code} value={l.code} className="bg-ink-900" title={l.name}>
-            {l.code.toUpperCase()}
+        {SUPPORTED_LANGUAGES.map((code) => (
+          <option key={code} value={code} lang={code} className="bg-ink-900">
+            {code.toUpperCase()} · {LANGUAGE_NAMES[code]}
           </option>
         ))}
       </select>

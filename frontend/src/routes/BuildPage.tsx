@@ -11,7 +11,7 @@ import { Panel } from "../components/ui/Panel";
 import { ProductImage } from "../components/ui/ProductImage";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 import { useAuthStore } from "../features/auth/auth.store";
 import { addItem, getCart } from "../features/cart/cart.api";
 import {
@@ -33,7 +33,7 @@ import {
   labelForUseCase,
 } from "../features/compatibility/componentTypes";
 import { OptionCard, ProfileSummary } from "../features/compatibility/OptionCard";
-import { toErrorMessage } from "../lib/api";
+import { toErrorMessage } from "../lib/errors";
 import { formatPrice } from "../lib/format";
 
 type Mode = "presupuesto" | "pasos";

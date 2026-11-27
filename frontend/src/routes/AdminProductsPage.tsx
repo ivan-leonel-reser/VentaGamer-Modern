@@ -9,13 +9,13 @@ import {
   type ProductCreateRequest,
 } from "../features/products/product.api";
 import type { Product } from "../features/products/product.types";
-import { toApiError, toErrorMessage } from "../lib/api";
+import { toApiError, toErrorMessage } from "../lib/errors";
 import { formatPrice } from "../lib/format";
 import { productImage } from "../lib/productImage";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
-import { useConfirm } from "../components/ui/ConfirmDialog";
+import { useConfirm } from "../components/ui/confirmContext";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";
@@ -27,7 +27,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 type StockFilter = "all" | "in" | "low" | "out";
 
