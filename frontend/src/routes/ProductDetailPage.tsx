@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { useAddToCart } from "../features/cart/useAddToCart";
+import { BoughtTogetherSection } from "../features/products/BoughtTogetherSection";
+import { WishlistButton } from "../features/wishlist/WishlistButton";
 import { ProductCompatibilitySection, ProductSpecsSection } from "../features/products/ProductSpecsSection";
 import { getProduct } from "../features/products/product.api";
 import { useAuthStore } from "../features/auth/auth.store";
@@ -233,6 +235,7 @@ export function ProductDetailPage() {
           </dl>
 
           <div className="flex flex-wrap gap-3">
+            <WishlistButton productId={product.id} title={product.title} variant="inline" className="btn-sm" />
             <Link to="/" className="btn btn-ghost btn-sm">
               <span aria-hidden>←</span> {t("cart.keepBrowsing")}
             </Link>
@@ -252,6 +255,7 @@ export function ProductDetailPage() {
       */}
       <ProductSpecsSection spec={product.spec} />
       <ProductCompatibilitySection productId={product.id} spec={product.spec} />
+      <BoughtTogetherSection productId={product.id} />
 
       <Lightbox
         open={zoom}

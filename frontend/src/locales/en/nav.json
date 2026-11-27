@@ -15,5 +15,7 @@
   "logout": "Sign out",
   "logoutAs": "Sign out · {{username}}",
   "cartBadge_one": "{{count}} unit in the cart",
-  "cartBadge_other": "{{count}} units in the cart"
+  "cartBadge_other": "{{count}} units in the cart",
+  "wishlist": "Wishlist",
+  "builds": "Builds"
 }

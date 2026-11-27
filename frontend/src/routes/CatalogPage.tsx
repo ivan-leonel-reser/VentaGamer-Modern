@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
+import { WishlistButton } from "../features/wishlist/WishlistButton";
 import { useAddToCart } from "../features/cart/useAddToCart";
 import {
   CATALOG_FILTER_TYPES,
@@ -315,9 +316,10 @@ export function CatalogPage() {
           return (
             <article
               key={p.id}
-              className="panel corners group flex flex-col overflow-hidden"
+              className="panel corners group flex flex-col overflow-hidden relative"
               style={{ padding: 0 }}
             >
+              <WishlistButton productId={p.id} title={p.title} className="absolute top-3 right-3 z-10" />
               <Link
                 to={`/product/${p.id}`}
                 onMouseEnter={() => prefetchProduct(p)}
@@ -358,7 +360,7 @@ export function CatalogPage() {
                   </div>
                 )}
                 {lowStock && !outOfStock && (
-                  <Chip className="absolute top-3 right-3" tone="magenta">
+                  <Chip className="absolute top-3 right-16" tone="magenta">
                     {t("catalog.lowStock", { count: p.stock })}
                   </Chip>
                 )}

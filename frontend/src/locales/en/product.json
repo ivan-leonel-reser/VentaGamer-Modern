@@ -14,5 +14,16 @@
   "sku": "SKU",
   "stock": "Stock",
   "shippingTime": "24/48 h",
-  "goToCart": "Go to cart"
+  "goToCart": "Go to cart",
+  "boughtTogether": {
+    "eyebrow": "// Bought together",
+    "title": "People who bought it also got",
+    "subtitle_one": "Based on {{count}} order with this product",
+    "subtitle_other": "Based on {{count}} orders with this product",
+    "confidence": "{{percent}}% of orders",
+    "shared_one": "Together in {{count}} order",
+    "shared_other": "Together in {{count}} orders",
+    "addShort": "Add",
+    "add": "Add {{title}} to cart"
+  }
 }

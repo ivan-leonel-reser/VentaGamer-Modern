@@ -55,6 +55,12 @@
     "armado_muy_grande": "El armado tiene demasiadas piezas para analizarlo de una vez.",
     "ia_tiempo_agotado": "El asistente tardó demasiado en responder. Probá con una pregunta más corta.",
     "conversacion_no_encontrada": "La conversación no existe o no es tuya. Empezá una nueva.",
-    "sesion_revocada": "Tu sesión se cerró. Volvé a iniciar sesión."
+    "sesion_revocada": "Tu sesión se cerró. Volvé a iniciar sesión.",
+    "productos_invalidos": "Alguno de los productos ya no existe o no está disponible.",
+    "armado_invalido": "El armado no es válido: revisá el nombre y las cantidades.",
+    "demasiados_armados": "Llegaste al máximo de armados guardados. Borrá alguno para guardar otro.",
+    "optimizador_ocupado": "El optimizador está ocupado con otras búsquedas. Probá de nuevo en unos segundos.",
+    "accion_no_pendiente": "Esa propuesta ya no está pendiente: se confirmó, se rechazó o venció.",
+    "accion_no_encontrada": "La propuesta ya no existe."
   }
 }

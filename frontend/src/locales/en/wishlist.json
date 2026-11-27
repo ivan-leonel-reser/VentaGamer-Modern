@@ -1,0 +1,47 @@
+{
+  "eyebrow": "// Wishlist",
+  "title": "Wishlist",
+  "subtitle_one": "{{count}} product on watch",
+  "subtitle_other": "{{count}} products on watch",
+  "subtitleEmpty": "Save what you like and we will let you know when it is a good time",
+  "tag": "Wishlist",
+  "loading": "Loading your list…",
+  "listLabel": "Products in your wishlist",
+  "emptyTitle": "Your list is empty",
+  "emptyDescription": "Tap the heart on any catalog product to follow it.",
+  "agent": {
+    "title": "The watcher agent looks after your list",
+    "description": "It checks the price and stock of these products and notifies you through the bell when the price drops, when it reaches your target price or when it is back in stock."
+  },
+  "stock_one": "{{count}} in stock",
+  "stock_other": "{{count}} in stock",
+  "targetReached": "Reached your price",
+  "addedAt": "Since {{date}}",
+  "watch": {
+    "formLabel": "Alerts for {{title}}",
+    "legend": "Notify me when",
+    "priceDrop": "The price drops",
+    "backInStock": "It is back in stock",
+    "target": "Target price (optional)",
+    "targetPlaceholder": "E.g.: 150",
+    "targetHint": "We will notify you when the price reaches this value or less.",
+    "targetInvalid": "Enter an amount greater than zero or leave it empty.",
+    "save": "Save alerts",
+    "saving": "Saving…"
+  },
+  "addToCartShort": "To cart",
+  "addToCart": "To cart: {{title}}",
+  "button": {
+    "addShort": "Add to wishlist",
+    "removeShort": "Remove from wishlist",
+    "add": "Add to wishlist: {{title}}",
+    "remove": "Remove from wishlist: {{title}}"
+  },
+  "toast": {
+    "title": "Wishlist",
+    "added": "You added {{title}} to your list: the watcher agent will notify you if the price drops or stock comes back.",
+    "removed": "You removed {{title}} from your list.",
+    "saved": "Alerts for {{title}} were saved.",
+    "failed": "Could not update {{title}}"
+  }
+}

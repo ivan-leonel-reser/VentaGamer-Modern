@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
@@ -12,6 +12,10 @@ import { toErrorMessage } from "../../lib/errors";
 import { queryKeys } from "../../lib/queryKeys";
 import { useAuthStore } from "../auth/auth.store";
 import { createConversation, getAiStatus, getMessages, listConversations } from "./ai.api";
+import { AiActionCard } from "./AiActionCard";
+import { useChatUi } from "./chatUi.store";
+import { notifyProposals } from "./notifyProposals";
+import { useAiActions } from "./useAiActions";
 import type { AiMessage } from "./ai.types";
 import { useAiChat } from "./useAiChat";
 import type { ConnectionStatus, LocalMessage } from "./useAiChat";
@@ -38,7 +42,10 @@ export function AiChatWidget() {
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  // `open` vive en un store: el hub y el toast de propuestas lo leen / abren.
+  const open = useChatUi((s) => s.open);
+  const setOpen = useChatUi((s) => s.setOpen);
+  const toggleOpen = useChatUi((s) => s.toggle);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -74,6 +81,18 @@ export function AiChatWidget() {
   });
 
   const chat = useAiChat(enabled ? activeId : null);
+  const proposals = useAiActions(enabled);
+  const canUseCart = hasPermission("cart.use");
+
+  // Al recargar con propuestas pendientes y el chat cerrado: UN toast que
+  // lleva al chat (las que llegan en vivo las avisa el hub, useLiveUpdates).
+  const recoveredNotified = useRef(false);
+  const pendingCount = proposals.actions.length;
+  useEffect(() => {
+    if (!enabled || recoveredNotified.current || !proposals.isFetched) return;
+    recoveredNotified.current = true;
+    if (pendingCount > 0 && !useChatUi.getState().open) notifyProposals(toast, { count: pendingCount });
+  }, [enabled, proposals.isFetched, pendingCount, toast]);
 
   const createMut = useMutation({
     mutationFn: createConversation,
@@ -122,7 +141,7 @@ export function AiChatWidget() {
     <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
         aria-label={open ? t("chat.close") : t("chat.open")}
@@ -262,7 +281,51 @@ export function AiChatWidget() {
                 </button>
               </div>
             )}
-            <div ref={scrollToEnd} key={`${messages.length}-${streaming ? chat.stream.status : ""}`} />
+            <section aria-label={t("chat.actions.regionLabel")} className="space-y-2">
+              {/* Live region SIEMPRE montada: anuncia la llegada de cada tarjeta. */}
+              <div aria-live="polite" aria-relevant="additions" className="space-y-2">
+                {proposals.actions.map((action) => (
+                  <AiActionCard
+                    key={action.id}
+                    action={action}
+                    onConfirm={proposals.confirm}
+                    onReject={proposals.reject}
+                    onDismiss={proposals.dismiss}
+                    busy={proposals.busyId === action.id ? proposals.busyKind : null}
+                    locked={proposals.busyId !== null && proposals.busyId !== action.id}
+                    canConfirm={canUseCart}
+                  />
+                ))}
+              </div>
+              <div role={proposals.notice?.tone === "error" ? "alert" : "status"} aria-atomic="true">
+                {proposals.notice && (
+                  <div
+                    className={`rounded-lg border p-2 text-xs flex items-start gap-2 ${
+                      proposals.notice.tone === "error"
+                        ? "border-neon-red/50 bg-neon-red/10 text-fg"
+                        : "border-neon-green/50 bg-neon-green/10 text-fg"
+                    }`}
+                  >
+                    {proposals.notice.tone === "error" && (
+                      <span className="sr-only">{t("chat.actions.failedTitle")}: </span>
+                    )}
+                    <p className="flex-1">{proposals.notice.text}</p>
+                    <button
+                      type="button"
+                      onClick={proposals.clearNotice}
+                      aria-label={t("chat.actions.dismissNotice")}
+                      className="min-w-[24px] min-h-[24px] text-fg-muted hover:text-neon-cyan"
+                    >
+                      <span aria-hidden>✕</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+            <div
+              ref={scrollToEnd}
+              key={`${messages.length}-${streaming ? chat.stream.status : ""}-${proposals.actions.length}`}
+            />
           </div>
 
           {/* Entrada */}

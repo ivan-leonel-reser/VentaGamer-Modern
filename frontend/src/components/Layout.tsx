@@ -74,6 +74,8 @@ export function Layout() {
     { to: "/build", label: t("nav.build"), show: true },
     { to: "/cart", label: t("nav.cart"), show: canUseCart, badge: cartCount },
     { to: "/orders", label: t("nav.myOrders"), show: canUseCart },
+    { to: "/wishlist", label: t("nav.wishlist"), show: !!user && hasPermission("wishlist.use") },
+    { to: "/builds", label: t("nav.builds"), show: !!user && hasPermission("wishlist.use") },
     { to: "/admin/products", label: t("nav.products"), show: !!user && hasPermission("products.write") },
     { to: "/admin/orders", label: t("nav.sales"), show: !!user && hasPermission("orders.read.all") },
     {
@@ -134,7 +136,7 @@ export function Layout() {
 
           {/* Desktop nav: con rol Admin son 12 items; si no entran, scrollea. */}
           <nav
-            className="hidden xl:flex items-center gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
+            className="hidden xl:flex items-center gap-0.5 2xl:gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
             aria-label={t("layout.mainNav")}
           >
             {visible.map((item) => (
@@ -143,7 +145,7 @@ export function Layout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `relative shrink-0 whitespace-nowrap px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
+                  `relative shrink-0 whitespace-nowrap px-2 2xl:px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
                     isActive ? "text-neon-cyan" : "text-fg-muted hover:text-fg"
                   }`
                 }

@@ -6,8 +6,41 @@ import type {
   CompatibilityOption,
   CompatibilityRule,
   ComponentType,
+  NegotiateRequest,
+  NegotiateResponse,
+  OptimizeRequest,
+  OptimizeResponse,
   RecommendationsResponse,
 } from "./compatibility.types";
+
+/**
+ * U7 — las N mejores builds exactas (branch and bound, en paralelo).
+ * Errores: 429 (rate limit) y 503 `optimizador_ocupado`.
+ */
+export async function optimizeBuild(req: OptimizeRequest): Promise<OptimizeResponse> {
+  const { data } = await api.post<OptimizeResponse>("/compatibility/optimize", {
+    budget: req.budget,
+    useCase: req.useCase,
+    ownedProductIds: req.ownedProductIds ?? [],
+    top: req.top ?? 3,
+    parallel: req.parallel ?? true,
+  });
+  return data;
+}
+
+/**
+ * U6 — negociacion FIPA entre agentes (comprador + vendedores por tipo).
+ * Un 404 significa que el endpoint todavia no esta desplegado.
+ */
+export async function negotiateBuild(req: NegotiateRequest): Promise<NegotiateResponse> {
+  const { data } = await api.post<NegotiateResponse>("/compatibility/negotiate", {
+    budget: req.budget,
+    useCase: req.useCase,
+    ownedProductIds: req.ownedProductIds ?? [],
+    preferredBrand: req.preferredBrand || undefined,
+  });
+  return data;
+}
 
 /** El backend recibe los ids como CSV (`?cart=43,32`, `?context=43,32`). */
 function csv(ids: readonly number[] | undefined): string | undefined {

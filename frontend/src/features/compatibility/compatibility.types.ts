@@ -151,3 +151,91 @@ export type CompatibilityRule = {
   code: string;
   rule: string;
 };
+
+/* ------------------------------------------------------------------ *
+ * U7 — Optimizador exacto (branch and bound en paralelo).
+ * `POST /api/compatibility/optimize` (shape verificado con curl).
+ * ------------------------------------------------------------------ */
+
+export type OptimizeRequest = {
+  budget: number;
+  useCase: string;
+  ownedProductIds?: number[];
+  /** Cuantas opciones devolver (la UI pide 3). */
+  top?: number;
+  /** Repartir la busqueda en varios workers. */
+  parallel?: boolean;
+};
+
+export type OptimizeOption = {
+  /** 1 = la mejor. */
+  rank: number;
+  /** Utilidad del armado para el caso de uso (mas alto = mejor). */
+  score: number;
+  build: BuildResponse;
+};
+
+export type OptimizeStats = {
+  nodesExplored: number;
+  pruned: number;
+  workers: number;
+  workItems: number;
+  /** Tiempo real de la busqueda (en paralelo si `parallel`). */
+  elapsedMs: number;
+  /** Tiempo de la misma busqueda en un solo hilo (base del speedup). */
+  sequentialMs: number;
+  /** `true` ⇒ se recorrio todo el espacio: el optimo es demostrable. */
+  exhaustive: boolean;
+};
+
+export type OptimizeResponse = {
+  options: OptimizeOption[];
+  /** Score del armado greedy (`/compatibility/build`) para comparar. */
+  greedyScore: number;
+  /** Mejora porcentual de la mejor opcion sobre el greedy. */
+  improvementPct: number;
+  stats: OptimizeStats;
+};
+
+/* ------------------------------------------------------------------ *
+ * U6 — Negociacion multiagente FIPA-ACL (Contract Net).
+ * `POST /api/compatibility/negotiate` (contrato acordado; 404 = no desplegado).
+ * ------------------------------------------------------------------ */
+
+export type FipaPerformative =
+  | "cfp"
+  | "propose"
+  | "refuse"
+  | "accept-proposal"
+  | "reject-proposal"
+  | "inform-done"
+  | "failure";
+
+export type NegotiateRequest = BuildRequest;
+
+export type FipaMessage = {
+  seq: number;
+  performative: FipaPerformative | string;
+  sender: string;
+  receivers: string[];
+  conversationId: string;
+  inReplyTo: string | null;
+  content: string;
+  /** Milisegundos desde el inicio de la negociacion. */
+  atMs: number;
+};
+
+export type NegotiationAgent = {
+  name: string;
+  /** `"buyer"`, `"seller"`… (lo define el backend). */
+  kind: string;
+  componentTypes: (ComponentType | string)[];
+};
+
+export type NegotiateResponse = {
+  build: BuildResponse;
+  transcript: FipaMessage[];
+  rounds: number;
+  agents: NegotiationAgent[];
+  elapsedMs: number;
+};

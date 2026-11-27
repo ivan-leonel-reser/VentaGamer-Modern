@@ -18,7 +18,10 @@
     "maintenance": "Maintenance",
     "config": "Settings",
     "help": "Help",
-    "notFound": "Page not found"
+    "notFound": "Page not found",
+    "wishlist": "Wishlist",
+    "builds": "My builds",
+    "buildDetail": "Saved build"
   },
   "session": {
     "title": "Session",

@@ -11,7 +11,7 @@ export const USER = {
   username: "cliente",
   roleName: "User",
   languageCode: "es",
-  permissions: ["products.read", "cart.use", "orders.read.own", "config.read"],
+  permissions: ["products.read", "cart.use", "orders.read.own", "config.read", "wishlist.use"],
 };
 
 export const PRODUCTS = [
@@ -39,6 +39,12 @@ export type MockState = {
   /** Respuestas forzadas para los proximos checkouts (status HTTP). */
   checkoutFailures: number[];
   orders: Map<number, Record<string, unknown>>;
+  /** Lista de deseos: productId => avisos. */
+  wishlist: Map<number, { notifyPriceDrop: boolean; notifyBackInStock: boolean; targetPrice: number | null }>;
+  /** Armados guardados. */
+  builds: Map<number, { id: number; name: string; items: { productId: number; quantity: number }[] }>;
+  /** Productos que `add-to-cart` de un armado rechaza (exito parcial). */
+  buildCartFailures: number[];
   unhandled: string[];
 };
 
@@ -121,6 +127,9 @@ async function handle(route: Route, request: Request, state: MockState) {
     return product ? json(route, 200, product) : problem(route, 404, "producto_no_encontrado", "No existe");
   }
 
+  const boughtMatch = path.match(/^\/products\/(\d+)\/bought-together$/);
+  if (method === "GET" && boughtMatch) return json(route, 200, { productId: Number(boughtMatch[1]), basedOnOrders: 0, items: [] });
+
   // --- todo lo demas requiere sesion ---
   const authHeader = request.headers()["authorization"];
   if (!authHeader) return problem(route, 401, "no_autenticado", "Iniciá sesión");
@@ -130,6 +139,9 @@ async function handle(route: Route, request: Request, state: MockState) {
   if (key === "GET /ai/status") return json(route, 200, { available: false });
   if (key === "GET /ai/conversations") return json(route, 200, []);
   if (key === "GET /orders/mine") return json(route, 200, [], { "X-Total-Count": "0" });
+
+  const wishlistOrBuild = await handleWishlistAndBuilds(route, request, state, method, path);
+  if (wishlistOrBuild !== null) return wishlistOrBuild;
 
   if (key === "GET /cart") return json(route, 200, cartBody(state));
   if (key === "POST /cart/items") {
@@ -180,6 +192,134 @@ async function handle(route: Route, request: Request, state: MockState) {
   return problem(route, 404, "no_mockeado", `Sin mock: ${key}`);
 }
 
+function buildDetail(state: MockState, id: number) {
+  const build = state.builds.get(id)!;
+  const items = build.items.map(({ productId, quantity }) => {
+    const product = PRODUCTS.find((p) => p.id === productId)!;
+    return {
+      productId,
+      title: product.title,
+      category: product.category,
+      unitPrice: product.price,
+      quantity,
+      lineTotal: Number((product.price * quantity).toFixed(2)),
+      isAvailable: product.stock > 0,
+    };
+  });
+  const total = Number(items.reduce((s, i) => s + i.lineTotal, 0).toFixed(2));
+  const now = new Date().toISOString();
+  return {
+    id,
+    name: build.name,
+    createdAtUtc: now,
+    updatedAtUtc: now,
+    items,
+    total,
+    check: {
+      isCompatible: true,
+      violations: [],
+      warnings: [],
+      conflicts: [],
+      missingTypes: [],
+      items: [],
+      total,
+      estimatedWatts: 0,
+      recommendedPsuWatts: 0,
+      profile: null,
+      summary: "Sin componentes de PC: no hay reglas que evaluar",
+    },
+  };
+}
+
+/** `/wishlist` y `/builds` (devuelve `null` si la ruta no es de estos modulos). */
+async function handleWishlistAndBuilds(route: Route, request: Request, state: MockState, method: string, path: string) {
+  if (method === "GET" && path === "/wishlist") {
+    const items = [...state.wishlist.entries()].map(([productId, watch]) => {
+      const p = PRODUCTS.find((x) => x.id === productId)!;
+      return { productId, title: p.title, category: p.category, imageUrl: null, price: p.price, stock: p.stock, isActive: true, ...watch, addedAtUtc: "2026-11-20T15:00:00Z" };
+    });
+    return json(route, 200, items);
+  }
+  const wishMatch = path.match(/^\/wishlist\/(\d+)$/);
+  if (wishMatch) {
+    const productId = Number(wishMatch[1]);
+    if (method === "DELETE") {
+      state.wishlist.delete(productId);
+      return route.fulfill({ status: 204 });
+    }
+    if (method === "PUT") {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const existed = state.wishlist.has(productId);
+      const prev = state.wishlist.get(productId) ?? { notifyPriceDrop: true, notifyBackInStock: true, targetPrice: null };
+      state.wishlist.set(productId, {
+        notifyPriceDrop: (body.notifyPriceDrop as boolean | undefined) ?? prev.notifyPriceDrop,
+        notifyBackInStock: (body.notifyBackInStock as boolean | undefined) ?? prev.notifyBackInStock,
+        targetPrice: body.targetPrice === undefined ? prev.targetPrice : (body.targetPrice as number | null),
+      });
+      return route.fulfill({ status: existed ? 200 : 201 });
+    }
+  }
+
+  if (path === "/builds" && method === "GET") {
+    return json(
+      route,
+      200,
+      [...state.builds.keys()].map((id) => {
+        const d = buildDetail(state, id);
+        return { id, name: d.name, units: d.items.reduce((s, i) => s + i.quantity, 0), total: d.total, updatedAtUtc: d.updatedAtUtc };
+      })
+    );
+  }
+  if (path === "/builds" && method === "POST") {
+    const body = request.postDataJSON() as { name: string; items: { productId: number; quantity: number }[] };
+    if (!body.items?.length) return problem(route, 400, "armado_invalido", "Armado vacío");
+    const id = 900 + state.builds.size + 1;
+    state.builds.set(id, { id, name: body.name, items: body.items });
+    return json(route, 201, buildDetail(state, id));
+  }
+  const buildMatch = path.match(/^\/builds\/(\d+)(\/add-to-cart)?$/);
+  if (buildMatch) {
+    const id = Number(buildMatch[1]);
+    const build = state.builds.get(id);
+    if (!build) return problem(route, 404, "armado_no_encontrado", "No existe");
+    if (buildMatch[2] && method === "POST") {
+      const added: number[] = [];
+      const failed: { productId: number; error: string; message: string }[] = [];
+      for (const item of build.items) {
+        if (state.buildCartFailures.includes(item.productId)) {
+          failed.push({ productId: item.productId, error: "stock_insuficiente", message: "No hay stock suficiente" });
+          continue;
+        }
+        const p = PRODUCTS.find((x) => x.id === item.productId)!;
+        state.cart.push({
+          cartItemId: item.productId * 100,
+          productId: item.productId,
+          productTitle: p.title,
+          category: p.category,
+          imageUrl: null,
+          unitPrice: p.price,
+          quantity: item.quantity,
+          lineTotal: Number((p.price * item.quantity).toFixed(2)),
+          isAvailable: true,
+        });
+        added.push(item.productId);
+      }
+      return json(route, 200, { cart: cartBody(state), added, failed });
+    }
+    if (method === "GET") return json(route, 200, buildDetail(state, id));
+    if (method === "PUT") {
+      const body = request.postDataJSON() as { name: string; items: { productId: number; quantity: number }[] };
+      state.builds.set(id, { id, name: body.name, items: body.items });
+      return json(route, 200, buildDetail(state, id));
+    }
+    if (method === "DELETE") {
+      state.builds.delete(id);
+      return route.fulfill({ status: 204 });
+    }
+  }
+  return null;
+}
+
 export async function mockApi(page: Page, initial: Partial<MockState> = {}): Promise<MockState> {
   const state: MockState = {
     loggedIn: false,
@@ -187,6 +327,9 @@ export async function mockApi(page: Page, initial: Partial<MockState> = {}): Pro
     checkoutRequests: [],
     checkoutFailures: [],
     orders: new Map(),
+    wishlist: new Map(),
+    builds: new Map(),
+    buildCartFailures: [],
     unhandled: [],
     ...initial,
   };

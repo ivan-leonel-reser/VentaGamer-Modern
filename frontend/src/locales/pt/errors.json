@@ -55,6 +55,12 @@
     "armado_muy_grande": "A montagem tem peças demais para analisar de uma vez.",
     "ia_tiempo_agotado": "O assistente demorou demais para responder. Tente uma pergunta mais curta.",
     "conversacion_no_encontrada": "A conversa não existe ou não é sua. Comece uma nova.",
-    "sesion_revocada": "Sua sessão foi encerrada. Entre novamente."
+    "sesion_revocada": "Sua sessão foi encerrada. Entre novamente.",
+    "productos_invalidos": "Algum dos produtos não existe mais ou não está disponível.",
+    "armado_invalido": "A montagem não é válida: confira o nome e as quantidades.",
+    "demasiados_armados": "Você chegou ao máximo de montagens salvas. Apague alguma para salvar outra.",
+    "optimizador_ocupado": "O otimizador está ocupado com outras buscas. Tente de novo em alguns segundos.",
+    "accion_no_pendiente": "Essa proposta não está mais pendente: foi confirmada, rejeitada ou venceu.",
+    "accion_no_encontrada": "A proposta não existe mais."
   }
 }
