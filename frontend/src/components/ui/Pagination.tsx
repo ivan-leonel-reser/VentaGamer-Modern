@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "./Button";
 
 type Props = {
@@ -13,10 +14,7 @@ type Props = {
   label?: string;
 };
 
-/**
- * Paginador unico del proyecto (antes estaba copiado en Catalog,
- * AdminProducts y Audit con el mismo markup).
- */
+/** Paginador unico del proyecto. */
 export function Pagination({
   page,
   totalPages,
@@ -24,8 +22,9 @@ export function Pagination({
   hideWhenSingle = true,
   disabled = false,
   className = "",
-  label = "Paginación",
+  label,
 }: Props) {
+  const { t } = useTranslation();
   if (hideWhenSingle && totalPages <= 1) return null;
 
   const safeTotal = Math.max(1, totalPages);
@@ -34,32 +33,29 @@ export function Pagination({
 
   return (
     <nav
-      aria-label={label}
+      aria-label={label ?? t("common.pagination.label")}
       className={`flex items-center justify-center gap-3 pt-2 font-mono text-xs uppercase tracking-widest2 ${className}`}
     >
       <Button
         variant="ghost"
         size="sm"
-        type="button"
         onClick={() => onPageChange(Math.max(1, page - 1))}
         disabled={disabled || atStart}
-        aria-label="Página anterior"
+        aria-label={t("common.pagination.previousAria")}
       >
-        ← prev
+        <span aria-hidden>←</span> {t("common.pagination.previous")}
       </Button>
-      <span className="text-neon-cyan" aria-live="polite">
-        PAGE {page.toString().padStart(2, "0")} /{" "}
-        {safeTotal.toString().padStart(2, "0")}
+      <span className="text-neon-cyan" aria-live="polite" aria-atomic="true">
+        {t("common.pagination.status", { page, total: safeTotal })}
       </span>
       <Button
         variant="ghost"
         size="sm"
-        type="button"
         onClick={() => onPageChange(Math.min(safeTotal, page + 1))}
         disabled={disabled || atEnd}
-        aria-label="Página siguiente"
+        aria-label={t("common.pagination.nextAria")}
       >
-        next →
+        {t("common.pagination.next")} <span aria-hidden>→</span>
       </Button>
     </nav>
   );

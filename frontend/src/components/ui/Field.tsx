@@ -1,11 +1,13 @@
 import { cloneElement, isValidElement, useId } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 /** Props que `Field` inyecta al control (id + wiring de a11y). */
 export type FieldControlProps = {
   id: string;
   "aria-invalid"?: true;
   "aria-describedby"?: string;
+  "aria-required"?: true;
 };
 
 type Props = {
@@ -28,6 +30,9 @@ type Props = {
  * Label + control + hint + error, con la semantica correcta:
  * `<label htmlFor>` apuntando al control, `aria-invalid`,
  * `aria-describedby` hacia hint/error y `role="alert"` en el error.
+ *
+ * El hint va FUERA del `<label>`: adentro pasaba a formar parte del nombre
+ * accesible del control y el lector lo leia dos veces.
  */
 export function Field({
   label,
@@ -38,6 +43,7 @@ export function Field({
   className = "",
   children,
 }: Props) {
+  const { t } = useTranslation();
   const generatedId = useId();
   const controlId = htmlFor ?? `field-${generatedId}`;
   const hintId = hint ? `${controlId}-hint` : undefined;
@@ -48,6 +54,7 @@ export function Field({
     id: controlId,
     ...(error ? { "aria-invalid": true as const } : {}),
     ...(describedBy ? { "aria-describedby": describedBy } : {}),
+    ...(required ? { "aria-required": true as const } : {}),
   };
 
   let renderedControl: ReactNode;
@@ -66,29 +73,30 @@ export function Field({
 
   return (
     <div className={className}>
-      <label htmlFor={controlId} className="label flex items-center justify-between gap-3">
-        <span>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={controlId} className="label">
           {label}
           {required && (
             <span className="text-neon-magenta ml-1" aria-hidden>
               *
             </span>
           )}
-          {required && <span className="sr-only"> (obligatorio)</span>}
-        </span>
+          {required && <span className="sr-only"> {t("common.required")}</span>}
+        </label>
         {hint && (
           <span
             id={hintId}
-            className="text-fg-muted text-[0.65rem] tracking-normal normal-case font-normal"
+            className="text-fg-muted text-[0.7rem] tracking-normal normal-case font-normal mb-[0.4rem]"
           >
             {hint}
           </span>
         )}
-      </label>
+      </div>
       {renderedControl}
       {error && (
         <p id={errorId} role="alert" className="mt-1 text-xs font-mono text-neon-red">
-          &gt; {error}
+          <span aria-hidden>&gt; </span>
+          {error}
         </p>
       )}
     </div>

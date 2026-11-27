@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
-import { useDialogA11y } from "./Modal";
+import { useTranslation } from "react-i18next";
+import { useDialogA11y } from "./useDialogA11y";
 
 type Props = {
   open: boolean;
@@ -22,14 +23,14 @@ const FALLBACK_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
     </defs>
     <rect width="100%" height="100%" fill="url(#g)"/>
     <rect width="100%" height="100%" fill="url(#grid)"/>
-    <g transform="translate(400 280)" text-anchor="middle" font-family="Orbitron, monospace" fill="#00f0ff">
+    <g transform="translate(400 300)" text-anchor="middle" font-family="Orbitron, monospace" fill="#00f0ff">
       <text font-size="80" font-weight="800" letter-spacing="8">VG</text>
-      <text y="60" font-size="22" fill="#8a96c5" letter-spacing="6">// IMG_NOT_FOUND</text>
     </g>
   </svg>`
 )}`;
 
 export function Lightbox({ open, src, alt, caption, onClose }: Props) {
+  const { t } = useTranslation();
   // Guardamos QUE src fallo (en vez de un boolean + efecto de reset):
   // al cambiar de imagen el estado deja de aplicar solo.
   const [erroredSrc, setErroredSrc] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function Lightbox({ open, src, alt, caption, onClose }: Props) {
 
   if (!open || !src) return null;
 
-  const label = caption ?? alt ?? "Vista ampliada de la imagen";
+  const label = caption ?? alt ?? t("common.lightbox.label");
 
   return (
     <div
@@ -58,7 +59,7 @@ export function Lightbox({ open, src, alt, caption, onClose }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative max-w-[92vw] max-h-[88vh] panel corners panel-glow outline-none cursor-default"
+        className="relative max-w-[92vw] max-h-[88dvh] panel corners panel-glow outline-none cursor-default"
         style={{ padding: 0 }}
       >
         <span id={titleId} className="sr-only">
@@ -69,29 +70,20 @@ export function Lightbox({ open, src, alt, caption, onClose }: Props) {
           ref={closeRef}
           type="button"
           onClick={onClose}
-          className="absolute -top-9 right-0 font-mono text-xs uppercase tracking-widest2 text-fg-muted hover:text-neon-cyan z-10"
-          aria-label="Cerrar vista ampliada"
+          className="absolute -top-9 right-0 min-h-[24px] font-mono text-xs uppercase tracking-widest2 text-fg-muted hover:text-neon-cyan z-10"
+          aria-label={t("common.lightbox.close")}
         >
-          [ESC] ✕
+          <span aria-hidden>[ESC] ✕</span>
         </button>
 
-        <div
-          aria-hidden
-          className="absolute -top-3 left-4 font-mono text-[0.6rem] uppercase tracking-widest2 text-neon-cyan bg-ink-900 px-2 py-0.5 z-10"
-        >
-          ZOOM_VIEW · 1.00x
-        </div>
         <img
           src={errored ? FALLBACK_SVG : src}
-          alt={alt ?? ""}
+          alt={errored ? t("common.imageUnavailable") : (alt ?? "")}
           onError={() => setErroredSrc(src)}
-          className="block max-w-[92vw] max-h-[80vh] w-auto h-auto object-contain"
+          className="block max-w-[92vw] max-h-[80dvh] w-auto h-auto object-contain"
         />
         {caption && (
           <div className="px-4 py-3 border-t border-line bg-ink-900/60">
-            <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-fg-dim">
-              CAPTION
-            </div>
             <div className="font-display font-semibold text-neon-cyan">{caption}</div>
           </div>
         )}

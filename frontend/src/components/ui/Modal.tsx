@@ -1,84 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
-
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "textarea:not([disabled])",
-  "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
-
-function focusableInside(container: HTMLElement | null): HTMLElement[] {
-  if (!container) return [];
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.getClientRects().length > 0
-  );
-}
-
-/**
- * Semantica de dialogo para overlays (Modal, Lightbox, ConfirmDialog):
- * - foco inicial adentro
- * - trap de Tab / Shift+Tab
- * - ESC cierra
- * - scroll del body bloqueado
- * - devolucion del foco al elemento que abrio el dialogo
- */
-export function useDialogA11y(
-  open: boolean,
-  onClose: () => void,
-  containerRef: RefObject<HTMLElement | null>,
-  initialFocusRef?: RefObject<HTMLElement | null>
-) {
-  useEffect(() => {
-    if (!open) return;
-
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const container = containerRef.current;
-
-    const initial =
-      initialFocusRef?.current ?? focusableInside(container)[0] ?? container;
-    initial?.focus({ preventScroll: true });
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-
-      const focusables = focusableInside(containerRef.current);
-      if (focusables.length === 0) {
-        event.preventDefault();
-        containerRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-
-      if (event.shiftKey && (active === first || !containerRef.current?.contains(active))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", onKeyDown, true);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", onKeyDown, true);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus?.({ preventScroll: true });
-    };
-  }, [open, onClose, containerRef, initialFocusRef]);
-}
+import { useTranslation } from "react-i18next";
+import { ErrorBanner } from "./ErrorBanner";
+import { useDialogA11y } from "./useDialogA11y";
 
 type Props = {
   open: boolean;
@@ -93,6 +17,15 @@ type Props = {
   closeOnBackdrop?: boolean;
   /** Acento del titulo. */
   accent?: "cyan" | "magenta" | "red";
+  /**
+   * Error de la operacion del dialogo (mutacion fallida). Se muestra DENTRO
+   * del modal, arriba del contenido: antes los errores quedaban detras del
+   * overlay y el usuario no veia por que no pasaba nada. Acepta texto o el
+   * error crudo (se formatea con `toApiError`).
+   */
+  error?: unknown;
+  /** Si se pasa, el banner de error tiene boton para descartarlo. */
+  onDismissError?: () => void;
 };
 
 const accentClass: Record<NonNullable<Props["accent"]>, string> = {
@@ -111,13 +44,18 @@ export function Modal({
   initialFocusRef,
   closeOnBackdrop = true,
   accent = "cyan",
+  error,
+  onDismissError,
 }: Props) {
+  const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = `modal-title-${useId()}`;
 
   useDialogA11y(open, onClose, panelRef, initialFocusRef);
 
   if (!open) return null;
+
+  const hasError = error !== undefined && error !== null && error !== false && error !== "";
 
   return (
     <div
@@ -134,7 +72,7 @@ export function Modal({
         tabIndex={-1}
         className={`panel corners panel-glow w-full ${
           size === "lg" ? "max-w-3xl" : "max-w-xl"
-        } max-h-[90vh] flex flex-col outline-none`}
+        } max-h-[90dvh] flex flex-col outline-none`}
       >
         <header className="px-6 py-4 border-b border-line flex items-center justify-between gap-4">
           <h2 id={titleId} className={`h-display text-lg ${accentClass[accent]}`}>
@@ -143,13 +81,22 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="text-fg-muted hover:text-neon-magenta font-mono text-sm shrink-0"
-            aria-label="Cerrar"
+            className="min-h-[24px] text-fg-muted hover:text-neon-magenta font-mono text-sm shrink-0"
+            aria-label={t("common.close")}
           >
-            [ESC] ✕
+            <span aria-hidden>[ESC] ✕</span>
           </button>
         </header>
-        <div className="px-6 py-5 overflow-y-auto flex-1">{children}</div>
+        <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4">
+          {hasError && (
+            <ErrorBanner
+              message={typeof error === "string" ? error : undefined}
+              error={typeof error === "string" ? undefined : error}
+              onDismiss={onDismissError}
+            />
+          )}
+          <div>{children}</div>
+        </div>
         {footer && (
           <footer className="px-6 py-4 border-t border-line flex flex-wrap justify-end gap-2 bg-ink-900/60">
             {footer}
