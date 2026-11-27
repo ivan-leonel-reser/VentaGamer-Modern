@@ -6,6 +6,7 @@ import { login } from "../features/auth/auth.api";
 import { useAuthStore } from "../features/auth/auth.store";
 import { startSession } from "../features/auth/session";
 import { toApiError } from "../lib/errors";
+import { safeReturnTo } from "../lib/safeReturnTo";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Field } from "../components/ui/Field";
@@ -22,15 +23,6 @@ const DEMO_USERS = [
   { username: "webmaster", password: "WebMaster123!", role: "WEBMASTER" },
   { username: "tester", password: "Tester123!", role: "TESTER" },
 ];
-
-/** Solo aceptamos rutas internas: `?return=https://evil.com` no redirige afuera. */
-export function safeReturnTo(raw: string | null): string {
-  if (!raw) return "/";
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  // Volver a /login despues de loguearse dejaria al usuario en un loop.
-  if (raw === "/login" || raw.startsWith("/login?")) return "/";
-  return raw;
-}
 
 export function LoginPage() {
   const { t } = useTranslation();

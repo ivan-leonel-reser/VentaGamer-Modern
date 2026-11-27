@@ -655,3 +655,69 @@ html[data-reduce-motion="true"] *::after {
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
 }
+
+/* ----- Markdown del asistente (B3) -----
+   No hay @tailwindcss/typography: `prose` era un no-op y las listas,
+   tablas y bloques de codigo del bot salian sin formato. */
+.chat-md > * + * {
+  margin-top: 0.5rem;
+}
+.chat-md ul,
+.chat-md ol {
+  padding-left: 1.25rem;
+}
+.chat-md ul {
+  list-style: disc;
+}
+.chat-md ol {
+  list-style: decimal;
+}
+.chat-md li + li {
+  margin-top: 0.25rem;
+}
+.chat-md strong {
+  font-weight: 700;
+  color: var(--fg);
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3,
+.chat-md h4 {
+  font-family: theme("fontFamily.display");
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+.chat-md code {
+  font-family: theme("fontFamily.mono");
+  font-size: 0.85em;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 0.35);
+}
+.chat-md pre {
+  overflow-x: auto;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background: rgb(0 0 0 / 0.45);
+}
+.chat-md pre code {
+  padding: 0;
+  background: transparent;
+}
+.chat-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.chat-md th,
+.chat-md td {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+.chat-md blockquote {
+  border-left: 2px solid rgb(var(--neon-cyan-rgb) / 0.6);
+  padding-left: 0.75rem;
+  color: var(--fg-muted);
+}

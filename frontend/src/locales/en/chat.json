@@ -1,0 +1,38 @@
+{
+  "open": "Open the GG assistant",
+  "close": "Close the assistant",
+  "fabHint": "GG assistant",
+  "title": "GG · Assistant",
+  "newConversation": "New",
+  "historyLabel": "Conversation with the assistant",
+  "unavailableTitle": "The assistant is unavailable",
+  "unavailableDescription": "The AI model isn't responding right now. We'll keep retrying every few seconds.",
+  "configureLink": "Check the assistant settings",
+  "emptyTitle": "How can I help?",
+  "emptyHint": "Try “build me a 1500-dollar gaming PC”, “which motherboards fit a Ryzen 7 7700X?” or “my orders”.",
+  "inputLabel": "Message for the assistant",
+  "placeholder": "Type your question…",
+  "placeholderOffline": "Waiting for the assistant…",
+  "send": "Send message",
+  "you": "You",
+  "assistant": "GG",
+  "typing": "typing",
+  "sending": "sending",
+  "failed": "Not sent.",
+  "discard": "Discard",
+  "status": {
+    "online": "Online",
+    "modelOffline": "Model unavailable",
+    "connecting": "Connecting…",
+    "reconnecting": "Reconnecting…",
+    "disconnected": "Offline",
+    "reconnect": "Reconnect"
+  },
+  "errors": {
+    "generic": "The assistant couldn't answer. Please try again.",
+    "connectionLost": "The connection dropped while it was answering. Retry the message.",
+    "notConnected": "There's no connection to the assistant. Your message was kept so you can retry it.",
+    "sendFailed": "We couldn't send the message. You can retry it.",
+    "createFailed": "A new conversation couldn't be started"
+  }
+}
