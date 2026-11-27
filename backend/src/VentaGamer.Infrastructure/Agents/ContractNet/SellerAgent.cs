@@ -141,7 +141,8 @@ public sealed class SellerAgent : Agent
         if (ofType.Count == 0) return $"No vendo {SpecMapper.Label(type)}";
 
         var compatible = Compatible(call, type);
-        if (compatible.Count == 0) return $"Ninguno de mis {ofType.Count} {SpecMapper.Label(type)} es compatible con el armado";
+        if (compatible.Count == 0)
+            return $"No tengo {SpecMapper.Label(type)} compatible con el armado (revise {ofType.Count} en stock)";
 
         var cheapest = compatible.Min(p => p.Price);
         return $"Lo mas barato compatible que tengo sale {cheapest:0.00} y quedan {call.Remaining:0.00}";
