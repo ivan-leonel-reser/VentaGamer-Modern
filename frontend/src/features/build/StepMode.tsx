@@ -8,6 +8,7 @@ import { Panel } from "../../components/ui/Panel";
 import { Spinner } from "../../components/ui/Spinner";
 import { formatNumber, formatPrice } from "../../lib/format";
 import { queryKeys } from "../../lib/queryKeys";
+import { SaveBuildButton } from "../builds/SaveBuildButton";
 import { useAddManyToCart } from "../cart/useAddToCart";
 import { checkBuild, getCandidates } from "../compatibility/compatibility.api";
 import type { ComponentType } from "../compatibility/compatibility.types";
@@ -240,6 +241,10 @@ export function StepMode({ params, setParam }: BuildModeProps) {
                   <Button variant="ghost" onClick={reset}>
                     <span aria-hidden>↻</span> {t("build.steps.restart")}
                   </Button>
+                  <SaveBuildButton
+                    items={(check?.items ?? []).map((item) => ({ productId: item.productId, quantity: 1 }))}
+                    defaultName={t("build.modeSteps")}
+                  />
                   <Button
                     variant="magenta"
                     loading={isPending}

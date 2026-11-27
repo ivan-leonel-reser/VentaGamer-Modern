@@ -25,6 +25,19 @@ export const queryKeys = {
     detail: (id: number) => ["products", "detail", id] as const,
     categories: () => ["products", "categories"] as const,
     admin: (params: ProductListParams) => ["products", "admin", params] as const,
+    boughtTogether: (id: number, take: number) => ["products", "bought-together", id, take] as const,
+  },
+
+  /** Lista de deseos del usuario (`wishlist.use`). */
+  wishlist: {
+    all: () => ["wishlist"] as const,
+  },
+
+  /** Armados guardados (`wishlist.use`). Sin id = prefijo de todo. */
+  builds: {
+    all: () => ["builds"] as const,
+    list: () => ["builds", "list"] as const,
+    detail: (id: number) => ["builds", "detail", id] as const,
   },
 
   orders: {
@@ -61,12 +74,16 @@ export const queryKeys = {
     conversations: () => ["ai", "conversations"] as const,
     messages: (conversationId: number | null) => ["ai", "messages", conversationId] as const,
     config: () => ["ai", "config"] as const,
+    /** Propuestas del asistente pendientes de confirmar (human-in-the-loop). */
+    actions: () => ["ai", "actions"] as const,
   },
 
   admin: {
     roles: () => ["admin", "roles"] as const,
     permissions: () => ["admin", "permissions"] as const,
-    users: () => ["admin", "users"] as const,
+    /** Sin params = prefijo de todas las paginas/busquedas (para invalidar). */
+    users: (params?: { search?: string; page?: number; pageSize?: number }) =>
+      params === undefined ? (["admin", "users"] as const) : (["admin", "users", params] as const),
   },
 
   audit: {

@@ -18,7 +18,10 @@
     "maintenance": "Manutenção",
     "config": "Configurações",
     "help": "Ajuda",
-    "notFound": "Página não encontrada"
+    "notFound": "Página não encontrada",
+    "wishlist": "Lista de desejos",
+    "builds": "Minhas montagens",
+    "buildDetail": "Montagem salva"
   },
   "session": {
     "title": "Sessão",

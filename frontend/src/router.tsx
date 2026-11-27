@@ -90,6 +90,28 @@ export const routes: RouteObject[] = [
                 handle: title("titles.cart"),
               },
               {
+                path: "wishlist",
+                lazy: lazyPage(() => import("./routes/WishlistPage").then((m) => m.WishlistPage), {
+                  anyOf: ["wishlist.use"],
+                }),
+                handle: title("titles.wishlist"),
+              },
+              {
+                path: "builds",
+                lazy: lazyPage(() => import("./routes/SavedBuildsPage").then((m) => m.SavedBuildsPage), {
+                  anyOf: ["wishlist.use"],
+                }),
+                handle: title("titles.builds"),
+              },
+              {
+                path: "builds/:id",
+                lazy: lazyPage(
+                  () => import("./routes/SavedBuildDetailPage").then((m) => m.SavedBuildDetailPage),
+                  { anyOf: ["wishlist.use"] }
+                ),
+                handle: title("titles.buildDetail"),
+              },
+              {
                 path: "orders",
                 lazy: lazyPage(() => import("./routes/MyOrdersPage").then((m) => m.MyOrdersPage), true),
                 handle: title("titles.orders"),

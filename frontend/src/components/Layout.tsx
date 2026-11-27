@@ -74,6 +74,8 @@ export function Layout() {
     { to: "/build", label: t("nav.build"), show: true },
     { to: "/cart", label: t("nav.cart"), show: canUseCart, badge: cartCount },
     { to: "/orders", label: t("nav.myOrders"), show: canUseCart },
+    { to: "/wishlist", label: t("nav.wishlist"), show: !!user && hasPermission("wishlist.use") },
+    { to: "/builds", label: t("nav.builds"), show: !!user && hasPermission("wishlist.use") },
     { to: "/admin/products", label: t("nav.products"), show: !!user && hasPermission("products.write") },
     { to: "/admin/orders", label: t("nav.sales"), show: !!user && hasPermission("orders.read.all") },
     {
