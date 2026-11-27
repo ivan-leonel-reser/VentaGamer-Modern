@@ -216,10 +216,11 @@ using (var scope = app.Services.CreateScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
     var hasher = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.IPasswordHasher<VentaGamer.Domain.Entities.AppUser>>();
 
-    // Los usuarios demo (con passwords conocidas) solo existen en Development (M-6).
+    // Los usuarios demo (con passwords conocidas) solo existen en Development (M-6), salvo que se
+    // pidan explicitamente con Seed:DemoUsers=true (entrega academica / demo local con Docker).
     await DbSeeder.SeedAsync(
         db, logger, hasher,
-        seedDemoUsers: app.Environment.IsDevelopment(),
+        seedDemoUsers: app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Seed:DemoUsers"),
         adminPassword: builder.Configuration["Seed:AdminPassword"]);
 }
 

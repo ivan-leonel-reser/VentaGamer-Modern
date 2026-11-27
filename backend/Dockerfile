@@ -7,7 +7,9 @@ COPY src/VentaGamer.Application/*.csproj src/VentaGamer.Application/
 COPY src/VentaGamer.Infrastructure/*.csproj src/VentaGamer.Infrastructure/
 COPY src/VentaGamer.Api/*.csproj src/VentaGamer.Api/
 
-RUN dotnet restore VentaGamer.sln
+# Se restaura la API (no el .sln): la solucion tambien referencia tests, benchmarks y herramientas
+# que no entran en la imagen, y restaurarla daba "project file not found".
+RUN dotnet restore src/VentaGamer.Api/VentaGamer.Api.csproj
 
 COPY src/ src/
 RUN dotnet publish src/VentaGamer.Api/VentaGamer.Api.csproj -c Release -o /app /p:UseAppHost=false

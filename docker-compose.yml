@@ -76,6 +76,9 @@ services:
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY es requerido - generar con: openssl rand -base64 48}"
       Jwt__AccessTokenMinutes: "30"
       Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD es requerido - password inicial del usuario admin}"
+      # Usuarios demo con passwords conocidas (cliente, juan, webmaster, tester, partner). Solo para
+      # demos locales: levantar.sh / levantar.ps1 lo ponen en true; en un servidor real, false.
+      Seed__DemoUsers: "${SEED_DEMO_USERS:-false}"
       # Sello HMAC de las filas criticas (pedidos). Sin clave la API no arranca: no hay default.
       Maintenance__HmacKey: "${MAINTENANCE_HMAC_KEY:?MAINTENANCE_HMAC_KEY es requerido - generar con: openssl rand -base64 48}"
       Cors__AllowedOrigins__0: "${FRONTEND_ORIGIN:-http://localhost:8080}"
