@@ -1,0 +1,346 @@
+<h2 class="no-num">N02.4 – CUN003 – Confirmar la compra</h2>
+
+<h3 class="no-num">N02.4.1 – Especificación de caso de uso “CUN003 – Confirmar la compra”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN003 – Confirmar la compra</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente confirma la compra del contenido de su carrito. El sistema crea el pedido en una única transacción que descuenta el stock de forma condicional, sella el pedido con un HMAC-SHA256, vacía el carrito y deja los eventos de integración en el outbox. La operación es idempotente: repetir la misma petición nunca genera un segundo pedido.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>Sistema (<code>OutboxDispatcher</code>, que entrega los eventos <code>order.placed.v1</code> y <code>stock.changed.v1</code> a sus manejadores: avisos al cliente, stock en vivo y agente vigía).</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>cart.use</code>. El carrito del usuario tiene al menos un ítem.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Incluye a “CUN002 – Gestionar el carrito” (se compra el carrito vigente y se lo vacía). Se extiende con “CUN005 – Descargar el comprobante PDF” una vez creado el pedido.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente presiona “Confirmar compra” en la pantalla del carrito.</li>
+<li>La SPA calcula la firma del carrito (producto, cantidad y precio de cada ítem) y genera una <code>Idempotency-Key</code> para ese intento, que guarda en <code>sessionStorage</code> (<code>checkoutAttempt.ts</code>).</li>
+<li>La SPA envía <code>POST /api/orders/checkout</code> con el encabezado <code>Idempotency-Key</code>.</li>
+<li>El sistema valida el formato de la clave (8 a 64 caracteres <code>[A-Za-z0-9_-]</code>) y busca si ese usuario ya tiene un pedido con esa clave; no lo tiene.</li>
+<li>El sistema abre una transacción <code>READ COMMITTED</code> dentro de la estrategia de reintentos y toma el bloqueo exclusivo de checkout con <code>sp_getapplock</code> sobre <code>vg:checkout:{userId}</code> con <code>@LockTimeout = 0</code>, y luego el bloqueo del carrito <code>vg:cart:{userId}</code>.</li>
+<li>Dentro del bloqueo, el sistema vuelve a buscar la clave (otra petición pudo terminar recién) y lee el carrito con sus productos.</li>
+<li>El sistema verifica que todos los productos sigan activos.</li>
+<li>Por cada ítem, en orden de <code>ProductId</code>, el sistema descuenta el stock con un <code>UPDATE Products SET Stock = Stock - @qty WHERE Id = @id AND IsActive = 1 AND Stock &gt;= @qty</code> y controla las filas afectadas.</li>
+<li>El sistema crea el <code>Order</code> con sus <code>OrderItem</code> (título y precio unitario congelados), número <code>VG-aaaammddhhmmss-XXXXXX</code>, estado <code>Placed</code> y la primera fila del historial (“Compra confirmada”).</li>
+<li>El sistema sella el pedido: calcula el HMAC-SHA256 versión 2 sobre la cabecera, el estado y los ítems (<code>Order.IntegrityPayload</code>) y lo guarda en <code>RowHmac</code>.</li>
+<li>El sistema borra los ítems del carrito, registra la traza de stock en <code>AuditLogs</code> y guarda.</li>
+<li>En la misma transacción agrega al outbox los mensajes <code>order.placed.v1</code> (pedido, total y líneas) y <code>stock.changed.v1</code> (nuevo stock de cada producto), guarda y confirma.</li>
+<li>El sistema responde <code>201 Created</code> con <code>Location</code>, <code>ETag</code> (la <code>rowversion</code> del pedido) y el <code>OrderDto</code> con sus enlaces <code>_links</code>; la SPA navega al detalle del pedido.</li>
+<li>Fuera de la petición, el <code>OutboxDispatcher</code> entrega los eventos: se crea el aviso del pedido para el cliente, se difunde el nuevo stock por <code>/hubs/live</code> (<code>stockChanged</code>) y el agente vigía evalúa las listas de deseos.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>4.1. Ya existe un pedido del usuario con esa <code>Idempotency-Key</code> (el primer intento llegó pero se perdió la respuesta): el sistema no toca el carrito, devuelve el pedido existente con el encabezado <code>Idempotent-Replayed: true</code> y la SPA lo muestra como una compra ya realizada.</p>
+<p>4.2. La petición no trae <code>Idempotency-Key</code>: el checkout se procesa igual, protegido solo por el bloqueo; si la estrategia de reintentos repite el intento, el sistema busca un pedido del usuario creado en los últimos segundos para no duplicarlo.</p>
+<p>6.1. Otra petición con la misma clave terminó mientras esta esperaba el bloqueo del carrito: el sistema devuelve ese pedido como repetición.</p>
+<p>13.1. Se perdió la confirmación del <code>COMMIT</code> y la estrategia de reintentos vuelve a ejecutar el bloque: en el segundo intento el sistema limpia el <code>ChangeTracker</code>, encuentra el pedido ya creado y lo devuelve en lugar de fallar con <code>carrito_vacio</code>.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>4.3. La clave no cumple el formato: 400 con el código <code>idempotency_key_invalida</code>.</p>
+<p>5.1. Ya hay otro checkout del mismo usuario en curso (doble clic, dos pestañas): <code>sp_getapplock</code> no concede el bloqueo y el sistema responde 409 con el código <code>checkout_en_curso</code> (“Ya hay una compra en proceso”). La SPA conserva la clave y permite reintentar.</p>
+<p>6.2. El carrito no existe o está vacío: 400 con el código <code>carrito_vacio</code>.</p>
+<p>7.1. Algún producto fue dado de baja: 409 con el código <code>productos_no_disponibles</code> y la lista de títulos; se revierte la transacción.</p>
+<p>8.1. Algún <code>UPDATE</code> condicional no afectó filas (otro cliente compró las últimas unidades): 409 con el código <code>stock_insuficiente</code> y la lista de productos; el <code>ROLLBACK</code> devuelve el stock ya descontado de los demás ítems. La SPA descarta la clave porque el rechazo es definitivo.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>Queda registrado un pedido en estado <code>Placed</code> con sus ítems, su historial inicial y su sello HMAC; el stock de cada producto quedó descontado sin sobreventa; el carrito quedó vacío; la bitácora tiene la traza del stock descontado y el outbox tiene los eventos <code>order.placed.v1</code> y <code>stock.changed.v1</code> pendientes de entrega. Si la compra se rechazó, no cambió nada.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-07. Misma <code>Idempotency-Key</code> del mismo usuario = misma compra (índice único filtrado <code>Orders(UserId, IdempotencyKey)</code>).</p>
+<p>RN-08. Un checkout por usuario a la vez (bloqueo <code>vg:checkout:{userId}</code> sin espera).</p>
+<p>RN-09. No hay sobreventa: el stock se descuenta con un <code>UPDATE</code> condicional y atómico, en orden de <code>ProductId</code> para que dos compras con productos en común tomen los bloqueos de fila en el mismo orden.</p>
+<p>RN-10. No se venden productos dados de baja.</p>
+<p>RN-11. El precio y el título se congelan en el <code>OrderItem</code>; el total del pedido es la suma de sus líneas.</p>
+<p>RN-12. Todo pedido queda sellado con HMAC-SHA256 (versión 2) y los eventos se publican con el patrón outbox transaccional (al menos una vez).</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Atomicidad total (una sola transacción para pedido, stock, carrito, bitácora y outbox). Tolerancia a fallos transitorios de SQL Server mediante <code>CreateExecutionStrategy</code>. Respuesta con <code>ETag</code> para la concurrencia optimista posterior (CUN004).</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.4.2 – Diagrama de secuencia “CUN003 – Confirmar la compra”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (CartPage)
+    participant OC as OrdersController
+    participant OS as OrderService
+    participant KR as RowIntegrityKeyRing
+    participant DB as AppDbContext / SQL Server
+    participant OD as OutboxDispatcher
+
+    C-&gt;&gt;SPA: Presiona Confirmar compra
+    SPA-&gt;&gt;SPA: cartSignature(cart) y Idempotency-Key en sessionStorage
+    SPA-&gt;&gt;OC: POST /api/orders/checkout con Idempotency-Key
+    OC-&gt;&gt;OC: ReadIdempotencyKey()
+    OC-&gt;&gt;OS: CheckoutAsync(userId, key, ct)
+    OS-&gt;&gt;DB: FindByIdempotencyKeyAsync(userId, key)
+    alt La clave ya tiene pedido
+        DB--&gt;&gt;OS: orderId existente
+        OS--&gt;&gt;OC: CheckoutResult con Replayed = true
+        OC--&gt;&gt;SPA: 201 + Idempotent-Replayed true
+    else Clave nueva
+        OS-&gt;&gt;DB: BEGIN TRANSACTION READ COMMITTED
+        OS-&gt;&gt;DB: sp_getapplock vg:checkout:userId con timeout 0
+        alt Lock ocupado
+            OS--&gt;&gt;OC: CheckoutInProgressException
+            OC--&gt;&gt;SPA: 409 checkout_en_curso
+        else Lock concedido
+            OS-&gt;&gt;DB: CartLock.TryAcquireAsync vg:cart:userId
+            OS-&gt;&gt;DB: SELECT Carts y CartItems con Product
+            loop Por cada ítem en orden de ProductId
+                OS-&gt;&gt;DB: UPDATE Products SET Stock = Stock - qty WHERE Stock mayor o igual a qty
+                DB--&gt;&gt;OS: filas afectadas
+            end
+            alt Algún producto sin stock
+                OS-&gt;&gt;DB: ROLLBACK
+                OS--&gt;&gt;OC: CheckoutStockException
+                OC--&gt;&gt;SPA: 409 stock_insuficiente
+            else Stock descontado
+                OS-&gt;&gt;OS: new Order(userId, orderItems, key)
+                OS-&gt;&gt;KR: Seal(order.IntegrityPayload(2))
+                KR--&gt;&gt;OS: RowHmac
+                OS-&gt;&gt;DB: INSERT Orders, OrderItems, OrderStatusChanges, AuditLogs y DELETE CartItems
+                OS-&gt;&gt;DB: INSERT OutboxMessages order.placed.v1 y stock.changed.v1
+                OS-&gt;&gt;DB: COMMIT
+                OS-&gt;&gt;DB: BuildDtoAsync(orderId)
+                OS--&gt;&gt;OC: CheckoutResult
+                OC--&gt;&gt;SPA: 201 Created + Location + ETag + OrderDto con _links
+                SPA--&gt;&gt;C: Muestra el detalle del pedido
+            end
+        end
+    end
+    OD-&gt;&gt;DB: Lee OutboxMessages pendientes
+    OD-&gt;&gt;OD: Entrega a OrderNotificationsHandler, StockBroadcastHandler y WatcherAgent
+    OD-&gt;&gt;DB: MarkProcessed
+</pre>
+<figcaption>Diagrama de secuencia del CUN003 – Confirmar la compra.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.3 – Diagrama de clases “CUN003 – Confirmar la compra”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction LR
+    class OrdersController {
+        -IOrderService _service
+        +Checkout(CancellationToken ct) Task~OrderDto~
+        -ReadIdempotencyKey() string
+        -SetETag(OrderDto dto) void
+        -WithLinks(OrderDto dto) OrderDto
+    }
+    class IOrderService {
+        &lt;&lt;interface&gt;&gt;
+        +CheckoutAsync(userId, idempotencyKey, ct) Task~CheckoutResult~
+    }
+    class OrderService {
+        -AppDbContext _db
+        -RowIntegrityKeyRing _keys
+        +CheckoutAsync(userId, idempotencyKey, ct) Task~CheckoutResult~
+        -TryAcquireCheckoutLockAsync(userId, ct) Task~bool~
+        -FindByIdempotencyKeyAsync(userId, key, ct) Task~int~
+        -FindOrderPlacedSinceAsync(userId, sinceUtc, ct) Task~int~
+        -AddStockChangedAsync(productIds, reason, ct) Task
+    }
+    class RowIntegrityKeyRing {
+        +Seal(string payload) string
+        +Verify(string payload, string rowHmac) RowSealStatus
+    }
+    class Order {
+        +int CurrentHmacVersion = 2
+        +int UserId
+        +string OrderNumber
+        +DateTime PlacedAtUtc
+        +decimal Total
+        +OrderStatus Status
+        +string IdempotencyKey
+        +string RowHmac
+        +int HmacVersion
+        +IntegrityPayload(int version) string
+        +SealIntegrity(string rowHmac, int version) void
+    }
+    class OrderItem {
+        +int ProductId
+        +string ProductTitle
+        +decimal UnitPrice
+        +int Quantity
+        +decimal LineTotal
+    }
+    class OrderStatusChange {
+        +OrderStatus FromStatus
+        +OrderStatus ToStatus
+        +DateTime ChangedAtUtc
+        +string Note
+    }
+    class OutboxMessage {
+        +Guid Id
+        +string Type
+        +string Payload
+        +DateTime OccurredAtUtc
+        +DateTime ProcessedAtUtc
+        +int Attempts
+        +MarkProcessed(DateTime nowUtc) void
+    }
+    class CheckoutResult {
+        +OrderDto Order
+        +bool Replayed
+    }
+    OrdersController ..&gt; IOrderService : usa
+    OrderService ..|&gt; IOrderService : implementa
+    OrderService ..&gt; RowIntegrityKeyRing : sella con
+    OrderService ..&gt; CartLock : bloquea carrito
+    OrderService ..&gt; CheckoutResult : devuelve
+    OrderService ..&gt; OutboxMessage : encola
+    Order "1" *-- "1..*" OrderItem : Items
+    Order "1" *-- "1..*" OrderStatusChange : StatusHistory
+</pre>
+<figcaption>Diagrama de clases participantes del CUN003. Las excepciones <code>CheckoutInProgressException</code> (<code>checkout_en_curso</code>) y <code>CheckoutStockException</code> (<code>stock_insuficiente</code>) que lanza <code>OrderService</code> se omiten por espacio.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.4 – Diagrama de actividad “CUN003 – Confirmar la compra”</h3>
+
+<p>El checkout encadena varias decisiones en un orden que no se puede alterar sin romper una garantía: la idempotencia se resuelve antes de tocar el carrito, el bloqueo se toma antes de leerlo y el stock se descuenta antes de crear el pedido. El diagrama de actividad muestra ese orden y el punto en el que interviene cada regla.</p>
+
+<figure>
+<pre class="mermaid">
+%%{init: {"flowchart": {"rankSpacing": 18, "nodeSpacing": 24, "diagramPadding": 4}}}%%
+flowchart TD
+    ini(("Inicio")) --&gt; a1["Cliente presiona Confirmar compra"]
+    a1 --&gt; a2["SPA genera o reutiliza la Idempotency-Key"]
+    a2 --&gt; a3["POST /api/orders/checkout"]
+    a3 --&gt; d0{"¿Clave válida?"}
+    d0 -- "No" --&gt; e0["400 idempotency_key_invalida"]
+    d0 -- "Sí" --&gt; d1{"¿Clave usada? RN-07"}
+    d1 -- "Sí" --&gt; r1["Devolver el pedido existente (Idempotent-Replayed)"]
+    d1 -- "No" --&gt; a4["BEGIN TRANSACTION"]
+    a4 --&gt; d2{"¿Lock libre? RN-08"}
+    d2 -- "No" --&gt; e1["409 checkout_en_curso"]
+    d2 -- "Sí" --&gt; a5["Tomar lock vg:cart y leer el carrito"]
+    a5 --&gt; d3{"¿Hay ítems?"}
+    d3 -- "No" --&gt; e2["400 carrito_vacio"]
+    d3 -- "Sí" --&gt; d4{"¿Activos? RN-10"}
+    d4 -- "No" --&gt; e3["409 productos_no_disponibles"]
+    d4 -- "Sí" --&gt; conA(("A"))
+    r1 --&gt; fin(("Fin"))
+    e0 --&gt; fin
+    e1 --&gt; fin
+    e2 --&gt; fin
+    e3 --&gt; fin
+</pre>
+<figcaption>Diagrama de actividad del CUN003 (1 de 2): idempotencia, bloqueo y validación del carrito. El conector A continúa en la parte 2.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+%%{init: {"flowchart": {"rankSpacing": 18, "nodeSpacing": 30, "diagramPadding": 4}}}%%
+flowchart LR
+    subgraph c1[" "]
+        direction TB
+        conA(("A")) --&gt; a6["UPDATE condicional de stock por ítem en orden de ProductId (RN-09)"]
+        a6 --&gt; d5{"¿Stock alcanzó?"}
+        d5 -- "No" --&gt; e4["ROLLBACK y 409 stock_insuficiente"]
+        e4 --&gt; fin1(("Fin"))
+        d5 -- "Sí" --&gt; a7["Crear Order con OrderItems e historial (RN-11)"]
+        a7 --&gt; a8["Sellar con HMAC-SHA256 v2 (RN-12)"]
+    end
+    subgraph c2[" "]
+        direction TB
+        a9["Vaciar carrito y registrar traza en AuditLogs"] --&gt; a10["Encolar order.placed.v1 y stock.changed.v1 en OutboxMessages"]
+        a10 --&gt; a11["COMMIT y liberar locks"]
+        a11 --&gt; r2["201 Created con ETag y _links"]
+        r2 --&gt; a12["OutboxDispatcher entrega eventos: aviso, stock en vivo y agente vigía"]
+        a12 --&gt; fin(("Fin"))
+    end
+    c1 --&gt; c2
+</pre>
+<figcaption>Diagrama de actividad del CUN003 (2 de 2): descuento de stock, creación y sellado del pedido, outbox y entrega de eventos. La segunda columna continúa la primera.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.5 – Diagrama de entidad-relación “CUN003 – Confirmar la compra”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o| Carts : "tiene"
+    Carts ||--o{ CartItems : "contiene"
+    Users ||--o{ Orders : "realiza"
+    Orders ||--|{ OrderItems : "detalla"
+    Orders ||--|{ OrderStatusChanges : "historial"
+    Products ||--o{ OrderItems : "se vende en"
+    Products ||--o{ CartItems : "está en"
+    Orders {
+        int Id PK
+        int UserId FK
+        nvarchar OrderNumber UK
+        datetime2 PlacedAtUtc
+        decimal Total
+        int Status
+        nvarchar IdempotencyKey "único con UserId"
+        nvarchar RowHmac
+        int HmacVersion
+        rowversion RowVersion
+    }
+    OrderItems {
+        int Id PK
+        int OrderId FK
+        int ProductId FK
+        nvarchar ProductTitle
+        decimal UnitPrice
+        int Quantity
+    }
+    OrderStatusChanges {
+        int Id PK
+        int OrderId FK
+        int FromStatus
+        int ToStatus
+        datetime2 ChangedAtUtc
+        int ChangedByUserId
+        nvarchar Note
+    }
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    Carts {
+        int Id PK
+        int UserId FK, UK
+    }
+    CartItems {
+        int Id PK
+        int CartId FK
+        int ProductId FK
+        int Quantity
+    }
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+    OutboxMessages {
+        uniqueidentifier Id PK
+        nvarchar Type
+        nvarchar Payload
+        datetime2 OccurredAtUtc
+        datetime2 ProcessedAtUtc
+        int Attempts
+        datetime2 NextAttemptAtUtc
+    }
+    AuditLogs {
+        int Id PK
+        nvarchar Module
+        nvarchar Message
+        int UserId
+        datetime2 EventUtc
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN003. <code>OutboxMessages</code> y <code>AuditLogs</code> se escriben en la misma transacción pero no tienen claves foráneas hacia el pedido: guardan el identificador dentro del payload o del mensaje.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.6 – GUI (Confirmar la compra)</h3>
+
+<figure><img src="capturas/carrito-movil.png" alt="Pantalla del carrito en un teléfono con el total y el botón Confirmar compra"><figcaption>Confirmación de la compra desde el carrito en un teléfono: total del pedido y botón “Confirmar compra”, que queda deshabilitado mientras la petición está en curso para evitar el doble clic.</figcaption></figure>
+
+<figure><img src="capturas/pedido-desktop.png" alt="Detalle del pedido recién creado con número, estado Placed, ítems y total"><figcaption>Resultado del checkout: detalle del pedido recién creado, con su número, estado, ítems con precio congelado y el total.</figcaption></figure>

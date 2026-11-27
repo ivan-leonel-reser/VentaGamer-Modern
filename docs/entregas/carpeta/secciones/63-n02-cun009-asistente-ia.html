@@ -1,0 +1,310 @@
+<h2 class="no-num">N02.4 – CUN009 – Consultar al asistente IA</h2>
+
+<h3 class="no-num">N02.4.1 – Especificación de caso de uso “CUN009 – Consultar al asistente IA”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN009 – Consultar al asistente IA</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente conversa en lenguaje natural con el asistente de la tienda desde el widget de chat. La respuesta llega token por token por SignalR. Para responder, el modelo de lenguaje invoca herramientas del sistema (buscar productos, consultar stock, armar una PC, verificar compatibilidad, ver sus pedidos) que envuelven los mismos servicios que usa la SPA. El asistente nunca escribe por su cuenta: si el cliente pide agregar algo al carrito, el modelo solo puede <em>proponerlo</em> con la herramienta <code>proponer_agregar_al_carrito</code>, y el cliente confirma o rechaza la propuesta con un botón (humano en el circuito, <em>human-in-the-loop</em>).</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>Modelo de lenguaje (servidor Ollama, modelo configurable en <code>OllamaOptions.Model</code>).</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>chat.use</code> (policy del hub <code>/hubs/ai</code>); para confirmar una propuesta de carrito, además, <code>cart.use</code>. El servidor de Ollama está disponible.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Extiende a “CUN007 – Armar una PC por presupuesto” (herramienta <code>armar_pc</code>) y a “CUN008 – Verificar la compatibilidad de un armado” (herramientas <code>verificar_compatibilidad</code> y <code>buscar_compatibles</code>). Al confirmar una propuesta se ejecuta “CUN002 – Gestionar el carrito”.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente abre el widget de chat (<code>AiChatWidget</code>); la SPA (<code>useAiChat</code>) conecta con el hub <code>/hubs/ai</code> enviando el JWT y crea o retoma una conversación (<code>POST /api/ai/conversations</code> o <code>GET /api/ai/conversations</code>).</li>
+<li>El cliente escribe, por ejemplo, “Armame una PC gamer de 1200 dólares y agregá la placa de video al carrito”; la SPA invoca <code>SendMessage(conversationId, text)</code> en el hub.</li>
+<li>El hub recorta el texto a 2000 caracteres, revalida que la sesión siga vigente (<code>security_stamp</code>) y aplica el límite de 10 mensajes por minuto por usuario.</li>
+<li>El hub emite <code>AiStreamStart</code> y llama a <code>AiChatService.ProcessMessageAsync</code>, que guarda el mensaje del usuario en <code>AiMessages</code> y arma el historial visible.</li>
+<li>El servicio obtiene del <code>AiToolRegistry</code> solo las herramientas que los permisos del usuario habilitan y envía al modelo el historial y sus definiciones (<code>OllamaClient.ChatStreamAsync</code>).</li>
+<li>El modelo decide invocar <code>armar_pc</code> con <code>{ presupuesto: 1200, caso_uso: "gaming1080" }</code>; el servicio guarda el mensaje intermedio con sus <code>ToolCallsJson</code>, ejecuta la herramienta (que llama a <code>CompatibilityService.BuildAsync</code>) y devuelve el resultado al modelo como mensaje <code>tool</code>.</li>
+<li>El modelo invoca <code>proponer_agregar_al_carrito</code> con <code>{ product_id, cantidad: 1 }</code>; la herramienta llama a <code>AiActionService.ProposeAddToCartAsync</code>, que valida producto, stock y cantidad (1 a 10), arma el resumen con datos de la base (no con el texto del modelo), crea un <code>AiPendingAction</code> en estado <code>Pending</code> con vencimiento a 10 minutos y lo empuja a la SPA con el evento <code>aiActionProposed</code> por <code>/hubs/live</code>.</li>
+<li>El modelo, ya sin más herramientas que invocar, redacta la respuesta final; cada fragmento llega a la SPA como <code>AiStreamToken</code> y al terminar se emite <code>AiStreamEnd</code>. La respuesta final se guarda en <code>AiMessages</code>.</li>
+<li>La SPA muestra la respuesta y, debajo, la tarjeta de la propuesta (“Agregar 1 x … al carrito (US$ … c/u)”) con los botones “Confirmar” y “Rechazar”.</li>
+<li>El cliente presiona “Confirmar”: la SPA envía <code>POST /api/ai/actions/{id}/confirm</code>.</li>
+<li>El sistema reclama la acción de forma atómica (<code>UPDATE … SET Status = Confirmed WHERE Status = Pending AND ExpiresAtUtc &gt; ahora</code>), ejecuta <code>CartService.AddItemAsync</code> con el producto y la cantidad del payload, registra la confirmación en <code>AuditLogs</code> y devuelve la acción y el carrito actualizado.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>6.1. El modelo encadena varias herramientas: el ciclo se repite hasta 8 rondas (<code>MaxToolRounds</code>); en la última ronda se le quitan las herramientas para forzar una respuesta.</p>
+<p>6.2. El modelo pide una herramienta que el rol del usuario no tiene (por ejemplo, <code>kpis_admin</code>): el servicio no la ejecuta y le devuelve al modelo el motivo y los permisos faltantes.</p>
+<p>7.1. La propuesta no se puede crear (stock insuficiente, más de 5 propuestas pendientes): la herramienta devuelve el motivo al modelo, que se lo explica al cliente.</p>
+<p>10.1. El cliente presiona “Rechazar”: <code>POST /api/ai/actions/{id}/reject</code> pasa la acción a <code>Rejected</code> y no se toca el carrito.</p>
+<p>10.2. El cliente no responde: a los 10 minutos la propuesta vence y pasa a <code>Expired</code> en la siguiente consulta de pendientes.</p>
+<p>10.3. El cliente recarga la página: la SPA recupera las propuestas vigentes con <code>GET /api/ai/actions</code>.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.1. La sesión fue revocada (bloqueo o cambio de rol): el hub cierra la conexión con <code>sesion_revocada</code>.</p>
+<p>3.2. Más de 10 mensajes en un minuto: <code>HubException</code> con el tiempo de espera.</p>
+<p>4.1. Ollama no responde: <code>AiStreamError</code> con el código <code>ollama_offline</code>.</p>
+<p>4.2. La conversación no existe o es de otro usuario: <code>AiStreamError</code> con <code>conversacion_no_encontrada</code>.</p>
+<p>8.1. Se supera el tiempo total de la respuesta: se guarda lo recibido con la nota “Respuesta cortada por tiempo” y se emite <code>AiStreamError</code> con <code>ia_tiempo_agotado</code>.</p>
+<p>11.1. La propuesta ya fue resuelta o venció (doble clic, dos pestañas): 409 con el código <code>accion_no_pendiente</code>; no se ejecuta dos veces.</p>
+<p>11.2. Al confirmar, el carrito rechaza el alta (por ejemplo, <code>stock_insuficiente</code> o <code>carrito_ocupado</code>): la acción queda en <code>Failed</code> con ese código y el error llega a la SPA.</p>
+<p>11.3. Un error interno de una herramienta: al modelo nunca le llega el mensaje de la excepción, solo un texto genérico; el detalle va al log.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>La conversación queda persistida con los mensajes del usuario, las invocaciones de herramientas (auditoría del razonamiento) y la respuesta final. Si hubo propuesta, queda registrada con su estado final (<code>Confirmed</code>, <code>Rejected</code>, <code>Expired</code> o <code>Failed</code>) y, solo si el cliente la confirmó, el producto quedó en el carrito con su asiento en la bitácora.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-30. El asistente no ejecuta escrituras: solo propone; toda escritura requiere la confirmación explícita del usuario dueño de la propuesta.</p>
+<p>RN-31. Una propuesta vence a los 10 minutos, se puede resolver una sola vez y un usuario puede tener como máximo 5 pendientes.</p>
+<p>RN-32. Las herramientas disponibles dependen de los permisos efectivos del usuario.</p>
+<p>RN-33. El resumen que ve el usuario lo arma el servidor con datos de la base, no el modelo.</p>
+<p>RN-34. El asistente no razona compatibilidad por su cuenta: las herramientas envuelven el mismo motor que la SPA.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Streaming en tiempo real con SignalR (<code>AiStreamStart</code>, <code>AiStreamToken</code>, <code>AiStreamEnd</code>, <code>AiStreamError</code>). Agente con herramientas y humano en el circuito (unidad 6). Tolerancia a modelos chicos: los argumentos se leen con <code>ToolArgs</code>, que acepta números como texto.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.4.2 – Diagrama de secuencia “CUN009 – Consultar al asistente IA”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (AiChatWidget)
+    participant HUB as AiChatHub
+    participant AI as AiChatService
+    participant LLM as Ollama
+    participant ACT as AiActionService
+    participant DB as SQL Server
+
+    C-&gt;&gt;SPA: Escribe el pedido
+    SPA-&gt;&gt;HUB: SendMessage(conversationId, text)
+    HUB-&gt;&gt;HUB: Sesión vigente y límite por minuto
+    HUB--&gt;&gt;SPA: AiStreamStart
+    HUB-&gt;&gt;AI: ProcessMessageAsync(ctx, ...)
+    AI-&gt;&gt;DB: INSERT AiMessages del usuario
+    AI-&gt;&gt;AI: GetAvailableTools(ctx)
+    loop Hasta 8 rondas
+        AI-&gt;&gt;LLM: ChatStreamAsync(messages, toolDefs)
+        LLM--&gt;&gt;AI: tool_calls
+        AI-&gt;&gt;DB: INSERT AiMessages con ToolCallsJson
+        AI-&gt;&gt;ACT: proponer_agregar_al_carrito
+        ACT-&gt;&gt;DB: INSERT AiPendingActions Pending
+        ACT--&gt;&gt;SPA: aiActionProposed por /hubs/live
+        ACT--&gt;&gt;AI: esperando confirmación
+    end
+    LLM--&gt;&gt;AI: respuesta final en fragmentos
+    AI--&gt;&gt;HUB: onToken(fragmento)
+    HUB--&gt;&gt;SPA: AiStreamToken
+    AI-&gt;&gt;DB: INSERT AiMessages de la respuesta
+    HUB--&gt;&gt;SPA: AiStreamEnd
+    SPA--&gt;&gt;C: Respuesta y tarjeta Confirmar o Rechazar
+</pre>
+<figcaption>Diagrama de secuencia del CUN009 (1 de 2): mensaje en streaming, invocación de herramientas y creación de la propuesta de escritura.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React
+    participant AC as AiActionsController
+    participant ACT as AiActionService
+    participant CS as CartService
+    participant DB as SQL Server
+
+    alt El cliente confirma
+        C-&gt;&gt;SPA: Presiona Confirmar
+        SPA-&gt;&gt;AC: POST /api/ai/actions/{id}/confirm
+        AC-&gt;&gt;ACT: ConfirmAsync(userId, id, ct)
+        ACT-&gt;&gt;DB: UPDATE Status Confirmed si sigue Pending y vigente
+        alt No quedaba pendiente
+            ACT--&gt;&gt;AC: AiActionNotPendingException
+            AC--&gt;&gt;SPA: 409 accion_no_pendiente
+        else Reclamada
+            ACT-&gt;&gt;CS: AddItemAsync(userId, request, ct)
+            CS--&gt;&gt;ACT: CartDto
+            ACT-&gt;&gt;DB: INSERT AuditLogs
+            ACT--&gt;&gt;AC: AiActionResult
+            AC--&gt;&gt;SPA: 200 con la acción y el carrito
+        end
+    else El cliente rechaza
+        C-&gt;&gt;SPA: Presiona Rechazar
+        SPA-&gt;&gt;AC: POST /api/ai/actions/{id}/reject
+        AC-&gt;&gt;ACT: RejectAsync(userId, id, ct)
+        ACT-&gt;&gt;DB: UPDATE Status Rejected
+        AC--&gt;&gt;SPA: 200 con la acción rechazada
+    end
+    SPA--&gt;&gt;C: Actualiza la tarjeta y el carrito
+</pre>
+<figcaption>Diagrama de secuencia del CUN009 (2 de 2): el cliente confirma o rechaza la propuesta (humano en el circuito).</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.3 – Diagrama de clases “CUN009 – Consultar al asistente IA”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class AiChatHub {
+        -IAiChatService _ai
+        -TokenSecurityValidator _sessions
+        -int MaxMessagesPerWindow = 10
+        +SendMessage(int conversationId, string text) Task
+        -EnsureSessionStillValidAsync(int userId) Task
+        -CheckThrottle(int userId, int retryAfterSeconds) bool
+    }
+    class AiChatService {
+        -OllamaClient _ollama
+        -AiToolRegistry _registry
+        -AppDbContext _db
+        +ProcessMessageAsync(userContext, conversationId, userMessage, onToken, ct) Task~AiChatResult~
+        +CreateConversationAsync(userId, ct) Task~int~
+        -RunToolAsync(call, availableTools, userContext, ct) Task~AiToolResult~
+    }
+    class OllamaClient {
+        +IsAvailableAsync(CancellationToken ct) Task~bool~
+        +ChatStreamAsync(messages, tools, idle, ct) IAsyncEnumerable
+    }
+    class AiToolRegistry {
+        -IEnumerable~IAiTool~ _allTools
+        +GetAvailableTools(AiToolContext ctx) IReadOnlyCollection
+    }
+    class IAiTool {
+        &lt;&lt;interface&gt;&gt;
+        +string Name
+        +string Description
+        +IReadOnlyCollection~string~ RequiredPermissions
+        +object ParametersSchema
+        +ExecuteAsync(args, ctx, ct) Task~AiToolResult~
+    }
+    class ProponerAgregarCarritoTool {
+        -IAiActionService _actions
+        +string Name = proponer_agregar_al_carrito
+    }
+    class ArmarPcTool {
+        +string Name = armar_pc
+    }
+    AiChatHub ..&gt; AiChatService : usa
+    AiChatService --&gt; OllamaClient : consulta
+    AiChatService --&gt; AiToolRegistry : filtra herramientas
+    AiToolRegistry o-- IAiTool : herramientas
+    ProponerAgregarCarritoTool ..|&gt; IAiTool
+    ArmarPcTool ..|&gt; IAiTool
+</pre>
+<figcaption>Diagrama de clases participantes del CUN009 (1 de 2): hub de streaming, servicio de chat y herramientas. Se muestran dos de las catorce herramientas registradas; el resto (<code>buscar_productos</code>, <code>consultar_stock</code>, <code>verificar_compatibilidad</code>, <code>buscar_compatibles</code>, <code>explicar_componente</code>, <code>mis_pedidos</code>, entre otras) implementan la misma interfaz.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class AiActionService {
+        +int MaxPendingPerUser = 5
+        +ProposeAddToCartAsync(userId, productId, quantity, ct) Task~AiActionDto~
+        +GetPendingAsync(int userId, CancellationToken ct) Task
+        +ConfirmAsync(userId, actionId, ct) Task~AiActionResult~
+        +RejectAsync(userId, actionId, ct) Task~AiActionDto~
+    }
+    class AiActionsController {
+        +GetPending(CancellationToken ct) Task
+        +Confirm(Guid id, CancellationToken ct) Task~AiActionResult~
+        +Reject(Guid id, CancellationToken ct) Task~AiActionDto~
+    }
+    class AiPendingAction {
+        +Guid Id
+        +int UserId
+        +string Kind
+        +string PayloadJson
+        +string Summary
+        +AiActionStatus Status
+        +DateTime ExpiresAtUtc
+        +string FailureCode
+        +MarkFailed(string code, DateTime nowUtc) void
+    }
+    class AiActionStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        Pending
+        Confirmed
+        Rejected
+        Expired
+        Failed
+    }
+    class AiConversation {
+        +int UserId
+        +string Title
+        +ICollection~AiMessage~ Messages
+    }
+    class AiMessage {
+        +int ConversationId
+        +AiMessageRole Role
+        +string Content
+        +string ToolCallsJson
+        +string ToolName
+    }
+    class ProponerAgregarCarritoTool
+    class CartService
+    class AiChatService
+    AiChatService ..&gt; AiConversation : persiste
+    AiConversation "1" *-- "0..*" AiMessage : Messages
+    ProponerAgregarCarritoTool ..&gt; AiActionService : propone
+    AiActionsController ..&gt; AiActionService : confirma o rechaza
+    AiActionService ..&gt; AiPendingAction : crea y resuelve
+    AiActionService ..&gt; CartService : agrega al confirmar
+    AiPendingAction --&gt; AiActionStatus : Status
+</pre>
+<figcaption>Diagrama de clases participantes del CUN009 (2 de 2): persistencia de la conversación y propuesta de escritura con confirmación humana.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.4 – Diagrama de entidad-relación “CUN009 – Consultar al asistente IA”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o{ AiConversations : "conversa"
+    AiConversations ||--o{ AiMessages : "contiene"
+    Users ||--o{ AiPendingActions : "recibe propuestas"
+    Users ||--o| Carts : "tiene"
+    Carts ||--o{ CartItems : "contiene"
+    AiConversations {
+        int Id PK
+        int UserId FK
+        nvarchar Title
+        datetime2 UpdatedAtUtc
+    }
+    AiMessages {
+        int Id PK
+        int ConversationId FK
+        int Role
+        nvarchar Content
+        nvarchar ToolCallsJson
+        nvarchar ToolName
+        datetime2 CreatedAtUtc
+    }
+    AiPendingActions {
+        uniqueidentifier Id PK
+        int UserId FK
+        nvarchar Kind
+        nvarchar PayloadJson
+        nvarchar Summary
+        int Status
+        datetime2 CreatedAtUtc
+        datetime2 ExpiresAtUtc
+        datetime2 ResolvedAtUtc
+        nvarchar FailureCode
+    }
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+    Carts {
+        int Id PK
+        int UserId FK, UK
+    }
+    CartItems {
+        int Id PK
+        int CartId FK
+        int ProductId FK
+        int Quantity
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN009. El índice <code>AiPendingActions(UserId, Status, ExpiresAtUtc)</code> sirve a la consulta de propuestas vigentes y al vencimiento.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.4.5 – GUI (Consultar al asistente IA)</h3>
+
+<figure><img src="capturas/chat-propuesta-desktop.png" alt="Widget de chat del asistente con una respuesta y la tarjeta de propuesta para agregar un producto al carrito con los botones Confirmar y Rechazar"><figcaption>Widget del asistente IA: la respuesta llega en vivo y, debajo, la propuesta de escritura con los botones “Confirmar” y “Rechazar”; nada se agrega al carrito hasta que el cliente confirma.</figcaption></figure>

@@ -1,0 +1,140 @@
+<h1 class="no-num">A03 – Serialización</h1>
+<p>VentaGamer intercambia datos en cuatro formatos según el interlocutor: JSON para el frontend y cualquier cliente HTTP, ProblemDetails (también JSON) para los errores, XML SOAP y Protocol Buffers para la integración B2B con socios, y mensajes JSON versionados para los eventos de integración que salen por el outbox. En todos los casos el contrato es explícito y está separado de las entidades de dominio: lo que se serializa son DTOs (<code>record</code> de solo lectura) o contratos de eventos, nunca las entidades de Entity Framework.</p>
+
+<h2 class="no-num">A03.1 – JSON de la API</h2>
+<ul>
+  <li><strong>Convenciones</strong>: <code>System.Text.Json</code> con los valores por defecto web: propiedades en camelCase, enumeraciones como texto (<code>"status": "Paid"</code>, gracias a <code>JsonStringEnumConverter</code> en <code>OrderStatus</code> y <code>ComponentType</code>), fechas en ISO 8601 con zona UTC (un <code>ValueConverter</code> marca <code>DateTimeKind.Utc</code> al leer de la base) e importes como número decimal en dólares.</li>
+  <li><strong>Versionado</strong>: las rutas aceptan el prefijo <code>/api/v1</code> y la respuesta informa <code>api-supported-versions: 1.0</code>.</li>
+  <li><strong>Paginación</strong>: el catálogo devuelve un sobre con <code>items</code>, <code>page</code>, <code>pageSize</code>, <code>totalItems</code> y <code>totalPages</code>; los listados de pedidos devuelven el arreglo y llevan el total en <code>X-Total-Count</code> y la navegación en el encabezado <code>Link</code> (RFC 8288) con <code>rel="first"</code>, <code>"prev"</code>, <code>"next"</code> y <code>"last"</code>.</li>
+  <li><strong>Hipermedia</strong>: el pedido incluye <code>_links</code> y <code>allowedTransitions</code>, de modo que el frontend no deduce qué botones mostrar: los lee de la respuesta.</li>
+  <li><strong>Escritura parcial</strong>: el cambio de cantidad de un ítem del carrito acepta <code>application/merge-patch+json</code> (RFC 7396).</li>
+</ul>
+<p>Respuesta real de <code>GET /api/v1/products?pageSize=1</code> (recortada en la ficha técnica):</p>
+<pre><code>{
+  "items": [{
+    "id": 21,
+    "title": "AMD Ryzen 5 5600",
+    "category": "Procesadores",
+    "price": 129.99,
+    "stock": 21,
+    "imageUrl": null,
+    "isActive": true,
+    "spec": {
+      "productId": 21,
+      "componentType": "Cpu",
+      "brand": "AMD",
+      "model": "Ryzen 5 5600",
+      "socket": "AM4",
+      "memoryType": "DDR4",
+      "memorySpeedMhz": 3200,
+      "tdpWatts": 65,
+      "hasIntegratedGraphics": false,
+      "requiresCooler": false,
+      "cores": 6,
+      "threads": 12,
+      "boostClockGhz": 4.40,
+      "chips": [
+        { "label": "Socket", "value": "AM4" },
+        { "label": "Memoria", "value": "DDR4" },
+        { "label": "Nucleos", "value": "6C/12T" },
+        { "label": "TDP", "value": "65W" }
+      ]
+    }
+  }],
+  "page": 1,
+  "pageSize": 1,
+  "totalItems": 105,
+  "totalPages": 105
+}</code></pre>
+
+<h2 class="no-num">A03.2 – Errores con ProblemDetails (RFC 9457)</h2>
+<p>Todo error, sea de validación, de negocio, de autorización o interno, sale con el tipo de contenido <code>application/problem+json</code> y la misma forma: <code>type</code> (una URN estable <code>urn:ventagamer:error:{código}</code>), <code>title</code>, <code>status</code>, <code>detail</code>, <code>instance</code> (método y ruta), la extensión <code>error</code> con el código de máquina que el frontend traduce a los tres idiomas y <code>traceId</code> para correlacionar con los registros del servidor. Un error 500 nunca incluye el mensaje de la excepción ni la traza de la pila: el detalle queda en el registro del servidor, asociado al <code>traceId</code>. Respuesta real de <code>GET /api/v1/products/999999</code>:</p>
+<pre><code>HTTP/1.1 404 Not Found
+Content-Type: application/problem+json
+api-supported-versions: 1.0
+
+{
+  "type": "urn:ventagamer:error:producto_no_encontrado",
+  "title": "No encontrado",
+  "status": 404,
+  "detail": "Producto 999999 no encontrado",
+  "instance": "GET /api/v1/products/999999",
+  "error": "producto_no_encontrado",
+  "traceId": "00-8caae772459da3f637f26bda01d3dbd1-04bc60348239a6c6-00"
+}</code></pre>
+<table>
+  <caption>Códigos de error representativos del RFN1</caption>
+  <thead><tr><th>Código (<code>error</code>)</th><th>Estado HTTP</th><th>Situación</th></tr></thead>
+  <tbody>
+    <tr><td><code>carrito_vacio</code></td><td>400</td><td>Checkout sin ítems.</td></tr>
+    <tr><td><code>idempotency_key_invalida</code></td><td>400</td><td>El encabezado <code>Idempotency-Key</code> no tiene formato válido.</td></tr>
+    <tr><td><code>stock_insuficiente</code></td><td>409</td><td>Alguna línea no tiene stock al confirmar.</td></tr>
+    <tr><td><code>checkout_en_curso</code></td><td>409</td><td>Hay otro checkout del mismo usuario en curso (doble clic o dos pestañas).</td></tr>
+    <tr><td><code>integridad_comprometida</code></td><td>409</td><td>Se intenta cambiar el estado de un pedido cuyo sello no valida.</td></tr>
+    <tr><td>Versión no coincidente</td><td>412</td><td>El <code>If-Match</code> no coincide con el ETag vigente del pedido.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">A03.3 – XML SOAP y Protocol Buffers para socios B2B</h2>
+<p>La integración con socios comerciales se apoya en el rol <code>Partner</code> y el permiso privilegiado <code>b2b.access</code> (“catálogo y stock por SOAP/gRPC para socios”), que forman parte del catálogo de permisos y se incorporaron a las bases existentes con la migración de RBAC número 2. Todo el cableado vive en <code>Api/Integration/IntegrationSetup.cs</code>, de modo que <code>Program.cs</code> solo invoca <code>AddB2BIntegration</code> y <code>MapB2BIntegration</code>. Las dependencias están fijadas en <code>Directory.Packages.props</code>: <code>SoapCore</code> 1.2.1.18 y <code>Grpc.AspNetCore</code>, <code>Grpc.Net.Client</code> y <code>Grpc.Tools</code> 2.85.0.</p>
+<ul>
+  <li><strong>SOAP 1.1 / WSDL</strong> (<code>/soap/b2b</code>): el contrato <code>ICatalogoB2B</code> (<code>[ServiceContract]</code> con <code>DataContractSerializer</code>) expone tres operaciones: <code>ObtenerCatalogo(pagina, tamanio, categoria)</code>, <code>ConsultarStock(productIds)</code> y <code>CotizarArmado(productIds)</code>, que devuelve el total y el veredicto de compatibilidad de un armado. El mensaje viaja como XML dentro de un <code>soap:Envelope</code>; el orden de los elementos lo fija <code>[DataMember(Order = n)]</code>. El WSDL (<code>GET /soap/b2b?wsdl</code>) es público, porque es el contrato que el socio necesita para generar su cliente (svcutil, wsimport, zeep) antes de tener credenciales; las operaciones (<code>POST</code>) exigen la política <code>b2b.access</code>. Los errores se devuelven como <code>soap:Fault</code> con un mensaje seguro, sin el texto de la excepción.</li>
+  <li><strong>gRPC / Protobuf (proto3)</strong>: el contrato <code>Protos/compatibility.proto</code> (paquete <code>ventagamer.compat.v1</code>) define el servicio <code>Compatibility</code> con <code>Check</code> (veredicto de un armado), <code>GetCandidates</code> (componentes que cumplen todas las restricciones acumuladas) y <code>WatchStock</code>, un <i>server streaming</i> que empuja un <code>StockLevel</code> por cada producto que cambia hasta que el cliente corta. El mensaje viaja en binario sobre HTTP/2 en un puerto dedicado (<code>Grpc:Port</code>), con errores detallados desactivados y un tamaño máximo de mensaje de 64 KB. Los números de campo nunca se reutilizan ni se renumeran; un cambio incompatible es un paquete <code>v2</code>. Como Protobuf no tiene tipo decimal y un <code>double</code> pierde centavos, los montos viajan como texto decimal invariante (<code>"129.99"</code>).</li>
+</ul>
+<pre><code>service Compatibility {
+  rpc Check (CheckRequest) returns (CheckReply);
+  rpc GetCandidates (CandidatesRequest) returns (CandidatesReply);
+  rpc WatchStock (WatchStockRequest) returns (stream StockLevel);
+}</code></pre>
+<p>En los dos casos el servicio reutiliza el mismo motor de compatibilidad y el mismo catálogo que la API REST: cambia la representación, no la lógica.</p>
+
+<h2 class="no-num">A03.4 – Eventos de integración del outbox</h2>
+<p>Los eventos que el sistema emite hacia sus manejadores internos y hacia RabbitMQ siguen el patrón <em>transactional outbox</em>: se guardan como filas de <code>OutboxMessages</code> en la <em>misma</em> transacción que el cambio que los origina, de modo que no puede haber un pedido sin su evento ni un evento de un pedido que se revirtió. El tipo del evento lleva la versión en el nombre, para que el formato evolucione sin romper a los consumidores existentes:</p>
+<table>
+  <caption>Contratos de los eventos de integración</caption>
+  <thead><tr><th>Tipo</th><th>Contenido (camelCase)</th><th>Lo emite</th></tr></thead>
+  <tbody>
+    <tr><td><code>order.placed.v1</code></td><td><code>orderId</code>, <code>orderNumber</code>, <code>userId</code>, <code>total</code>, <code>placedAtUtc</code>, <code>lines[]</code> con <code>productId</code>, <code>quantity</code>, <code>unitPrice</code></td><td>El checkout.</td></tr>
+    <tr><td><code>order.status-changed.v1</code></td><td><code>orderId</code>, <code>orderNumber</code>, <code>userId</code>, <code>from</code>, <code>to</code>, <code>changedAtUtc</code></td><td>Cada transición de estado.</td></tr>
+    <tr><td><code>stock.changed.v1</code></td><td><code>products[]</code> con <code>productId</code> y <code>stock</code>, <code>reason</code> (<code>checkout</code> o <code>cancelacion</code>)</td><td>El checkout y la cancelación de un pedido.</td></tr>
+    <tr><td><code>price.changed.v1</code></td><td><code>productId</code>, <code>oldPrice</code>, <code>newPrice</code></td><td>La edición de un producto que cambia su precio.</td></tr>
+  </tbody>
+</table>
+<p>Ejemplo de la carga útil de un <code>order.placed.v1</code>:</p>
+<pre><code>{
+  "orderId": 42,
+  "orderNumber": "VG-20261127143015-3FA9C1",
+  "userId": 2,
+  "total": 389.97,
+  "placedAtUtc": "2026-11-27T14:30:15.123Z",
+  "lines": [
+    { "productId": 21, "quantity": 1, "unitPrice": 129.99 },
+    { "productId": 43, "quantity": 2, "unitPrice": 129.99 }
+  ]
+}</code></pre>
+<p>El despachador <code>OutboxDispatcher</code> toma un lock de aplicación de SQL Server de nivel sesión (<code>vg:outbox-dispatcher</code>), así una sola réplica despacha a la vez y se respeta el orden de llegada; procesa lotes de hasta 50 mensajes y entrega cada uno a los manejadores que lo aceptan: avisos de pedidos, stock en vivo por SignalR, agente vigía y, si está habilitado, el publicador de RabbitMQ, que lo envía al exchange topic durable <code>ventagamer.events</code> con el tipo del evento como routing key. Un mensaje fallido guarda solo el tipo de la excepción (nunca su texto, que podría traer datos internos) y se reintenta con espera exponencial de 2, 4, 8… segundos; tras 8 intentos queda en espera manual. Los manejadores son idempotentes: el aviso guarda el identificador del evento que lo originó y el agente vigía compara con su memoria, de modo que reprocesar un mensaje no duplica avisos.</p>
+<figure><pre class="mermaid">sequenceDiagram
+  participant OS as OrderService
+  participant DB as SQL Server
+  participant SG as OutboxSignal
+  participant D as OutboxDispatcher
+  participant H as Manejadores internos
+  participant R as RabbitMQ
+  OS->>DB: BEGIN TRANSACTION
+  OS->>DB: INSERT Orders, OrderItems y OrderStatusChanges
+  OS->>DB: INSERT OutboxMessages order.placed.v1 y stock.changed.v1
+  OS->>DB: COMMIT
+  DB-->>SG: El interceptor detecta el commit con mensajes nuevos
+  SG-->>D: Despierta al despachador sin esperar los 5 s
+  D->>DB: sp_getapplock vg:outbox-dispatcher con timeout 0
+  D->>DB: SELECT TOP 50 sin procesar por OccurredAtUtc
+  loop Por cada mensaje del lote
+    D->>H: HandleAsync en avisos, stock en vivo y agente vigía
+    D->>R: BasicPublish en ventagamer.events con routing key del tipo
+    alt Todos los manejadores terminan bien
+      D->>DB: MarkProcessed con ProcessedAtUtc
+    else Falla un manejador
+      D->>DB: MarkFailed con el tipo de error y el próximo intento
+    end
+  end
+  D->>DB: sp_releaseapplock</pre><figcaption>Diagrama de secuencia del despacho de eventos del outbox</figcaption></figure>

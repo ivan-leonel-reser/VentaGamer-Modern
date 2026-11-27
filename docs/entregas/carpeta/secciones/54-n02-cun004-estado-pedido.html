@@ -1,0 +1,243 @@
+<h2 class="no-num">N02.5 – CUN004 – Gestionar el estado del pedido</h2>
+
+<h3 class="no-num">N02.5.1 – Especificación de caso de uso “CUN004 – Gestionar el estado del pedido”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN004 – Gestionar el estado del pedido</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El administrador lista los pedidos de todos los clientes, filtra por usuario o estado y hace avanzar cada pedido por su máquina de estados (<code>Placed</code> → <code>Paid</code> → <code>Shipped</code> → <code>Delivered</code>, o <code>Cancelled</code>). Las acciones disponibles las anuncia el propio recurso con enlaces <code>_links</code> (HATEOAS); el cambio usa concurrencia optimista con <code>If-Match</code>, deja asentado el historial y, si se cancela, devuelve el stock.</td></tr>
+<tr><th>Actor Principal</th><td>Administrador (permisos <code>orders.read.all</code> y <code>orders.manage</code>).</td></tr>
+<tr><th>Actor Secundario</th><td>Cliente: puede cancelar su propio pedido mientras está en <code>Placed</code>; recibe el aviso del cambio por la campanita.</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada. Para listar todos los pedidos, permiso <code>orders.read.all</code>; para cualquier transición distinta de la cancelación propia, permiso <code>orders.manage</code>. El pedido existe y su sello HMAC es válido.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Se extiende con “CUN005 – Descargar el comprobante PDF” (enlace <code>pdf</code> del recurso).</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El administrador ingresa a <code>/admin/orders</code> (<code>AdminOrdersPage</code>).</li>
+<li>La SPA pide <code>GET /api/orders?status=&amp;username=&amp;page=1&amp;pageSize=50</code>; el sistema devuelve los pedidos ordenados del más reciente al más antiguo, con los encabezados <code>X-Total-Count</code> y <code>Link</code> (<code>first</code>, <code>last</code>, <code>prev</code>, <code>next</code>) que conservan los filtros.</li>
+<li>Cada <code>OrderDto</code> trae su <code>Version</code> (la <code>rowversion</code> en base64), su historial y el diccionario <code>_links</code> con <code>self</code>, <code>pdf</code> y una entrada por cada transición permitida (<code>pay</code>, <code>ship</code>, <code>deliver</code>, <code>cancel</code>) con método <code>PATCH</code> y título; la SPA dibuja un botón por enlace.</li>
+<li>El administrador presiona, por ejemplo, “Marcar como pagado” y opcionalmente escribe una nota.</li>
+<li>La SPA envía <code>PATCH /api/orders/{id}/status</code> con <code>{ "status": "Paid", "note": "…" }</code> y el encabezado <code>If-Match: "&lt;version&gt;"</code>.</li>
+<li>El sistema abre una transacción, lee el pedido con ítems e historial y compara la versión recibida con la <code>rowversion</code> actual.</li>
+<li>El sistema verifica que la transición esté admitida desde el estado actual y que quien la pide tenga permiso para hacerla.</li>
+<li>El sistema verifica el sello HMAC vigente del pedido antes de volver a sellarlo.</li>
+<li>El sistema aplica la transición (<code>Order.TransitionTo</code>), que agrega una fila a <code>OrderStatusChanges</code> con estado anterior, nuevo, usuario, fecha y nota.</li>
+<li>El sistema vuelve a sellar el pedido con HMAC v2, encola el evento <code>order.status-changed.v1</code> en el outbox, guarda y confirma.</li>
+<li>El sistema responde 200 con el pedido actualizado, su nuevo <code>ETag</code> y los <code>_links</code> de las transiciones que siguen; la SPA actualiza la fila.</li>
+<li>El despachador del outbox entrega el evento: el cliente recibe el aviso en la campanita y el evento <code>orderChanged</code> por <code>/hubs/live</code>.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>2.1. El administrador filtra por estado o por nombre de usuario: la consulta se restringe y los enlaces de paginación mantienen el filtro.</p>
+<p>5.1. La petición no trae <code>If-Match</code> (o trae <code>*</code>): el sistema no compara versiones y queda protegido solo por la concurrencia optimista de EF Core al guardar.</p>
+<p>9.1. La transición es a <code>Cancelled</code>: por cada ítem, en orden de <code>ProductId</code>, el sistema suma la cantidad al stock del producto (aunque esté dado de baja, porque el stock es físico), registra la traza en <code>AuditLogs</code> y encola también un <code>stock.changed.v1</code> con el motivo “cancelacion”.</p>
+<p>9.2. Un cliente sin <code>orders.manage</code> cancela su propio pedido recién hecho (<code>Placed</code>) desde <code>/orders/:id</code>: su recurso solo trae el enlace <code>cancel</code> y el flujo sigue igual.</p>
+<p>8.1. El pedido no tiene sello (datos anteriores al sellado): el sistema registra una advertencia y lo sella al cambiar de estado.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>6.1. La versión de <code>If-Match</code> no coincide (otro administrador lo cambió mientras tanto): 412 <em>Precondition Failed</em> con el código <code>version_desactualizada</code>; la SPA recarga el pedido y muestra el estado real.</p>
+<p>6.2. El pedido no existe o, para quien no administra, es de otro usuario: 404 con el código <code>pedido_no_encontrado</code> (no se revela su existencia).</p>
+<p>7.1. La transición no está admitida (por ejemplo, de <code>Delivered</code> a <code>Paid</code>): 409 con el código <code>transicion_invalida</code>.</p>
+<p>7.2. Un cliente intenta una transición distinta de cancelar su pedido en <code>Placed</code>: 403 con el código <code>transicion_no_permitida</code>.</p>
+<p>8.2. El sello HMAC no coincide (el pedido fue adulterado en la base): 409 con el código <code>integridad_comprometida</code>; hay que revisarlo en Mantenimiento antes de cambiarle el estado.</p>
+<p>10.1. Otro cambio modificó la fila entre la lectura y el <code>UPDATE</code>: EF Core lanza <code>DbUpdateConcurrencyException</code> y el manejador global responde 409.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El pedido queda en el nuevo estado, con una fila más en su historial, el sello HMAC recalculado y una nueva <code>rowversion</code>; el outbox tiene el evento <code>order.status-changed.v1</code>. Si se canceló, el stock de sus productos fue devuelto y quedó la traza en la bitácora.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-13. Transiciones admitidas: <code>Placed</code> → <code>Paid</code> o <code>Cancelled</code>; <code>Paid</code> → <code>Shipped</code> o <code>Cancelled</code>; <code>Shipped</code> → <code>Delivered</code>; <code>Delivered</code> y <code>Cancelled</code> son finales.</p>
+<p>RN-14. Sin <code>orders.manage</code> solo se puede cancelar lo propio mientras está en <code>Placed</code>.</p>
+<p>RN-15. Cancelar devuelve el stock de todos los ítems.</p>
+<p>RN-16. No se vuelve a sellar un pedido cuyo sello actual es inválido (evita “lavar” una adulteración).</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Nivel 3 del modelo de madurez de Richardson (HATEOAS): la SPA no codifica qué transición sigue, la lee de <code>_links</code>. Paginación con <code>X-Total-Count</code> y <code>Link</code> (RFC 8288). Concurrencia optimista con <code>ETag</code>/<code>If-Match</code> (RFC 9110).</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.5.2 – Diagrama de secuencia “CUN004 – Gestionar el estado del pedido”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor A as Administrador
+    participant SPA as SPA React (AdminOrdersPage)
+    participant OC as OrdersController
+    participant OS as OrderService
+    participant KR as RowIntegrityKeyRing
+    participant DB as AppDbContext / SQL Server
+    participant HUB as OutboxDispatcher y LiveHub
+
+    A-&gt;&gt;SPA: Abre la gestión de pedidos
+    SPA-&gt;&gt;OC: GET /api/orders?status=Placed&amp;page=1
+    OC-&gt;&gt;OS: GetAllOrdersAsync(requester, username, status, page, pageSize, ct)
+    OS-&gt;&gt;DB: COUNT y SELECT Orders con Items, User y StatusHistory
+    OS--&gt;&gt;OC: OrderPage
+    OC-&gt;&gt;OC: WritePagination(page) y WithLinks(dto)
+    OC--&gt;&gt;SPA: 200 + X-Total-Count + Link + _links por pedido
+    A-&gt;&gt;SPA: Presiona Marcar como pagado
+    SPA-&gt;&gt;OC: PATCH /api/orders/{id}/status con If-Match version
+    OC-&gt;&gt;OC: ReadIfMatchVersion()
+    OC-&gt;&gt;OS: ChangeStatusAsync(id, Paid, note, version, requester, ct)
+    OS-&gt;&gt;DB: BEGIN TRANSACTION y SELECT Order con Items e historial
+    alt Versión distinta
+        OS--&gt;&gt;OC: OrderVersionMismatchException
+        OC--&gt;&gt;SPA: 412 version_desactualizada
+        SPA--&gt;&gt;A: Recarga el pedido y muestra el estado real
+    else Versión vigente
+        OS-&gt;&gt;OS: CanTransitionTo(next) y control de permiso
+        OS-&gt;&gt;KR: Verify(payload, RowHmac)
+        alt Sello adulterado
+            OS--&gt;&gt;OC: OrderIntegrityCompromisedException
+            OC--&gt;&gt;SPA: 409 integridad_comprometida
+        else Sello válido
+            OS-&gt;&gt;OS: TransitionTo(next, userId, note)
+            opt next es Cancelled
+                loop Por cada ítem en orden de ProductId
+                    OS-&gt;&gt;DB: UPDATE Products SET Stock = Stock + qty
+                end
+                OS-&gt;&gt;DB: INSERT AuditLogs y OutboxMessages stock.changed.v1
+            end
+            OS-&gt;&gt;KR: Seal(IntegrityPayload(2))
+            OS-&gt;&gt;DB: INSERT OrderStatusChanges y OutboxMessages order.status-changed.v1
+            OS-&gt;&gt;DB: UPDATE Orders con control de RowVersion y COMMIT
+            OS--&gt;&gt;OC: OrderDto
+            OC--&gt;&gt;SPA: 200 + ETag nuevo + _links
+            SPA--&gt;&gt;A: Actualiza la fila y los botones
+        end
+    end
+    HUB-&gt;&gt;HUB: OrderNotificationsHandler crea el aviso
+    HUB--&gt;&gt;SPA: orderChanged y notification al cliente dueño
+</pre>
+<figcaption>Diagrama de secuencia del CUN004 – Gestionar el estado del pedido.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.3 – Diagrama de clases “CUN004 – Gestionar el estado del pedido”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class OrdersController {
+        -IOrderService _service
+        +GetAll(username, status, page, pageSize, ct) Task
+        +GetById(int id, CancellationToken ct) Task~OrderDto~
+        +ChangeStatus(id, req, ct) Task~OrderDto~
+        -ReadIfMatchVersion() string
+        -WritePagination(OrderPage page, string path) void
+        -WithLinks(OrderDto dto) OrderDto
+        -Requester() OrderRequester
+    }
+    class OrderService {
+        +ChangeStatusAsync(orderId, next, note, expectedVersion, requester, ct) Task~OrderDto~
+        +GetAllOrdersAsync(requester, username, status, page, pageSize, ct) Task~OrderPage~
+        +AllowedFor(o, requester) IReadOnlyList~OrderStatus~
+        -MapDto(o, requester, names) OrderDto
+    }
+    class OrderRequester {
+        +int UserId
+        +bool CanManage
+        +bool CanReadAll
+    }
+    class Order {
+        +OrderStatus Status
+        +byte RowVersion
+        +string RowHmac
+        +IReadOnlyList~OrderStatus~ AllowedNextStatuses
+        +CanTransitionTo(OrderStatus next) bool
+        +TransitionTo(next, byUserId, note) void
+        +SealIntegrity(string rowHmac, int version) void
+    }
+    class OrderStatus {
+        &lt;&lt;enumeration&gt;&gt;
+        Placed
+        Paid
+        Shipped
+        Delivered
+        Cancelled
+    }
+    class OrderStatusChange {
+        +OrderStatus FromStatus
+        +OrderStatus ToStatus
+        +DateTime ChangedAtUtc
+        +int ChangedByUserId
+        +string Note
+    }
+    class OrderDto {
+        +int Id
+        +string OrderNumber
+        +OrderStatus Status
+        +string Version
+        +IReadOnlyList~OrderStatus~ AllowedTransitions
+        +IReadOnlyDictionary Links
+    }
+    class LinkDto {
+        +string Href
+        +string Method
+        +string Title
+    }
+    class RowIntegrityKeyRing {
+        +Seal(string payload) string
+        +Verify(string payload, string rowHmac) RowSealStatus
+    }
+    OrdersController ..&gt; OrderService : usa
+    OrdersController ..&gt; LinkDto : arma _links
+    OrderService ..&gt; OrderRequester : recibe
+    OrderService ..&gt; RowIntegrityKeyRing : verifica y sella
+    OrderService ..&gt; OrderDto : devuelve
+    Order --&gt; OrderStatus : Status
+    Order "1" *-- "1..*" OrderStatusChange : StatusHistory
+    OrderDto o-- LinkDto : Links
+</pre>
+<figcaption>Diagrama de clases participantes del CUN004. <code>RowVersion</code> es un arreglo de bytes (<code>rowversion</code> de SQL Server) que viaja en base64 como <code>Version</code>.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.4 – Diagrama de entidad-relación “CUN004 – Gestionar el estado del pedido”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o{ Orders : "realiza"
+    Users ||--o{ OrderStatusChanges : "cambia"
+    Orders ||--|{ OrderStatusChanges : "historial"
+    Orders ||--|{ OrderItems : "detalla"
+    Products ||--o{ OrderItems : "se vende en"
+    Orders {
+        int Id PK
+        int UserId FK
+        nvarchar OrderNumber UK
+        int Status "indexado"
+        decimal Total
+        nvarchar RowHmac
+        int HmacVersion
+        rowversion RowVersion "ETag"
+    }
+    OrderStatusChanges {
+        int Id PK
+        int OrderId FK
+        int FromStatus
+        int ToStatus
+        datetime2 ChangedAtUtc
+        int ChangedByUserId FK
+        nvarchar Note
+    }
+    OrderItems {
+        int Id PK
+        int OrderId FK
+        int ProductId FK
+        int Quantity
+    }
+    Products {
+        int Id PK
+        int Stock
+    }
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN004. Al cancelar se actualiza <code>Products.Stock</code> a través de <code>OrderItems</code>.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.5 – GUI (Gestionar el estado del pedido)</h3>
+
+<figure><img src="capturas/admin-pedidos-desktop.png" alt="Pantalla de administración de pedidos con filtros por estado y usuario, tabla de pedidos y botones de transición"><figcaption>Gestión de pedidos del administrador: filtros por estado y usuario, tabla paginada y, en cada fila, solo los botones de las transiciones que el recurso anuncia en <code>_links</code>.</figcaption></figure>

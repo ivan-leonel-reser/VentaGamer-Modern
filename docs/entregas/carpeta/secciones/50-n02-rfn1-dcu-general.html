@@ -1,0 +1,58 @@
+<h1 class="no-num">N02 – Diseño del negocio (RFN1 – Venta online)</h1>
+
+<p>Esta sección describe el diseño del negocio del requerimiento funcional RFN1 – Venta online: el recorrido completo que hace un cliente desde que busca un producto en el catálogo hasta que recibe el comprobante de su pedido, más la gestión del ciclo de vida del pedido por parte del administrador y el seguimiento de productos que realiza el agente vigía. Cada caso de uso se documenta con su especificación, su diagrama de secuencia, su diagrama de clases participantes, su diagrama de entidad-relación parcial y la pantalla (GUI) que lo implementa. El caso de uso de mayor complejidad del requerimiento, CUN003 – Confirmar la compra, se acompaña además con un diagrama de actividad.</p>
+
+<p>Todos los nombres de clases, métodos, tablas, columnas y códigos de error que aparecen en los diagramas son los del código fuente real del sistema: los controladores de <code>backend/src/VentaGamer.Api/Controllers/</code>, los servicios de <code>backend/src/VentaGamer.Infrastructure/</code>, los DTO de <code>backend/src/VentaGamer.Application/</code>, las entidades de <code>backend/src/VentaGamer.Domain/Entities/</code> y la SPA de <code>frontend/src/</code>.</p>
+
+<h2 class="no-num">N02.1 – Diagrama de casos de uso (DCU) – General</h2>
+
+<p>Intervienen tres actores. El <strong>Cliente</strong> es la persona que compra: puede navegar el catálogo sin iniciar sesión, pero para usar el carrito, comprar, descargar comprobantes y seguir productos necesita una sesión con los permisos <code>cart.use</code>, <code>orders.read.own</code> y <code>wishlist.use</code>. El <strong>Administrador</strong> gestiona los pedidos de todos los clientes con los permisos <code>orders.read.all</code> y <code>orders.manage</code>, y al modificar precios o stock de un producto (<code>products.write</code>) dispara los eventos que alimentan el seguimiento. El <strong>Sistema / Agente vigía</strong> es un actor no humano: el despachador del outbox (<code>OutboxDispatcher</code>) entrega los eventos <code>price.changed.v1</code> y <code>stock.changed.v1</code> al <code>WatcherAgent</code>, que decide a quién avisar y empuja el aviso a la campanita por SignalR.</p>
+
+<figure>
+<pre class="mermaid">
+flowchart LR
+    cliente["«actor»&lt;br/&gt;Cliente"]
+    admin["«actor»&lt;br/&gt;Administrador"]
+    vigia["«actor»&lt;br/&gt;Sistema / Agente vigía"]
+
+    subgraph sistema["Sistema VentaGamer – RFN1 Venta online"]
+        direction TB
+        cu1(["CUN001 – Buscar y filtrar el catálogo"])
+        cu2(["CUN002 – Gestionar el carrito"])
+        cu3(["CUN003 – Confirmar la compra"])
+        cu4(["CUN004 – Gestionar el estado del pedido"])
+        cu5(["CUN005 – Descargar el comprobante PDF"])
+        cu6(["CUN006 – Seguir un producto"])
+    end
+
+    cliente --- cu1
+    cliente --- cu2
+    cliente --- cu3
+    cliente --- cu4
+    cliente --- cu5
+    cliente --- cu6
+    admin --- cu4
+    admin --- cu5
+    vigia --- cu6
+
+    cu3 -. "«include»" .-&gt; cu2
+    cu2 -. "«extend»" .-&gt; cu1
+    cu6 -. "«extend»" .-&gt; cu1
+    cu5 -. "«extend»" .-&gt; cu3
+</pre>
+<figcaption>Diagrama de casos de uso general del RFN1 – Venta online. Mermaid no ofrece un diagrama de casos de uso nativo: se representa con un <code>flowchart</code> en el que los actores son nodos rectangulares con el estereotipo «actor», los casos de uso son nodos redondeados dentro del límite del sistema y las relaciones «include» y «extend» son flechas punteadas rotuladas.</figcaption>
+</figure>
+
+<table>
+<thead>
+<tr><th>Caso de uso</th><th>Actor principal</th><th>Actor secundario</th><th>Endpoint o mecanismo principal</th></tr>
+</thead>
+<tbody>
+<tr><td>CUN001 – Buscar y filtrar el catálogo</td><td>Cliente (también visitante anónimo)</td><td>—</td><td><code>GET /api/products</code>, <code>GET /api/products/categories</code></td></tr>
+<tr><td>CUN002 – Gestionar el carrito</td><td>Cliente</td><td>—</td><td><code>/api/cart</code> (GET, POST <code>items</code>, PATCH/PUT/DELETE <code>items/{id}</code>, DELETE)</td></tr>
+<tr><td>CUN003 – Confirmar la compra</td><td>Cliente</td><td>Sistema (outbox)</td><td><code>POST /api/orders/checkout</code> con <code>Idempotency-Key</code></td></tr>
+<tr><td>CUN004 – Gestionar el estado del pedido</td><td>Administrador</td><td>Cliente (cancela lo propio recién hecho)</td><td><code>PATCH /api/orders/{id}/status</code> con <code>If-Match</code></td></tr>
+<tr><td>CUN005 – Descargar el comprobante PDF</td><td>Cliente</td><td>Administrador</td><td><code>GET /api/orders/{id}/pdf</code></td></tr>
+<tr><td>CUN006 – Seguir un producto</td><td>Cliente</td><td>Sistema / Agente vigía</td><td><code>PUT /api/wishlist/{productId}</code>, <code>WatcherAgent</code>, hub <code>/hubs/live</code></td></tr>
+</tbody>
+</table>

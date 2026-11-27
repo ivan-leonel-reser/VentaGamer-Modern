@@ -1,0 +1,30 @@
+<h1 class="no-num">A02 – Informe: comprobante del pedido en PDF</h1>
+
+<h2 class="no-num">A02.1 – Propósito y alcance</h2>
+<p>El comprobante del pedido es el documento que el cliente conserva como constancia de su compra y que el administrador utiliza para preparar el despacho. Se genera en el servidor, a pedido, a partir de los datos vigentes del pedido: no se almacena como archivo, de modo que siempre refleja el estado actual (por ejemplo, un pedido que pasó a “Enviado” muestra ese estado al volver a descargarlo). Los importes provienen de la copia de título y precio unitario que el pedido guardó al momento del checkout, por lo que un cambio posterior del catálogo no altera el comprobante.</p>
+
+<h2 class="no-num">A02.2 – Contenido y cálculo</h2>
+<p>El generador <code>OrderPdfGenerator</code> arma el documento con QuestPDF (licencia Community), en hoja A4 con márgenes de 40 puntos y tipografía Lato de 11 puntos:</p>
+<table>
+  <caption>Estructura del comprobante PDF</caption>
+  <thead><tr><th>Zona</th><th>Contenido</th></tr></thead>
+  <tbody>
+    <tr><td>Encabezado</td><td>Marca “VentaGamer” con el lema “Tu tienda gaming” a la izquierda; a la derecha, el título “COMPROBANTE” y la fecha y hora de emisión en UTC.</td></tr>
+    <tr><td>Datos del pedido</td><td>Número de orden (<code>VG-aaaammddhhmmss-XXXXXX</code>), cliente (nombre de usuario), fecha de compra en UTC y estado en castellano: Confirmado, Pagado, Enviado, Entregado o Cancelado.</td></tr>
+    <tr><td>Detalle</td><td>Tabla con encabezado sombreado y las columnas Producto, P. Unitario, Cant. y Subtotal, una fila por línea del pedido ordenada por título.</td></tr>
+    <tr><td>Totales</td><td>“TOTAL:” destacado con el importe del pedido y la cantidad de unidades compradas (suma de las cantidades de las líneas).</td></tr>
+    <tr><td>Pie</td><td>Número de página y total de páginas.</td></tr>
+  </tbody>
+</table>
+<p>Los importes se expresan en dólares estadounidenses con el formato <code>US$ 1,234.56</code> y cultura invariante, igual que en el resto de la aplicación. El total que se imprime es el persistido en el pedido, que el sello de integridad (T06.6) garantiza que coincide con la suma de las líneas.</p>
+
+<h2 class="no-num">A02.3 – Acceso y control</h2>
+<ul>
+  <li><strong>Endpoint</strong>: <code>GET /api/orders/{id}/pdf</code>, que responde <code>application/pdf</code> con el nombre de archivo <code>VentaGamer-{id}.pdf</code>.</li>
+  <li><strong>Autorización</strong>: requiere sesión. El cliente descarga solo sus propios pedidos; con <code>orders.read.all</code> (Administrador, WebMaster y Tester) se descarga cualquiera. Para un pedido ajeno sin ese permiso la respuesta es <code>404</code>, igual que para uno inexistente: el sistema no revela qué números de pedido existen.</li>
+  <li><strong>Descarga desde el frontend</strong>: el hook <code>useDownloadPdf</code> pide el archivo con el token de acceso en memoria (no con un enlace directo, que no llevaría la autorización), lo convierte en un objeto <code>Blob</code> y dispara la descarga. Mientras tanto el botón muestra “Descargando…”; si falla, un aviso informa “No se pudo descargar el PDF”. En el panel de administración de pedidos el botón tiene el nombre accesible “Descargar el PDF de la orden {número}”.</li>
+</ul>
+
+<h2 class="no-num">A02.4 – Interfaz (GUI)</h2>
+<p>El botón “Descargar PDF” se ubica en el detalle del pedido (<code>/orders/:id</code>), junto al estado, el historial de cambios de estado y las acciones permitidas por la máquina de estados.</p>
+<figure><img src="capturas/pedido-desktop.png" alt="Detalle de un pedido con su estado, historial de estados, líneas y el botón Descargar PDF"><figcaption>Detalle del pedido con la descarga del comprobante en PDF</figcaption></figure>

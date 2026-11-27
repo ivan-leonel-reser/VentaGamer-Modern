@@ -1,0 +1,31 @@
+<h1>Reflexión grupal</h1>
+
+<h2>¿Cómo aplicamos la metodología?</h2>
+<p>Aplicamos Scrum de forma adaptada a nuestra realidad de dos personas. Cada etapa del proyecto se convirtió en el objetivo de un sprint, y eso nos dio algo que antes no teníamos: un "terminado" claro. Antes de empezar una etapa acordábamos qué historias entraban y qué significaba que estuvieran hechas; al terminar, la aplicación tenía que levantar y la funcionalidad tenía que poder mostrarse de punta a punta.</p>
+<p>El tablero Kanban fue lo que más usamos en el día a día. Con roles combinados (cada uno es developer y además Product Owner o Scrum Master) era fácil perder de vista qué estaba haciendo el otro; el tablero y la daily asincrónica resolvieron eso sin sumar reuniones. Las prácticas de XP las fuimos incorporando a medida que el proyecto las pedía: primero los estándares de código y los commits chicos, después la programación en pareja para lo delicado, y en la última etapa las pruebas automatizadas y la integración continua.</p>
+
+<h2>Beneficios que encontramos</h2>
+<ul>
+  <li><b>Incrementos siempre demostrables.</b> Trabajar por etapas cortas nos obligó a dejar la aplicación funcionando al final de cada una. Eso hizo que las revisiones con el docente fueran sobre software real y no sobre promesas.</li>
+  <li><b>Priorizar con criterio.</b> Tener un backlog ordenado nos ayudó a decir "esto va después" sin culpa, y a meter lo urgente (por ejemplo, los hallazgos de seguridad) sin desarmar todo lo planificado.</li>
+  <li><b>Calidad que se sostiene sola.</b> Desde que la Definition of Done incluye pruebas, lint, traducciones y accesibilidad, esas cosas dejaron de depender de la memoria de cada uno. La CI las verifica en cada cambio.</li>
+  <li><b>Conocimiento compartido.</b> La revisión cruzada de pull requests y la programación en pareja en lo crítico hicieron que los dos pudiéramos tocar cualquier parte del sistema.</li>
+</ul>
+
+<h2>Dificultades que encontramos</h2>
+<ul>
+  <li><b>Concurrencia en el checkout y el carrito.</b> Fue el problema técnico más difícil. Un doble clic, dos pestañas abiertas o un reintento después de un corte de red podían generar pedidos duplicados o vender más stock del que había. No alcanzó con "verificar y después descontar": tuvimos que combinar un UPDATE condicional dentro de la transacción, un bloqueo por usuario con <code>sp_getapplock</code>, una clave de idempotencia que el frontend reutiliza en los reintentos y el envoltorio de la transacción en la estrategia de reintentos de EF Core (un error que aprendimos en la etapa 4). Lo resolvimos en pareja, con el navigator buscando escenarios de carrera mientras el driver escribía.</li>
+  <li><b>SQL Server bajo Rosetta en Apple Silicon.</b> Microsoft no publica una imagen de SQL Server para ARM, así que en Mac con chip Apple corre emulada. Eso hizo los arranques más lentos y nos obligó a esperar a que la base esté lista antes de levantar la API, a fijar un puerto propio (1434) y a documentar el entorno para que el otro integrante pudiera reproducirlo.</li>
+  <li><b>Coordinar a dos personas.</b> Con dos integrantes, si uno se traba, el sprint entero se traba. Las daily asincrónicas a veces se espaciaban y nos enterábamos tarde de un bloqueo. Lo mejoramos con el límite de trabajo en curso y con la regla de pedir ayuda el mismo día.</li>
+  <li><b>Alcance que crece.</b> El proyecto empezó como una migración de una tienda en WebForms y terminó con armador de PC, asistente con IA, tiempo real y PWA. Cada idea nueva era tentadora; sin un backlog priorizado, el alcance se hubiera comido los tiempos. Aun así, algunos sprints se alargaron más de lo previsto.</li>
+  <li><b>Deuda de seguridad detectada en auditorías.</b> Las auditorías encontraron problemas que habíamos dejado pasar: secretos en el historial de git, un registro público que aceptaba elegir rol, una escalada de privilegios en el panel de roles, confianza ciega en <code>X-Forwarded-For</code>. Corregirlos llevó un sprint completo (etapa 11) y parte de la etapa 13. Purgar el historial de git sigue pendiente.</li>
+</ul>
+
+<h2>Aprendizajes que nos llevamos</h2>
+<ul>
+  <li><b>Una metodología se adapta, no se copia.</b> Scrum de libro no encaja en dos personas, pero sus ideas centrales (objetivo por iteración, backlog priorizado, inspección y adaptación) sí. Tomar lo útil y documentar por qué dejamos lo otro fue más honesto que simular ceremonias.</li>
+  <li><b>La Definition of Done es el contrato más importante del equipo.</b> Todo lo que no está ahí, tarde o temprano se olvida.</li>
+  <li><b>Las pruebas automatizadas conviene escribirlas antes.</b> Las incorporamos tarde, y varias carreras del checkout las hubiéramos detectado antes con una prueba de integración desde el principio.</li>
+  <li><b>La accesibilidad mejora la calidad para todos.</b> Revisar foco, contraste y mensajes también nos hizo encontrar errores de usabilidad comunes, como modales que perdían el foco o mensajes técnicos que nadie entendía.</li>
+  <li><b>Los commits chicos y descriptivos son documentación.</b> Gracias a la convención de mensajes pudimos reconstruir nuestros propios sprints desde el historial para este trabajo.</li>
+</ul>

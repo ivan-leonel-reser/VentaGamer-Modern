@@ -1,0 +1,53 @@
+<h1 class="no-num">D02 – Ayuda en línea</h1>
+
+<p>La ayuda de VentaGamer está integrada en la propia aplicación y sigue el mismo sistema de traducciones que el resto de la interfaz, de modo que se lee en español, inglés o portugués según el idioma elegido. Se organiza en cuatro niveles, del más general al más puntual: la pantalla de ayuda, la ayuda contextual de cada pantalla, la ayuda de cada campo y los mensajes de error con indicación de qué hacer.</p>
+
+<h2 class="no-num">D02.1 – Pantalla de ayuda (<code>/help</code>)</h2>
+
+<p>Se accede desde el enlace “Ayuda” de la barra superior, visible para todos los usuarios con o sin sesión, y desde el pie de página (“Ayuda” y “Preguntas frecuentes”, este último con el ancla <code>#faq</code>). Contiene cinco bloques:</p>
+<ul>
+  <li><b>Accesos rápidos:</b> tarjetas que llevan directamente a las cuatro tareas principales: explorar productos (catálogo), armar una PC compatible (armador), lo que vas a comprar (carrito) e historial y comprobantes (Mis compras).</li>
+  <li><b>Preguntas frecuentes:</b> siete preguntas desplegables, implementadas con elementos de divulgación accesibles por teclado.</li>
+  <li><b>Atajos de teclado:</b> Escape cierra la ventana abierta, Tab recorre los controles, Enter confirma la acción principal y las flechas cambian de pestaña.</li>
+  <li><b>Términos de uso:</b> aclara que es un proyecto académico, que los precios y el stock son de demostración y que las compras no generan cobros reales.</li>
+  <li><b>Soporte:</b> enlace de correo al equipo, con un compromiso de respuesta en menos de 24 horas hábiles, y enlace para reportar un error, que abre en una pestaña nueva y lo anuncia al lector de pantalla.</li>
+</ul>
+
+<table>
+  <caption>Preguntas frecuentes de la ayuda en línea</caption>
+  <thead><tr><th style="width:34%">Pregunta</th><th>Respuesta</th></tr></thead>
+  <tbody>
+    <tr><td>¿Cómo creo una cuenta?</td><td>Tocá «Crear cuenta» en el ingreso. Solo necesitás un nombre de usuario y una contraseña de al menos 10 caracteres.</td></tr>
+    <tr><td>¿Cómo agrego algo al carrito?</td><td>Iniciá sesión, entrá al catálogo y tocá «Agregar» en cualquier producto con stock.</td></tr>
+    <tr><td>¿Cómo sé si las piezas son compatibles?</td><td>Usá el armador de PC: solo te ofrece piezas que encajan con lo que ya elegiste y te avisa cuando algo entra justo.</td></tr>
+    <tr><td>¿Dónde descargo el comprobante?</td><td>En «Mis compras», abrí el detalle del pedido y tocá «Descargar PDF».</td></tr>
+    <tr><td>¿Por qué no veo el panel de administración?</td><td>Tu rol no incluye esos permisos. Pedile a un administrador que te asigne el rol adecuado.</td></tr>
+    <tr><td>¿Por qué tengo que volver a ingresar?</td><td>La sesión se renueva sola mientras usás la tienda. Si estuviste mucho tiempo sin entrar o cerraste sesión en otro dispositivo, vas a tener que ingresar de nuevo.</td></tr>
+    <tr><td>¿Puedo instalar la tienda en el celular?</td><td>Sí. Desde el navegador elegí «Agregar a la pantalla de inicio» o «Instalar app». El catálogo sigue disponible aunque te quedes sin conexión.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">D02.2 – Ayuda de cada pantalla</h2>
+
+<p>Cada pantalla abre con un encabezado (<code>PageHeader</code>) que incluye un subtítulo explicativo de para qué sirve, y las pantallas vacías no quedan en blanco: un estado vacío (<code>EmptyState</code>) explica por qué no hay datos y ofrece la acción siguiente (por ejemplo, “Tu carrito está vacío” con un enlace al catálogo). En el armador, cada candidato indica el motivo por el que es compatible y, si corresponde, la advertencia de holgura; en el carrito, el panel “Completá tu build” explica qué tipos de componente faltan.</p>
+
+<h2 class="no-num">D02.3 – Ayuda de cada campo</h2>
+
+<p>Los campos de formulario (<code>Field</code>) llevan su etiqueta siempre visible, un texto de ayuda debajo cuando el dato tiene formato o restricción (largo mínimo de la contraseña, rango de precios, formato de la URL de Ollama) y el mensaje de error en el mismo lugar, asociado al campo con <code>aria-describedby</code> para que el lector de pantalla lo lea al enfocar el campo.</p>
+
+<h2 class="no-num">D02.4 – Mensajes de error que explican qué hacer</h2>
+
+<p>La API devuelve cada error como ProblemDetails con un código estable (por ejemplo <code>stock_insuficiente</code>, <code>transicion_invalida</code>, <code>checkout_en_curso</code>), y el frontend lo traduce con el archivo <code>errors.json</code> del idioma activo a un mensaje que dice qué pasó y qué hacer; el servidor ya redacta el detalle con esa orientación, por ejemplo “Ya hay una compra en proceso. Espera unos segundos y revisa tus pedidos.” para <code>checkout_en_curso</code>, o “Stock insuficiente de: …” con la lista de productos afectados. Los errores de límite de solicitudes (<code>demasiadas_solicitudes</code>) indican cuántos segundos esperar, a partir del encabezado <code>Retry-After</code>.</p>
+
+<h2 class="no-num">D02.5 – Asistente GG como ayuda conversacional</h2>
+
+<p>El asistente GG funciona también como ayuda: la herramienta <code>listar_capacidades</code> le permite responder “¿qué podés hacer?” con las acciones disponibles para el rol del usuario, y <code>explicar_componente</code> responde en lenguaje llano qué es un socket, la diferencia entre DDR4 y DDR5 o por qué importa el TDP.</p>
+
+<figure>
+<img src="capturas/chat-desktop.png" alt="Panel del asistente GG abierto sobre el catálogo">
+<figcaption>Asistente GG respondiendo una consulta de armado</figcaption>
+</figure>
+
+<h2 class="no-num">D02.6 – Estructura y arquitectura de la ayuda</h2>
+
+<p>Los textos de la ayuda viven en <code>frontend/src/locales/{es,en,pt}/_pages.json</code>, bajo la clave <code>help</code>, y la pantalla <code>HelpPage</code> los arma a partir de listas de identificadores (<code>FAQ_IDS</code> y <code>SHORTCUT_IDS</code>). Agregar una pregunta frecuente consiste en sumar su identificador a la lista y su pregunta y respuesta a los tres archivos de idioma; la prueba <code>lib/i18n.test.ts</code> falla si algún texto quedó vacío o si el código usa una clave que no existe (<code>scripts/check-i18n.mjs</code>). La pantalla se carga con división de código, por lo que no agrega peso al catálogo.</p>

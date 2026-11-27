@@ -1,0 +1,17 @@
+{
+  "titulo": "Trabajo Práctico Grupal",
+  "subtitulo": "Desarrollo web ágil de VentaGamer: metodología, prácticas XP e implementación",
+  "version": "1.0",
+  "fecha": "27/11/2026",
+  "salida": "TP-Grupal-Desarrollo-Web-Agil-VentaGamer.pdf",
+  "toc": true,
+  "historial": [
+    {
+      "fecha": "27/11/2026",
+      "version": "1.0",
+      "autor": "Reser, Iván Leonel; Fazzari, Franco",
+      "descripcion": "Primera versión del trabajo práctico grupal: metodología Scrumban, prácticas XP, AJAX, diseño responsive, accesibilidad, reflexión grupal y anexo de instalación."
+    }
+  ],
+  "tocNiveles": 2
+}

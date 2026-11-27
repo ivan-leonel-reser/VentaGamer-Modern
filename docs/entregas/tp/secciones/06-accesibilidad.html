@@ -1,0 +1,139 @@
+<h1>Implementación técnica: accesibilidad</h1>
+<p>Tomamos como referencia las pautas <b>WCAG 2.1 nivel AA</b>. La accesibilidad no quedó como revisión final: está en la Definition of Done y se verifica automáticamente con axe en las pruebas e2e.</p>
+
+<h2>Textos alternativos</h2>
+<p>Cada imagen recibe un <code>alt</code> según su función:</p>
+<ul>
+  <li><b>Imágenes informativas</b>: llevan el nombre del producto. En el visor ampliado (<i>lightbox</i>), si la imagen no carga, el texto alternativo pasa a decir que la imagen no está disponible.</li>
+  <li><b>Imágenes decorativas o redundantes</b>: <code>alt=""</code>. En la tarjeta del catálogo, la imagen es un enlace al mismo destino que el título; para no anunciar dos veces el mismo enlace, se saca del orden de tabulación y del árbol accesible.</li>
+  <li><b>Imágenes dentro de un botón</b>: el nombre lo da el botón, no la imagen.</li>
+</ul>
+<pre><code>// frontend/src/routes/CatalogPage.tsx — imagen que duplica el enlace del título
+&lt;Link to={`/product/${p.id}`} tabIndex={-1} aria-hidden …&gt;
+  &lt;ProductImage imageUrl={p.imageUrl} category={p.category} alt="" … /&gt;
+&lt;/Link&gt;
+
+// frontend/src/routes/ProductDetailPage.tsx — el botón da el nombre, la imagen es decorativa
+&lt;button type="button" onClick={() =&gt; setZoom(true)}
+        aria-label={t("product.zoom", { title: product.title })}&gt;   {/* "Ampliar imagen de …" */}
+  &lt;ProductImage … alt="" loading="eager" /&gt;
+&lt;/button&gt;
+&lt;Lightbox open={zoom} … caption={product.title} alt={product.title} onClose={() =&gt; setZoom(false)} /&gt;
+
+// frontend/src/components/ui/Lightbox.tsx
+alt={errored ? t("common.imageUnavailable") : (alt ?? "")}</code></pre>
+
+<h2>Navegación por teclado</h2>
+<h3>Foco visible</h3>
+<p>Todos los elementos interactivos muestran un anillo cyan de 2 px al recibir foco con el teclado (<code>:focus-visible</code>, así no aparece con el mouse). Los botones del sitio tienen esquinas cortadas con <code>clip-path</code>, que recortaba también el contorno de foco: en foco de teclado se quita el recorte y se agrega un halo para mantener contraste 3:1 sobre fondos cyan.</p>
+<pre><code>/* frontend/src/index.css */
+:where(a, button, select, summary, textarea, input, [tabindex]:not([tabindex="-1"])):focus-visible,
+.btn:focus-visible, .tab:focus-visible, .input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.btn:focus-visible {
+  clip-path: none;
+  box-shadow: inset 0 0 0 1px var(--bg-deep), 0 0 0 4px rgb(var(--neon-cyan-rgb) / 0.25);
+}</code></pre>
+<figure class="chica">
+  <img src="capturas/foco-teclado.png" alt="Catálogo navegado con la tecla Tab: el botón Agregar del primer producto muestra un contorno cyan de foco">
+  <figcaption>Navegación con Tab: el foco llega al botón "Agregar" del primer producto y se ve claramente.</figcaption>
+</figure>
+
+<h3>Orden de tabulación y enlace para saltar</h3>
+<ul>
+  <li>El orden de tabulación sigue el orden visual del DOM; no usamos <code>tabindex</code> positivos. Solo se usa <code>tabindex="-1"</code> para sacar elementos duplicados (la imagen-enlace de la tarjeta) o para enfocar por código.</li>
+  <li>El primer elemento enfocable es un enlace <b>"Saltar al contenido"</b> (<code>&lt;a href="#main" class="skip-link"&gt;</code>) que evita recorrer toda la barra de navegación en cada página.</li>
+  <li>Al cambiar de ruta, el foco se mueve al <code>h1</code> de la nueva pantalla (con <code>tabindex="-1"</code>), así un lector de pantalla anuncia dónde está el usuario.</li>
+</ul>
+
+<h3>Trampa de foco y Esc en modales</h3>
+<p>Todos los diálogos (modal, confirmación, visor de imágenes) comparten el hook <code>useDialogA11y</code>: foco inicial dentro del diálogo, Tab y Shift+Tab que no se escapan, <b>Esc</b> que cierra solo el diálogo de más arriba si hay varios apilados, scroll del fondo bloqueado y devolución del foco al elemento que lo abrió. Este comportamiento tiene su prueba unitaria (<code>Modal.test.tsx</code>).</p>
+<pre><code>// frontend/src/components/ui/useDialogA11y.ts
+const onKeyDown = (event: KeyboardEvent) =&gt; {
+  if (!isTop()) return;
+  if (event.key === "Escape") { event.stopPropagation(); onCloseRef.current(); return; }
+  if (event.key !== "Tab") return;
+  const focusables = focusableInside(containerRef.current);
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  // Shift+Tab en el primero → al último; Tab en el último → al primero
+  …
+};</code></pre>
+
+<h2>Contraste</h2>
+<p>Los colores se definen como <b>tokens</b> (variables CSS) en un único lugar; Tailwind consume los mismos valores, así un cambio de tema no rompe el contraste en una pantalla aislada. Medimos la relación de contraste de cada token de texto contra los tres fondos del sitio (fórmula de luminancia relativa de WCAG):</p>
+<table>
+  <caption>Relación de contraste de los tokens de texto (mínimo AA: 4,5:1 para texto normal)</caption>
+  <thead><tr><th>Token</th><th>Color</th><th>Uso</th><th>Sobre <code>#05060a</code></th><th>Sobre <code>#0a0d18</code></th><th>Sobre panel <code>#0e1322</code></th></tr></thead>
+  <tbody>
+    <tr><td><code>--fg</code></td><td>#e6ecff</td><td>Texto principal</td><td>17,2:1</td><td>16,4:1</td><td>15,7:1</td></tr>
+    <tr><td><code>--fg-muted</code></td><td>#8a96c5</td><td>Texto secundario</td><td>7,0:1</td><td>6,7:1</td><td>6,4:1</td></tr>
+    <tr><td><code>--fg-dim</code></td><td>#7f8cbd</td><td>Ayudas, metadatos</td><td>6,2:1</td><td>5,9:1</td><td>5,6:1</td></tr>
+    <tr><td><code>--neon-cyan</code></td><td>#00f0ff</td><td>Acento, foco, precios</td><td>14,4:1</td><td>13,8:1</td><td>13,1:1</td></tr>
+    <tr><td><code>--neon-magenta</code></td><td>#ff2d95</td><td>Acento secundario</td><td>5,8:1</td><td>5,6:1</td><td>5,3:1</td></tr>
+    <tr><td><code>--neon-red</code></td><td>#ff3b6b</td><td>Errores</td><td>5,9:1</td><td>5,6:1</td><td>5,4:1</td></tr>
+  </tbody>
+</table>
+<p>El token <code>--fg-dim</code> se corrigió durante el proyecto: el valor anterior (<code>#6e7bab</code>) daba 4,4:1 sobre los paneles y no llegaba al mínimo AA.</p>
+
+<h2>Mensajes claros</h2>
+<h3>Errores del servidor traducidos</h3>
+<p>La API devuelve todos los errores como <b>ProblemDetails (RFC 9457)</b> con un código estable en el campo <code>error</code> (por ejemplo <code>checkout_en_curso</code>, <code>carrito_ocupado</code>, <code>version_desactualizada</code>). El frontend traduce el código a un mensaje en el idioma del usuario y, si no hay código, usa un mensaje por estado HTTP. Nunca se muestra el texto interno de una excepción.</p>
+<pre><code>// frontend/src/lib/errors.ts
+export function messageForCode(code: string | null | undefined): string | null {
+  …
+  const key = `errors.codes.${code}`;
+  …
+}
+if (status === 409) return i18n.t("errors.status.409");
+if (status === 429) return i18n.t("errors.status.429");
+if (status &gt;= 500) return i18n.t("errors.status.500");
+
+// frontend/src/locales/es/errors.json
+"checkout_en_curso": "Ya hay una compra tuya procesándose. Esperá unos segundos antes de reintentar.",
+"carrito_ocupado":   "Tu carrito se está actualizando en otra pestaña. Probá de nuevo en un instante.",</code></pre>
+
+<h3>Formularios y regiones <code>aria-live</code></h3>
+<ul>
+  <li>El componente <code>Field</code> asocia cada etiqueta con su control (<code>&lt;label htmlFor&gt;</code>), marca el campo con <code>aria-invalid</code>, lo vincula con su ayuda y su error por <code>aria-describedby</code>, y el error tiene <code>role="alert"</code>.</li>
+  <li>Los avisos (toasts) se anuncian desde dos regiones vivas: <code>role="status" aria-live="polite"</code> para confirmaciones y <code>role="alert" aria-live="assertive"</code> para errores.</li>
+  <li>También son regiones <code>aria-live="polite"</code>: el número de página del paginador, la cantidad de cada producto en el catálogo y el carrito, el resultado del armador y el historial del chat (el lector anuncia la respuesta del asistente cuando llega).</li>
+  <li>Mientras el catálogo carga, la grilla se marca con <code>aria-busy</code>.</li>
+</ul>
+
+<figure class="chica">
+  <img src="capturas/login-desktop.png" alt="Pantalla de inicio de sesión con los campos Nombre de usuario y Contraseña marcados como obligatorios y el botón Entrar">
+  <figcaption>Inicio de sesión: etiquetas visibles asociadas a cada campo y obligatorios marcados.</figcaption>
+</figure>
+
+<h2>Resultados de axe</h2>
+<p>Corrimos <b>axe-core</b> (<code>@axe-core/playwright</code> 4.14.0, reglas WCAG 2.0/2.1 A y AA) sobre la aplicación real a 1440×900, con sesión de cliente. El resumen completo está en <code>docs/entregas/tp/axe-resultados.json</code>.</p>
+<table>
+  <caption>Resultados de axe por pantalla</caption>
+  <thead><tr><th>Pantalla</th><th>Violaciones</th><th>Serias o críticas</th><th>Reglas aprobadas</th><th>A revisar manualmente</th></tr></thead>
+  <tbody>
+    <tr><td>Catálogo (<code>/</code>)</td><td>0</td><td>0</td><td>29</td><td>2</td></tr>
+    <tr><td>Detalle de producto (<code>/product/23</code>)</td><td>0 (antes 1)</td><td>0 (antes 1)</td><td>31</td><td>2</td></tr>
+    <tr><td>Carrito (<code>/cart</code>)</td><td>0</td><td>0</td><td>31</td><td>3</td></tr>
+    <tr><td>Armador (<code>/build</code> con resultado)</td><td>0</td><td>0</td><td>31</td><td>1</td></tr>
+    <tr><td>Inicio de sesión (<code>/login</code>)</td><td>0</td><td>0</td><td>28</td><td>1</td></tr>
+  </tbody>
+</table>
+<p>La primera corrida encontró una sola violación: <code>label-content-name-mismatch</code> (WCAG 2.5.3, "nombre en la etiqueta") en el botón que amplía la imagen del producto. Su nombre accesible era "Ampliar imagen de …", pero el texto visible dentro del botón incluía la categoría y la leyenda "⤢ Ampliar". La corregimos sacando esos textos decorativos fuera del botón, y la segunda corrida dio <b>0 violaciones en las cinco pantallas</b>. Las pruebas e2e de la CI cubren catálogo, login, carrito con el diálogo abierto, detalle del pedido, lista de deseos, armados guardados, optimizador y chat, y fallan ante cualquier violación seria o crítica.</p>
+
+<h2>Pantallas de administración</h2>
+<p>Las pantallas internas siguen los mismos patrones: filtros con etiqueta, tablas con encabezados, estados con texto (no solo color) y paginación anunciada.</p>
+<figure class="chica">
+  <img src="capturas/admin-pedidos-desktop.png" alt="Listado de todos los pedidos para el administrador, con filtro por usuario y estado, totales y acciones por pedido">
+  <figcaption>Gestión de pedidos (rol Admin): filtros, indicadores y acciones según el estado.</figcaption>
+</figure>
+<figure class="chica">
+  <img src="capturas/bitacora-desktop.png" alt="Bitácora con filtros por usuario, módulo y fechas, y la tabla de eventos">
+  <figcaption>Bitácora (rol WebMaster) con filtros por usuario, módulo y rango de fechas.</figcaption>
+</figure>
+<figure class="chica">
+  <img src="capturas/mantenimiento-desktop.png" alt="Pantalla de mantenimiento con la lista de copias de seguridad y la verificación de integridad">
+  <figcaption>Mantenimiento (rol WebMaster): copias de seguridad y verificación de integridad.</figcaption>
+</figure>

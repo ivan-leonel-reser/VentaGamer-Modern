@@ -1,0 +1,97 @@
+<h2 class="no-num">T06.6 – Integridad de los pedidos: sello HMAC v2</h2>
+<p>El sistema legado protegía sus tablas con dígitos verificadores horizontales y verticales. VentaGamer los reemplaza por un sello criptográfico por fila: cada pedido guarda en la columna <code>RowHmac</code> el HMAC-SHA256, en hexadecimal, de una representación canónica de sus datos, y en <code>HmacVersion</code> el formato con el que se calculó. Un dígito verificador lo puede recalcular cualquiera que conozca el algoritmo; un HMAC solo lo puede recalcular quien tiene la clave, que nunca está en la base de datos. Por eso una modificación hecha por fuera de la aplicación —un <code>UPDATE</code> directo sobre <code>Orders</code> u <code>OrderItems</code>— se detecta aunque el atacante conozca el formato del sello.</p>
+
+<h3 class="no-num">T06.6.1 – Qué campos sella</h3>
+<table>
+  <caption>Contenido canónico del sello por versión</caption>
+  <thead><tr><th>Versión</th><th>Contenido sellado</th><th>Qué protege</th></tr></thead>
+  <tbody>
+    <tr><td>v1 (etapa 11)</td><td><code>OrderNumber|UserId|Total|PlacedAtUtc</code></td><td>La cabecera: número, comprador, importe y fecha.</td></tr>
+    <tr><td>v2 (vigente)</td><td><code>v2|OrderNumber|UserId|Total|PlacedAtUtc|Status|</code> seguido de <code>ProductId:Quantity:UnitPrice;</code> por cada línea, ordenadas por producto y precio</td><td>Además de la cabecera, el estado del pedido y cada línea: cambiar una cantidad, un precio unitario o el estado invalida el sello.</td></tr>
+  </tbody>
+</table>
+<p>Los importes se formatean con cultura invariante y dos decimales, y la fecha en formato ISO 8601 de ida y vuelta, de modo que el mismo pedido produce exactamente el mismo texto en cualquier servidor. Además del sello, la verificación comprueba que el total coincida con la suma de las líneas.</p>
+<p>El sello se calcula en tres momentos: al crear el pedido en el checkout, dentro de la misma transacción; al cambiar de estado, después de comprobar que el sello anterior es válido (si estuviera adulterado, el cambio se rechaza con <code>409</code>, porque volver a sellar “lavaría” la adulteración); y al volver a sellar desde mantenimiento.</p>
+
+<h3 class="no-num">T06.6.2 – Clave obligatoria y rotación</h3>
+<ul>
+  <li><strong>Clave obligatoria fuera de Development</strong>: la clave se lee de <code>Maintenance:HmacKey</code> (variable de entorno <code>Maintenance__HmacKey</code>, que el compose toma de <code>MAINTENANCE_HMAC_KEY</code>). Fuera del entorno de desarrollo no existe valor por defecto: si falta, la API no arranca. Antes de la etapa 13 había una constante publicada en el repositorio, con la que cualquiera podía recalcular el sello de una fila adulterada y la verificación daba conforme.</li>
+  <li><strong>Largo mínimo</strong>: 32 bytes; se recomienda generarla con <code>openssl rand -base64 48</code>. <code>levantar.sh</code> la genera al azar la primera vez y la guarda en <code>.env</code> con permisos 600.</li>
+  <li><strong>Rotación</strong>: <code>Maintenance:HmacPreviousKeys:0..n</code> lista las claves anteriores, que solo se usan para verificar. Una fila que valida con una clave anterior se informa como “sellada con una clave anterior” en lugar de “alterada”, y se pasa a la clave vigente con la operación de volver a sellar.</li>
+  <li><strong>Comparación en tiempo constante</strong>: el sello calculado se compara con el guardado con <code>CryptographicOperations.FixedTimeEquals</code>, para no filtrar por tiempos de respuesta cuántos caracteres coinciden.</li>
+</ul>
+
+<h3 class="no-num">T06.6.3 – Verificación y re-sellado</h3>
+<p>La verificación (<code>GET /api/maintenance/integrity</code>, permiso <code>integrity.check</code>) recorre la tabla de pedidos por lotes de 500 filas con sus líneas, sin cargarla entera en memoria, y clasifica cada fila:</p>
+<table>
+  <caption>Resultados posibles de la verificación de un pedido</caption>
+  <thead><tr><th>Resultado</th><th>Significado</th><th>¿Cuenta como problema?</th><th>¿Se puede volver a sellar?</th></tr></thead>
+  <tbody>
+    <tr><td>Válido</td><td>El sello coincide con la clave vigente y el formato v2.</td><td>No</td><td>No hace falta</td></tr>
+    <tr><td><code>PreviousKey</code></td><td>Coincide con una clave anterior.</td><td>No</td><td>Sí</td></tr>
+    <tr><td><code>LegacyFormat</code></td><td>Sello válido en formato v1, que no cubre las líneas.</td><td>No</td><td>Sí</td></tr>
+    <tr><td><code>Missing</code></td><td>Fila sin sello: anterior al sellado o insertada fuera de la aplicación.</td><td>Sí</td><td>No</td></tr>
+    <tr><td><code>Tampered</code></td><td>El sello no coincide con ninguna clave: la fila fue alterada.</td><td>Sí</td><td>No</td></tr>
+    <tr><td><code>TotalMismatch</code></td><td>El total no coincide con la suma de las líneas.</td><td>Sí</td><td>No</td></tr>
+  </tbody>
+</table>
+<p>El informe devuelve la marca de tiempo, las filas revisadas, la cantidad de problemas, la cantidad de filas que se pueden volver a sellar y el detalle de cada hallazgo (tabla, fila, motivo y tipo). El re-sellado (<code>POST /api/maintenance/integrity/reseal</code>, permiso <code>backup.manage</code>) vuelve a sellar con la clave y el formato vigentes <em>solo</em> las filas cuyo sello actual es válido —clave anterior o formato v1— y cuyo total coincide con las líneas; las adulteradas o sin sello se cuentan como omitidas y nunca se sellan. El re-sellado se expone en la API (visible en la documentación OpenAPI del entorno de desarrollo) y no tiene botón en la pantalla de mantenimiento: es una operación que se hace después de rotar la clave.</p>
+<figure><img src="capturas/mantenimiento-desktop.png" alt="Pantalla de mantenimiento con las copias de seguridad y la verificación de integridad"><figcaption>GUI de mantenimiento (/maintenance): copias de seguridad e integridad de datos</figcaption></figure>
+
+<h3 class="no-num">T06.6.4 – Especificación de caso de uso “CUS002 – Verificar integridad”</h3>
+<table>
+  <caption>Especificación del caso de uso CUS002 – Verificar integridad</caption>
+  <tbody>
+    <tr><th>ID y Nombre</th><td>CUS002 – Verificar integridad</td></tr>
+    <tr><th>Estado</th><td>Implementado</td></tr>
+    <tr><th>Descripción</th><td>Permite comprobar que ningún pedido fue modificado por fuera de la aplicación, recalculando el sello HMAC-SHA256 de cada fila y comparándolo con el guardado, y verificar que el total de cada pedido coincida con sus líneas.</td></tr>
+    <tr><th>Actor Principal</th><td>WebMaster.</td></tr>
+    <tr><th>Actor Secundario</th><td>Administrador y Tester (con el permiso <code>integrity.check</code>).</td></tr>
+    <tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>integrity.check</code>. La API arrancó con la clave <code>Maintenance:HmacKey</code> configurada.</td></tr>
+    <tr><th>Puntos de Extensión</th><td>Lo extiende “Volver a sellar pedidos” cuando el informe indica filas que se pueden volver a sellar (requiere <code>backup.manage</code>).</td></tr>
+    <tr><th>Escenario Principal</th><td>
+      1. El usuario ingresa a “Mantenimiento” y presiona “Verificar integridad”.<br>
+      2. El sistema recorre los pedidos por lotes de 500 con sus líneas.<br>
+      3. Para cada pedido, el sistema comprueba que el total coincida con la suma de las líneas.<br>
+      4. El sistema recalcula el sello con el formato de la fila y lo compara, en tiempo constante, con el guardado, primero contra la clave vigente y luego contra las anteriores.<br>
+      5. El sistema muestra las filas verificadas, la cantidad de diferencias y el mensaje “Todo en orden: no se detectaron alteraciones”.</td></tr>
+    <tr><th>Flujos Alternativos</th><td>
+      3.1. El total no coincide con las líneas: el sistema registra el hallazgo <code>TotalMismatch</code> y continúa.<br>
+      4.1. La fila no tiene sello: el sistema registra el hallazgo <code>Missing</code>.<br>
+      4.2. El sello no coincide con ninguna clave: el sistema registra el hallazgo <code>Tampered</code>.<br>
+      4.3. El sello coincide con una clave anterior o está en formato v1: el sistema lo informa como válido y lo suma a las filas que se pueden volver a sellar.<br>
+      5.1. Hay hallazgos que son problemas: el sistema muestra “Se detectaron N diferencias” y la lista de hallazgos con la fila y el motivo.<br>
+      5.2. La verificación falla por un error del servidor: el sistema muestra “No se pudo verificar la integridad” y la respuesta ProblemDetails no expone detalles internos.</td></tr>
+    <tr><th>Postcondiciones</th><td>El usuario sabe si algún pedido fue alterado por fuera del sistema y cuál. La verificación no modifica datos; el re-sellado solo actúa sobre filas con sello válido.</td></tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">T06.6.5 – Diagrama de secuencia “CUS002 – Verificar integridad”</h3>
+<figure><pre class="mermaid">sequenceDiagram
+  actor U as WebMaster
+  participant P as MaintenancePage
+  participant C as MaintenanceController
+  participant S as MaintenanceService
+  participant K as RowIntegrityKeyRing
+  participant DB as SQL Server
+  U->>P: Presiona Verificar integridad
+  P->>C: GET /api/maintenance/integrity
+  C->>C: Policy integrity.check
+  C->>S: CheckIntegrityAsync
+  loop Por lotes de 500 pedidos
+    S->>DB: SELECT pedidos con Id mayor al último, con sus líneas
+    DB-->>S: Lote de pedidos
+    S->>S: Compara total con la suma de las líneas
+    S->>K: Verify del contenido canónico contra RowHmac
+    K-->>S: Valid, ValidWithPreviousKey, Missing o Tampered
+  end
+  S-->>C: IntegrityReport con filas, problemas y hallazgos
+  C-->>P: 200 OK
+  P-->>U: Resultado y lista de hallazgos
+  opt Hay filas que se pueden volver a sellar
+    U->>C: POST /api/maintenance/integrity/reseal
+    C->>S: ResealAsync con policy backup.manage
+    S->>K: Seal con la clave y el formato vigentes
+    S->>DB: UPDATE de RowHmac y HmacVersion por lote
+    C-->>U: Filas vueltas a sellar y omitidas
+  end</pre><figcaption>Diagrama de secuencia del CUS002 – Verificar integridad</figcaption></figure>

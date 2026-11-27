@@ -1,0 +1,119 @@
+<h1 class="no-num">T06 – Bitácora, integridad y respaldo</h1>
+<p>Este bloque reúne los tres mecanismos técnicos que dan trazabilidad y resguardo a la operación: la bitácora de eventos, que asienta automáticamente cada alta, modificación y baja de las entidades sensibles junto con los eventos de seguridad del ingreso; la verificación de integridad de los pedidos, que detecta cualquier alteración hecha por fuera de la aplicación mediante un sello HMAC-SHA256; y el respaldo de la base de datos. Cada mecanismo se especifica con su caso de uso de sistema (CUS001 a CUS003) y su diagrama de secuencia.</p>
+
+<h2 class="no-num">T06.1 – Registro de la bitácora</h2>
+<p>La bitácora se escribe en la tabla <code>AuditLogs</code> desde dos fuentes complementarias:</p>
+<ul>
+  <li><strong>Automática</strong>: el interceptor <code>AuditSaveChangesInterceptor</code> se engancha en cada <code>SaveChanges</code> de Entity Framework Core y registra las mutaciones de las entidades auditadas sin que cada servicio tenga que acordarse de hacerlo. Las entidades auditadas son <code>Product</code>, <code>Role</code>, <code>Permission</code>, <code>RolePermission</code>, <code>RoleHierarchy</code>, <code>AppUser</code>, <code>Order</code> y <code>SystemSetting</code> (la configuración del sistema, que incluye la URL y el modelo del asistente IA: cambiarla es un evento de seguridad).</li>
+  <li><strong>Explícita</strong>: los servicios asientan los eventos de negocio y de seguridad que no son una simple fila modificada: el ingreso (<code>LOGIN_OK</code>, <code>LOGIN_FAIL</code>, <code>LOGIN_BLOCKED</code> por bloqueo temporal o administrativo), el alta pública (<code>REGISTER</code>), el cierre de sesión (<code>LOGOUT</code>), la reutilización de un refresh token ya rotado (<code>REFRESH_REUSE</code>, que revoca todas las sesiones del usuario), el descuento y la devolución de stock por checkout o cancelación y la confirmación de una propuesta del asistente (<code>AiAction</code>).</li>
+</ul>
+<p>Las reglas de registro del interceptor son las siguientes:</p>
+<ul>
+  <li><strong>Modificación</strong>: <code>UPDATE Entidad(Id=n) fields=campo1,campo2</code>, con la lista de propiedades efectivamente modificadas (sin la clave primaria). Se registran los nombres de los campos, nunca sus valores: así la bitácora no se convierte en una copia de datos sensibles como el hash de la contraseña.</li>
+  <li><strong>Baja</strong>: <code>DELETE Entidad(Id=n)</code>.</li>
+  <li><strong>Alta con el identificador real</strong>: antes del <code>INSERT</code> la clave que asigna la base todavía no existe y EF Core expone un valor temporal negativo. Por eso el interceptor reserva las altas por contexto en <code>SavingChangesAsync</code> y las asienta en <code>SavedChangesAsync</code>, cuando la clave ya es la definitiva, con un segundo <code>SaveChanges</code> que solo contiene las entradas de bitácora (la propia <code>AuditLog</code> no se audita, de modo que no hay recursión). Dentro de una transacción explícita, como el checkout, ese segundo guardado queda en la misma transacción. Si el guardado falla, las altas reservadas se descartan.</li>
+  <li><strong>Configuración</strong>: para <code>SystemSetting</code> se registra la clave tocada (<code>SystemSetting(Key=Ai:Model)</code>), nunca el valor.</li>
+  <li><strong>Acotado de las entradas</strong>: el mensaje se trunca a 500 caracteres, el límite de la columna; el usuario se toma del claim <code>NameIdentifier</code> del token y queda nulo en las tareas sin sesión, como el despachador del outbox.</li>
+</ul>
+<table>
+  <caption>Columnas de la tabla AuditLogs</caption>
+  <thead><tr><th>Columna</th><th>Tipo</th><th>Descripción</th></tr></thead>
+  <tbody>
+    <tr><td><code>Id</code></td><td>int, PK, identidad</td><td>Identificador del asiento.</td></tr>
+    <tr><td><code>EventUtc</code></td><td>datetime2</td><td>Fecha y hora del evento en UTC; se devuelve con marca de zona.</td></tr>
+    <tr><td><code>Module</code></td><td>nvarchar(60)</td><td>Módulo: nombre de la entidad (<code>Product</code>, <code>Order</code>, <code>AppUser</code>…) o del área (<code>Auth</code>, <code>AiAction</code>).</td></tr>
+    <tr><td><code>Message</code></td><td>nvarchar(500)</td><td>Acción y detalle (<code>CREATE</code>, <code>UPDATE … fields=</code>, <code>DELETE</code>, <code>LOGIN_FAIL</code>, <code>STOCK …</code>).</td></tr>
+    <tr><td><code>UserId</code></td><td>int, FK nula a <code>Users</code></td><td>Usuario que produjo el evento; nulo en procesos de sistema o ingresos con usuario inexistente.</td></tr>
+    <tr><td><code>CreatedAtUtc</code> / <code>UpdatedAtUtc</code></td><td>datetime2</td><td>Marcas heredadas de <code>EntityBase</code>.</td></tr>
+  </tbody>
+</table>
+<p>La consulta se hace desde la pantalla <code>/audit</code>, visible con el permiso <code>audit.read</code> (roles Admin, WebMaster y Tester). La pantalla ofrece los filtros por usuario (coincidencia parcial), módulo (coincidencia exacta), fecha desde y fecha hasta (cada selector limita al otro para que el rango no quede invertido), pagina de a 30 asientos del más reciente al más antiguo y clasifica cada asiento por su acción con una etiqueta de color junto al módulo: “Alta” para las altas, “Cambio” para las modificaciones, “Baja” para las bajas y “Registro” para el resto (por ejemplo, “Cambio · Order”). Si el usuario activó el refresco automático en sus preferencias, la grilla se actualiza sola. Del lado del servidor, <code>GET /api/audit</code> normaliza las fechas a UTC antes de filtrar (una fecha sin zona se interpreta como UTC) y limita el tamaño de página a 200.</p>
+<figure><img src="capturas/bitacora-desktop.png" alt="Pantalla de bitácora con filtros por usuario, módulo y fechas y la grilla de asientos"><figcaption>GUI de la bitácora (/audit) en escritorio</figcaption></figure>
+
+<h2 class="no-num">T06.2 – Descomposición funcional</h2>
+<ul>
+  <li>El usuario con <code>audit.read</code> ingresa a la bitácora; el sistema muestra los asientos más recientes (<code>EventUtc</code>, <code>Module</code>, <code>Message</code>, <code>Username</code>).</li>
+  <li>El usuario puede acotar la consulta por usuario, módulo y rango de fechas y navegar las páginas; el sistema devuelve el total de asientos y de páginas (<code>totalItems</code>, <code>totalPages</code>).</li>
+  <li>El usuario con <code>integrity.check</code> verifica la integridad de los pedidos; el sistema informa las filas revisadas, los problemas y las filas que se pueden volver a sellar.</li>
+  <li>El usuario con <code>backup.manage</code> vuelve a sellar las filas válidas con la clave y el formato vigentes, genera un respaldo de la base y consulta el historial de respaldos.</li>
+</ul>
+
+<h2 class="no-num">T06.3 – Diagrama de casos de uso</h2>
+<figure><pre class="mermaid">flowchart LR
+  WM(["WebMaster"])
+  AD(["Administrador"])
+  TE(["Tester"])
+  subgraph SIS ["VentaGamer – Bitácora, integridad y respaldo"]
+    CU1(["CUS001 – Consultar bitácora"])
+    CU2(["CUS002 – Verificar integridad"])
+    CU2B(["Volver a sellar pedidos"])
+    CU3(["CUS003 – Generar backup"])
+    CU3B(["Consultar historial de backups"])
+  end
+  WM --> CU1
+  AD --> CU1
+  TE --> CU1
+  WM --> CU2
+  AD --> CU2
+  TE --> CU2
+  WM --> CU3
+  AD --> CU3
+  WM --> CU3B
+  AD --> CU3B
+  CU2B -. "extiende" .-> CU2
+  WM --> CU2B
+  AD --> CU2B</pre><figcaption>Diagrama de casos de uso de bitácora, integridad y respaldo</figcaption></figure>
+
+<h2 class="no-num">T06.4 – Especificación de caso de uso “CUS001 – Consultar bitácora”</h2>
+<table>
+  <caption>Especificación del caso de uso CUS001 – Consultar bitácora</caption>
+  <tbody>
+    <tr><th>ID y Nombre</th><td>CUS001 – Consultar bitácora</td></tr>
+    <tr><th>Estado</th><td>Implementado</td></tr>
+    <tr><th>Descripción</th><td>Permite consultar los eventos registrados en la bitácora —altas, modificaciones y bajas de las entidades auditadas y eventos de seguridad del ingreso— filtrando por usuario, módulo y rango de fechas.</td></tr>
+    <tr><th>Actor Principal</th><td>WebMaster.</td></tr>
+    <tr><th>Actor Secundario</th><td>Administrador y Tester (con el mismo permiso, en modo consulta).</td></tr>
+    <tr><th>Precondiciones</th><td>Sesión iniciada con un token vigente que incluye el permiso <code>audit.read</code>.</td></tr>
+    <tr><th>Puntos de Extensión</th><td>--</td></tr>
+    <tr><th>Escenario Principal</th><td>
+      1. El usuario selecciona “Bitácora” en la barra de navegación.<br>
+      2. El sistema muestra la primera página de asientos, del más reciente al más antiguo, con la fecha y hora en UTC, el usuario, la etiqueta de acción con el módulo y el mensaje, y el resumen “N eventos · página X de Y”.<br>
+      3. El usuario ingresa uno o más filtros (usuario, módulo, fecha desde, fecha hasta) y presiona “Filtrar”.<br>
+      4. El sistema valida la longitud de los filtros, normaliza las fechas a UTC y devuelve la primera página filtrada con el total de asientos.<br>
+      5. El usuario navega las páginas del resultado.<br>
+      6. El sistema muestra la página pedida conservando los filtros aplicados.</td></tr>
+    <tr><th>Flujos Alternativos</th><td>
+      1.1. El token no incluye <code>audit.read</code>: la opción no figura en la navegación y, si se accede por URL, el guard de ruta muestra la pantalla de acceso restringido con el permiso faltante; la API responde 403 en formato ProblemDetails. Sin sesión, redirige al ingreso y vuelve a la bitácora después de ingresar.<br>
+      2.1. El servidor rechaza la consulta o no responde: el sistema muestra “No se pudo leer la bitácora” y permite reintentar.<br>
+      4.1. Un filtro supera la longitud admitida (40 caracteres para el usuario, 50 para el módulo): el sistema responde 400 y muestra el error de validación.<br>
+      4.2. Ningún asiento cumple los filtros: el sistema muestra el estado vacío “Sin eventos”.<br>
+      4.3. La sesión venció durante la consulta: el frontend renueva el token con el refresh token en forma silenciosa y repite la consulta; si la renovación falla, redirige al ingreso.</td></tr>
+    <tr><th>Postcondiciones</th><td>El usuario conoce qué ocurrió, sobre qué entidad, quién lo hizo y cuándo. La consulta no modifica datos.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">T06.5 – Diagrama de secuencia “CUS001 – Consultar bitácora”</h2>
+<figure><pre class="mermaid">sequenceDiagram
+  actor U as WebMaster
+  participant P as AuditPage
+  participant Q as TanStack Query
+  participant C as AuditController
+  participant S as AuditService
+  participant DB as SQL Server
+  U->>P: Abre la bitácora en /audit
+  P->>Q: useQuery con filtros vacíos y página 1
+  Q->>C: GET /api/audit?page=1 y pageSize=30
+  C->>C: Policy audit.read sobre el token JWT
+  C->>C: Normaliza from y to a UTC
+  C->>S: SearchAsync con el filtro
+  S->>DB: SELECT con filtros, ORDER BY EventUtc DESC, paginado
+  DB-->>S: Asientos y total
+  S-->>C: PaginatedResult de AuditLogDto
+  C-->>Q: 200 OK con items, totalItems y totalPages
+  Q-->>P: Datos en caché
+  P-->>U: Grilla con etiquetas Alta, Cambio, Baja o Registro
+  U->>P: Filtra por módulo Order y aplica
+  P->>Q: Nueva clave de consulta con los filtros
+  Q->>C: GET /api/audit?module=Order
+  C-->>Q: 200 OK con la página filtrada
+  P-->>U: Resultado filtrado</pre><figcaption>Diagrama de secuencia del CUS001 – Consultar bitácora</figcaption></figure>

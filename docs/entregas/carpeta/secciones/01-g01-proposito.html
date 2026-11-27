@@ -1,0 +1,23 @@
+<h1 class="no-num">G01. Propósito del proyecto</h1>
+
+<p>VentaGamer es una tienda en línea de hardware para computadoras de juego: procesadores, placas madre, memorias, placas de video, almacenamiento, fuentes, gabinetes y coolers, además de periféricos y consolas. El proyecto nace como la modernización de un trabajo académico anterior construido en ASP.NET WebForms, que se conserva intacto en la carpeta raíz del repositorio; toda la versión nueva vive en <code>modernizacion/</code> y se construyó por etapas, con un commit por cambio y una auditoría completa entre la etapa 10 y la 11.</p>
+
+<p>El comprador de hardware para PC enfrenta un problema que no tiene la compra de un producto aislado: las piezas tienen que ser compatibles entre sí. Un procesador AM5 no entra en una placa LGA1700, una memoria DDR4 no funciona en una placa DDR5, una placa de video de 358 mm no cabe en un gabinete que admite 330 mm y una fuente que apenas cubre el consumo deja al equipo inestable. La tienda legada no tenía ninguna noción de compatibilidad y, además, arrastraba debilidades de construcción que la volvían inadecuada para operar con datos reales. Cinco actividades concentran la fricción:</p>
+
+<table>
+  <caption>Situación de partida y su impacto</caption>
+  <thead><tr><th>Actividad</th><th>Situación de partida</th><th>Impacto</th></tr></thead>
+  <tbody>
+    <tr><td>Elección de componentes compatibles</td><td>El catálogo solo tenía título, categoría, precio y stock. La compatibilidad quedaba a criterio del comprador.</td><td>Compras de piezas que no encajan, devoluciones y consultas repetidas al vendedor.</td></tr>
+    <tr><td>Confirmación de la compra</td><td>El pedido se registraba en un archivo <code>Ventas.xml</code>, sin transacción ni control de concurrencia sobre el stock.</td><td>Riesgo de vender más unidades de las que hay y de duplicar un pedido por un doble clic.</td></tr>
+    <tr><td>Seguimiento del pedido</td><td>No había estados: un pedido existía o no existía.</td><td>El cliente no sabía si su compra estaba pagada o enviada, y una cancelación no devolvía el stock.</td></tr>
+    <tr><td>Seguridad de las cuentas</td><td>Contraseñas con SHA-256 sin sal, sesión sin vencimiento controlado y una pregunta de seguridad con la respuesta escrita en el código.</td><td>Cuentas expuestas ante una filtración y sin forma de revocar una sesión robada.</td></tr>
+    <tr><td>Trazabilidad e integridad</td><td>Dígitos verificadores DVH/DVV sin clave secreta, que cualquiera con acceso a la base podía recalcular, y una bitácora parcial.</td><td>Una adulteración de datos podía pasar inadvertida y no había evidencia de quién cambió qué.</td></tr>
+  </tbody>
+</table>
+
+<p>El proyecto consiste en una aplicación web completa que interviene sobre esas cinco actividades. Incorpora una ficha técnica tipada por componente y un <b>motor de compatibilidad</b> que acumula las restricciones de todo lo elegido (socket, tipo de memoria, factor de forma, longitudes, potencia) y solo ofrece lo que encaja; sobre ese motor se apoyan un armador de PC por presupuesto, un optimizador exacto que busca la mejor combinación en paralelo y un asistente conversacional que responde en lenguaje natural sin razonar la compatibilidad por su cuenta. La compra se confirma en una transacción con descuento de stock atómico y condicional, se protege contra la repetición con una clave de idempotencia y recorre un ciclo de vida explícito (realizado, pagado, enviado, entregado o cancelado) con control de concurrencia optimista. Las cuentas usan PBKDF2, sesiones de 30 minutos con renovación rotativa y bloqueo temporal ante intentos fallidos; cada cambio de datos queda en la bitácora con el usuario y el identificador real del registro, y cada pedido lleva un sello HMAC-SHA256 que permite detectar cualquier modificación por fuera de la aplicación.</p>
+
+<p>El alcance se circunscribe a la venta minorista en línea y a la asistencia técnica para el armado del equipo, y se detalla en los requisitos funcionales de negocio RFN1 y RFN2. Quedan fuera de sus límites la integración con pasarelas de pago reales (el paso a “pagado” lo registra un administrador), la logística de envío con transportistas, la facturación fiscal y la gestión de proveedores. La solución es una aplicación web responsiva e instalable como PWA, con interfaz en español, inglés y portugués, que se despliega completa con un solo comando de Docker Compose.</p>
+
+<aside class="nota"><p>El nombre interno del asistente conversacional es <b>GG</b> (“good game”, la despedida habitual entre jugadores). Corre sobre un modelo de lenguaje local servido por Ollama, de modo que ningún dato del cliente sale del servidor de la tienda.</p></aside>

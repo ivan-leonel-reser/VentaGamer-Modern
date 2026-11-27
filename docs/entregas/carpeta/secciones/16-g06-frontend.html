@@ -1,0 +1,224 @@
+<h2 class="no-num">G06.7 – Capa de presentación (frontend)</h2>
+
+<p>La interfaz es una aplicación de página única construida con Vite, React 19 y TypeScript, instalable como PWA. Aunque el código es mayormente funcional (componentes y hooks), su estructura se documenta con un diagrama de clases porque cada módulo tiene una responsabilidad y una interfaz pública bien delimitadas: los componentes de página son las "pantallas", los hooks son los "controladores" de cada interacción, los módulos <code>*.api.ts</code> son los "proxies" hacia la API REST y los <em>stores</em> de Zustand guardan el estado global de cliente. El estado del servidor (catálogo, carrito, pedidos) no se duplica en stores: lo administra TanStack Query con claves centralizadas en <code>lib/queryKeys.ts</code>.</p>
+
+<h3 class="no-num">Estructura de navegación y pantallas</h3>
+
+<p>El enrutador es un <em>data router</em> de React Router 7 (<code>createBrowserRouter</code>). <code>RootShell</code> monta los proveedores globales (consulta, notificaciones emergentes, diálogo de confirmación, actualización de la PWA) y <code>Layout</code> dibuja la barra de navegación, la campanita de avisos, el selector de idioma y el widget del asistente. Las rutas del carrito, los pedidos, el armador, la administración, la bitácora y el mantenimiento se cargan bajo demanda (<em>code splitting</em>) y se envuelven en <code>RequirePermission</code>, que deja pasar solo si el usuario tiene alguno de los permisos indicados; el backend valida igual, por defensa en profundidad. Cada ruta declara en su <code>handle</code> la clave de traducción del título, que <code>RouteEffects</code> aplica al documento, y una ruta sin camino con <code>errorElement</code> muestra los errores de una pantalla dentro del propio <code>Layout</code>.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class Router {
+  &lt;&lt;createBrowserRouter&gt;&gt;
+  +routes RouteObject
+  +lazyPage(load, guard) LazyRoute
+}
+class RootShell {
+  +QueryClientProvider
+  +ToastProvider
+  +ConfirmProvider
+  +PwaUpdatePrompt
+}
+class Layout {
+  +NavBar
+  +NotificationBell
+  +LanguageSwitcher
+  +AiChatWidget
+  +Outlet
+}
+class RequirePermission {
+  +anyOf string_list
+  +allOf string_list
+  +children ReactNode
+}
+class RouteEffects {
+  +aplica titleKey al documento
+}
+class RouteErrorPage
+class CatalogPage {
+  ruta /
+}
+class ProductDetailPage {
+  ruta /product/:id
+}
+class BuildPage {
+  ruta /build
+}
+class CartPage {
+  ruta /cart  cart.use
+}
+class MyOrdersPage {
+  ruta /orders
+}
+class OrderDetailPage {
+  ruta /orders/:id
+}
+class AdminPage {
+  ruta /admin  roles.read o users.register
+}
+class AdminProductsPage {
+  ruta /admin/products  products.write
+}
+class AdminOrdersPage {
+  ruta /admin/orders  orders.read.all
+}
+class AiConfigPage {
+  ruta /admin/ai  roles.write
+}
+class AuditPage {
+  ruta /audit  audit.read
+}
+class MaintenancePage {
+  ruta /maintenance  backup.manage o integrity.check
+}
+class LoginPage
+class RegisterPage
+class PasswordResetPage
+class ConfigurationPage {
+  ruta /config  profile.read
+}
+class HelpPage
+class HomePage
+class NotFoundPage
+Router --> RootShell
+RootShell --> Layout
+Router ..> RouteErrorPage : errorElement
+Layout --> RouteEffects
+Layout o-- CatalogPage
+Layout o-- ProductDetailPage
+Layout o-- BuildPage
+Layout o-- LoginPage
+Layout o-- RegisterPage
+Layout o-- PasswordResetPage
+Layout o-- HelpPage
+Layout o-- HomePage
+Layout o-- NotFoundPage
+Layout o-- RequirePermission
+RequirePermission o-- CartPage
+RequirePermission o-- MyOrdersPage
+RequirePermission o-- OrderDetailPage
+RequirePermission o-- AdminPage
+RequirePermission o-- AdminProductsPage
+RequirePermission o-- AdminOrdersPage
+RequirePermission o-- AiConfigPage
+RequirePermission o-- AuditPage
+RequirePermission o-- MaintenancePage
+RequirePermission o-- ConfigurationPage
+</pre><figcaption>Presentación: enrutador, contenedores y pantallas protegidas por permiso</figcaption></figure>
+
+<h3 class="no-num">Módulos de funcionalidad, estado y acceso a la API</h3>
+
+<p>Cada carpeta de <code>features/</code> agrupa todo lo de una funcionalidad: tipos, funciones de acceso a la API, hooks y componentes propios. Todas las llamadas pasan por el cliente Axios de <code>lib/api.ts</code>, que adjunta el token de acceso, renueva la sesión en silencio un minuto antes de que venza (la renovación usa la cookie <code>HttpOnly</code> del refresh token, por eso <code>withCredentials</code>) y, ante un 401 definitivo, cierra la sesión en todas las pestañas mediante un canal de difusión. <code>lib/errors.ts</code> traduce cualquier respuesta ProblemDetails a un <code>ApiError</code> con el código estable del backend, que <code>messageForCode</code> convierte en un texto localizado.</p>
+
+<p>El token vive solo en memoria (<code>useAuthStore</code>); en el almacenamiento local queda únicamente una marca de que hubo sesión, para intentar la renovación al recargar. <code>usePreferences</code>, en cambio, sí persiste en <code>localStorage</code> el tema visual (CYBER, SYNTHWAVE o VOID), las líneas de barrido, la reducción de movimiento y la actualización automática. <code>useLiveUpdates</code> se conecta a <code>/hubs/live</code> y aplica los eventos directamente sobre la caché de consultas, y <code>useAiChat</code> maneja la conexión a <code>/hubs/ai</code> con reconexión y reintento.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class useAuthStore {
+  &lt;&lt;Zustand store&gt;&gt;
+  +string token
+  +string expiresAtUtc
+  +UserInfo user
+  +AuthStatus status
+  +setSession(data) void
+  +applyRefresh(data) void
+  +logout() void
+  +hasPermission(permission) bool
+  +hasAnyPermission(permissions) bool
+}
+class usePreferences {
+  &lt;&lt;Zustand store persistido&gt;&gt;
+  +ThemeId theme
+  +bool scanlines
+  +bool reduceMotion
+  +bool autoRefresh
+}
+class ApiClient {
+  &lt;&lt;lib/api.ts&gt;&gt;
+  +api AxiosInstance
+  +refreshSession() Promise~RefreshResult~
+  +getValidAccessToken() Promise~string~
+  +endSession(reason) void
+  +newIdempotencyKey() string
+}
+class Errors {
+  &lt;&lt;lib/errors.ts&gt;&gt;
+  +toApiError(err) ApiError
+  +messageForCode(code) string
+  +fieldError(error, field) string
+}
+class QueryClient {
+  &lt;&lt;TanStack Query&gt;&gt;
+  +queryKeys
+}
+class I18n {
+  &lt;&lt;lib/i18n.ts&gt;&gt;
+  +initialLanguage() LanguageCode
+  +loadLanguage(code) Promise~bool~
+}
+class Session {
+  &lt;&lt;features/auth&gt;&gt;
+  +bootstrapSession() Promise
+  +startSession(response) void
+  +signOut() Promise
+  +useSessionKeeper() void
+}
+class CartFeature {
+  &lt;&lt;features/cart&gt;&gt;
+  +getCart() Promise~Cart~
+  +checkout(idempotencyKey) Promise~CheckoutResult~
+  +idempotencyKeyFor(userId, cart) string
+  +useAddToCart() Mutation
+}
+class OrdersFeature {
+  &lt;&lt;features/orders&gt;&gt;
+  +useChangeOrderStatus() Mutation
+  +useDownloadPdf() Mutation
+  +OrderStatusBadge
+}
+class CompatibilityFeature {
+  &lt;&lt;features/compatibility y build&gt;&gt;
+  +checkBuild(productIds) Promise
+  +getCandidates(params) Promise
+  +buildPc(request) Promise
+  +BudgetMode
+  +StepMode
+  +CartBuildPanel
+}
+class LiveFeature {
+  &lt;&lt;features/live&gt;&gt;
+  +useLiveUpdates() void
+}
+class AiFeature {
+  &lt;&lt;features/ai&gt;&gt;
+  +useAiChat(conversationId) ChatState
+  +AiChatWidget
+}
+class NotificationsFeature {
+  &lt;&lt;features/notifications&gt;&gt;
+  +NotificationBell
+}
+class UiKit {
+  &lt;&lt;components/ui&gt;&gt;
+  +Button
+  +Modal
+  +ConfirmDialog
+  +Tabs
+  +Pagination
+  +Toast
+  +useDialogA11y
+}
+Session --> useAuthStore
+ApiClient --> useAuthStore : lee el token
+ApiClient ..> Errors : normaliza errores
+CartFeature --> ApiClient
+OrdersFeature --> ApiClient
+CompatibilityFeature --> ApiClient
+NotificationsFeature --> ApiClient
+CartFeature --> QueryClient
+OrdersFeature --> QueryClient
+LiveFeature --> QueryClient : aplica eventos a la caché
+AiFeature ..> useAuthStore : token para el hub
+OrdersFeature ..> UiKit
+CompatibilityFeature ..> UiKit
+</pre><figcaption>Presentación: stores, cliente de API y módulos de funcionalidad</figcaption></figure>

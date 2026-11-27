@@ -1,0 +1,56 @@
+<h1 class="no-num">N02 – Diseño del negocio (RFN2 – Armado de PC y asistencia inteligente)</h1>
+
+<p>Esta sección describe el diseño del negocio del requerimiento funcional RFN2 – Armado de PC y asistencia inteligente: todo lo que el sistema hace para que un cliente arme una computadora con componentes que funcionen juntos. El núcleo es el motor de compatibilidad (<code>backend/src/VentaGamer.Infrastructure/Compatibility/</code>), cuya especificación completa está en <code>docs/compatibilidad-pc.md</code>: un perfil de restricciones acumulativo y bidireccional que se construye a partir de todos los componentes elegidos y que evalúan las reglas R1 a R16. Sobre ese motor se apoyan cinco casos de uso: el armado automático por presupuesto (con un algoritmo voraz y un optimizador exacto en paralelo), la verificación de un armado, el asistente de IA conversacional, los armados guardados y la negociación del armado entre agentes vendedores con el protocolo FIPA Contract Net.</p>
+
+<p>El armado por presupuesto (CUN007) es el caso de mayor complejidad algorítmica del requerimiento y se acompaña, además, con un diagrama de actividad. La numeración de los apartados se reinicia en N02.1 porque cada requerimiento funcional tiene su propio diseño del negocio.</p>
+
+<h2 class="no-num">N02.1 – Diagrama de casos de uso (DCU) – General</h2>
+
+<p>Intervienen cuatro actores. El <strong>Cliente</strong> (o el visitante: los endpoints del motor de compatibilidad son públicos) arma, verifica, conversa con el asistente y negocia; para guardar armados y pasarlos al carrito necesita sesión con <code>wishlist.use</code> y <code>cart.use</code>, y para el asistente, <code>chat.use</code>. El <strong>Modelo de lenguaje</strong> (Ollama, modelo configurable en <code>OllamaOptions</code>) es un actor externo que redacta las respuestas y decide qué herramientas invocar. Los <strong>Agentes vendedores</strong> (<code>SellerAgent</code>, uno por marca, registrados en un Directory Facilitator) son actores de software que reciben la convocatoria del <code>BuyerAgent</code> y presentan sus ofertas.</p>
+
+<figure>
+<pre class="mermaid">
+flowchart LR
+    cliente["«actor»&lt;br/&gt;Cliente"]
+    llm["«actor»&lt;br/&gt;Modelo de lenguaje (Ollama)"]
+    vendedores["«actor»&lt;br/&gt;Agentes vendedores"]
+
+    subgraph sistema["Sistema VentaGamer – RFN2 Armado de PC y asistencia inteligente"]
+        direction TB
+        cu7(["CUN007 – Armar una PC por presupuesto"])
+        cu8(["CUN008 – Verificar la compatibilidad de un armado"])
+        cu9(["CUN009 – Consultar al asistente IA"])
+        cu10(["CUN010 – Guardar un armado y pasarlo al carrito"])
+        cu11(["CUN011 – Negociar el armado con agentes vendedores"])
+    end
+
+    cliente --- cu7
+    cliente --- cu8
+    cliente --- cu9
+    cliente --- cu10
+    cliente --- cu11
+    llm --- cu9
+    vendedores --- cu11
+
+    cu7 -. "«include»" .-&gt; cu8
+    cu11 -. "«include»" .-&gt; cu8
+    cu9 -. "«extend»" .-&gt; cu7
+    cu9 -. "«extend»" .-&gt; cu8
+    cu10 -. "«extend»" .-&gt; cu7
+    cu10 -. "«extend»" .-&gt; cu11
+</pre>
+<figcaption>Diagrama de casos de uso general del RFN2 – Armado de PC y asistencia inteligente. Como Mermaid no ofrece un diagrama de casos de uso nativo, se representa con un <code>flowchart</code>: actores como nodos rectangulares con el estereotipo «actor», casos de uso como nodos redondeados dentro del límite del sistema y relaciones «include» y «extend» como flechas punteadas rotuladas.</figcaption>
+</figure>
+
+<table>
+<thead>
+<tr><th>Caso de uso</th><th>Actor principal</th><th>Actor secundario</th><th>Endpoint o mecanismo principal</th></tr>
+</thead>
+<tbody>
+<tr><td>CUN007 – Armar una PC por presupuesto</td><td>Cliente</td><td>—</td><td><code>POST /api/compatibility/build</code> (voraz) y <code>POST /api/compatibility/optimize</code> (exacto, paralelo)</td></tr>
+<tr><td>CUN008 – Verificar la compatibilidad de un armado</td><td>Cliente</td><td>—</td><td><code>POST /api/compatibility/check</code>, <code>GET /api/compatibility/candidates</code></td></tr>
+<tr><td>CUN009 – Consultar al asistente IA</td><td>Cliente</td><td>Modelo de lenguaje (Ollama)</td><td>Hub SignalR <code>/hubs/ai</code>, <code>/api/ai/actions</code></td></tr>
+<tr><td>CUN010 – Guardar un armado y pasarlo al carrito</td><td>Cliente</td><td>—</td><td><code>/api/builds</code>, <code>POST /api/builds/{id}/add-to-cart</code></td></tr>
+<tr><td>CUN011 – Negociar el armado con agentes vendedores</td><td>Cliente</td><td>Agentes vendedores</td><td><code>POST /api/compatibility/negotiate</code> (FIPA Contract Net)</td></tr>
+</tbody>
+</table>

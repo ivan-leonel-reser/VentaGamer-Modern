@@ -1,0 +1,362 @@
+<h2 class="no-num">G06.5 – Capa de infraestructura</h2>
+
+<p><code>VentaGamer.Infrastructure</code> contiene las implementaciones concretas de los contratos de aplicación, el contexto de Entity Framework Core 10 sobre SQL Server 2022, el generador de comprobantes con QuestPDF, el cliente HTTP de Ollama, el motor de compatibilidad, los agentes y la mensajería. Todo se registra en <code>DependencyInjection.AddInfrastructure</code>; los servicios son de alcance por solicitud (<code>Scoped</code>) porque comparten el <code>AppDbContext</code> de la solicitud, mientras que el despachador de la bandeja de salida es un servicio en segundo plano que crea su propio alcance en cada lote.</p>
+
+<h3 class="no-num">Servicios de aplicación implementados</h3>
+
+<p>Cada servicio implementa una interfaz de la capa de aplicación y concentra la orquestación de una funcionalidad: abre la transacción cuando hace falta (siempre dentro de <code>CreateExecutionStrategy</code>, porque la política de reintentos de SQL Server no admite transacciones manuales sin ella), invoca los métodos del dominio y agrega los mensajes de la bandeja de salida en la misma unidad de trabajo. <code>OrderService</code> es el caso más completo: en el checkout toma el bloqueo del carrito, descuenta el stock con una actualización condicional (<code>WHERE Stock &gt;= cantidad</code>) verificando las filas afectadas, crea el pedido, lo sella con HMAC, publica <code>order.placed.v1</code> y <code>stock.changed.v1</code>, y vacía el carrito; si la clave de idempotencia ya existe, devuelve el pedido original con <code>Replayed = true</code>.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class AuthService {
+  -AppDbContext _db
+  -JwtTokenService _jwt
+  -IPasswordHasher _hasher
+  +LoginAsync(request) Task~AuthSession~
+  +RefreshAsync(refreshToken) Task~AuthSession~
+  +LogoutAsync(refreshToken) Task
+  +HashToken(raw)$ string
+}
+class AdminService {
+  -AppDbContext _db
+  -IMemoryCache _cache
+  +UpdateRoleAsync(roleId, request, requester) Task~RoleDto~
+  +ChangeUserRoleAsync(userId, roleId, requester) Task
+}
+class ProductService {
+  -AppDbContext _db
+  +UpdateAsync(id, request) Task~ProductDto~
+  +GetBoughtTogetherAsync(productId, take) Task~BoughtTogetherResult~
+}
+class CartService {
+  -AppDbContext _db
+  +AddItemAsync(userId, request) Task~CartDto~
+  +UpdateItemAsync(userId, itemId, request) Task~CartDto~
+}
+class OrderService {
+  -AppDbContext _db
+  -RowIntegrityKeyRing _keys
+  -OrderPdfGenerator _pdfGen
+  +CheckoutAsync(userId, idempotencyKey) Task~CheckoutResult~
+  +ChangeStatusAsync(orderId, next, note, expectedVersion, requester) Task~OrderDto~
+  +GeneratePdfAsync(orderId, requester) Task~bytes~
+  +AllowedFor(order, requester)$ IReadOnlyList~OrderStatus~
+}
+class OrderPdfGenerator {
+  +Generate(order) bytes
+}
+class MaintenanceService {
+  -AppDbContext _db
+  -RowIntegrityKeyRing _keys
+  +CreateBackupAsync() Task~BackupResult~
+  +CheckIntegrityAsync() Task~IntegrityReport~
+  +ResealAsync() Task~ResealResult~
+}
+class AuditService {
+  +SearchAsync(filter) Task~PaginatedResult~
+  +LogAsync(module, message, userId) Task
+}
+class WishlistService
+class SavedBuildService
+class NotificationService
+class SystemSettingService
+IAuthService &lt;|.. AuthService
+IAdminService &lt;|.. AdminService
+IProductService &lt;|.. ProductService
+ICartService &lt;|.. CartService
+IOrderService &lt;|.. OrderService
+IMaintenanceService &lt;|.. MaintenanceService
+IAuditService &lt;|.. AuditService
+IWishlistService &lt;|.. WishlistService
+ISavedBuildService &lt;|.. SavedBuildService
+INotificationService &lt;|.. NotificationService
+ISystemSettingService &lt;|.. SystemSettingService
+OrderService --> OrderPdfGenerator
+OrderService ..> CartLock : bloqueo por usuario
+CartService ..> CartLock : bloqueo por usuario
+AdminService ..> RoleGraph : anti-escalada y ciclos
+AuthService ..> RoleGraph : permisos efectivos
+</pre><figcaption>Infraestructura: servicios que implementan los contratos de aplicación</figcaption></figure>
+
+<h3 class="no-num">Motor de compatibilidad y optimizador de armados</h3>
+
+<p>El motor está dividido en piezas con una responsabilidad cada una. <code>SpecMapper</code> convierte la ficha persistida en <code>ComponentSnapshot</code>. <code>CompatibilityProfile</code> acumula las restricciones de todo el armado —socket, tipo de memoria, factor de forma, largo máximo y mínimo de placa de video, altura de disipador, potencia requerida con margen de 1,25 sobre el consumo estimado más 75 W de plataforma— y responde si un candidato las satisface todas a la vez; la acumulación es bidireccional (una placa de video elegida impone un piso al gabinete, no solo al revés) y la memoria dual DDR4/DDR5 de algunos procesadores se compara por pertenencia, no por igualdad. <code>CompatibilityRules</code> evalúa las dieciséis reglas R1–R16 sobre un armado y devuelve los hallazgos con su severidad.</p>
+
+<p>Para armar por presupuesto conviven dos estrategias. <code>BuildPlanner</code> es voraz: reparte el presupuesto según el <code>BudgetProfile</code> del caso de uso (gaming 1080p, 1440p o 4K, oficina, streaming y edición de video o 3D), elige primero el componente ancla y luego el mejor compatible de cada tipo, y es instantáneo. <code>BuildOptimizer</code> es exacto: un ramificación y poda (branch and bound) que recorre las combinaciones compatibles con cota por precio mínimo restante, reparte los prefijos del árbol como unidades de trabajo independientes en <code>Parallel.ForEach</code> y mantiene las mejores <em>k</em> soluciones en un <code>TopK</code> sincronizado; un presupuesto de tres millones de nodos acota el peor caso y <code>CompatibilityService</code> limita a dos las optimizaciones simultáneas con un semáforo.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class CompatibilityService {
+  -AppDbContext _db
+  -SemaphoreSlim OptimizerGate$
+  +CheckAsync(productIds) Task~BuildCheckResultDto~
+  +GetCandidatesAsync(type, productIds) Task~IReadOnlyList~
+  +BuildAsync(budget, useCase, owned) Task~BuildResultDto~
+  +OptimizeAsync(request) Task~OptimizeResultDto~
+}
+class ComponentResolver {
+  +ResolveAsync(text) Task~ComponentMatchDto~
+  +Normalize(value)$ string
+  +Score(tokens, haystack)$ double
+}
+class SpecMapper {
+  &lt;&lt;static&gt;&gt;
+  +ToSnapshot(spec)$ ComponentSnapshot
+  +ToCandidate(snapshot, reason, warnings)$ CandidateDto
+  +Chips(snapshot)$ IReadOnlyList~SpecChipDto~
+}
+class CompatibilityProfile {
+  +int HolguraMinimaMm$
+  +int HolguraMinimaWatts$
+  +double MargenPsu$
+  +string? Socket
+  +string? MemoryType
+  +int? MaxGpuLengthMm
+  +int MinGpuLengthMm
+  +int RequiredPsuWatts
+  +int EstimatedDrawWatts
+  +IReadOnlyList~string~ Conflicts
+  +From(cart)$ CompatibilityProfile
+  +Satisfies(candidate) bool
+  +Clearance(candidate) IReadOnlyList~string~
+  +Explain(candidate) string
+}
+class CompatibilityRules {
+  &lt;&lt;static&gt;&gt;
+  +RequiredTypes(build)$ IReadOnlyList~ComponentType~
+  +MissingTypes(build)$ IReadOnlyList~ComponentType~
+  +Evaluate(build, profile)$ IReadOnlyList~RuleFinding~
+}
+class RuleFinding {
+  &lt;&lt;record&gt;&gt;
+  +CompatibilityRuleCode Code
+  +CompatibilitySeverity Severity
+  +string Message
+  +IReadOnlyList~int~ ProductIds
+}
+class BudgetProfile {
+  &lt;&lt;record&gt;&gt;
+  +string UseCase
+  +string Label
+  +ComponentType Anchor
+  +Allocation Dictionary~ComponentType_decimal~
+}
+class BuildPlanner {
+  &lt;&lt;static&gt;&gt;
+  +Plan(catalog, owned, budget, profile)$ BuildPlanResult
+}
+class BuildOptimizer {
+  &lt;&lt;static&gt;&gt;
+  +long DefaultNodeBudget$
+  +Optimize(catalog, owned, budget, plan, top, maxDegree, nodeBudget)$ OptimizerResult
+  +Score(plan, chosen)$ double
+}
+class TopK {
+  -int _k
+  -Lock _lock
+  +Offer(candidate) void
+  +Snapshot() IReadOnlyList~OptimizedBuild~
+}
+class OptimizerStats {
+  &lt;&lt;record&gt;&gt;
+  +long NodesExplored
+  +long Pruned
+  +int Workers
+  +int WorkItems
+  +TimeSpan Elapsed
+  +bool Exhaustive
+}
+ICompatibilityService &lt;|.. CompatibilityService
+IComponentResolver &lt;|.. ComponentResolver
+CompatibilityService ..> SpecMapper
+CompatibilityService ..> CompatibilityProfile
+CompatibilityService ..> CompatibilityRules
+CompatibilityService ..> BuildPlanner : voraz
+CompatibilityService ..> BuildOptimizer : exacto
+CompatibilityRules ..> RuleFinding : produce
+BuildPlanner ..> BudgetProfile
+BuildOptimizer ..> BudgetProfile
+BuildOptimizer *-- TopK
+BuildOptimizer ..> OptimizerStats : informa
+BuildPlanner ..> CompatibilityProfile : filtra candidatos
+BuildOptimizer ..> CompatibilityProfile : poda incompatibles
+</pre><figcaption>Infraestructura: motor de compatibilidad, planificador voraz y optimizador exacto en paralelo</figcaption></figure>
+
+<h3 class="no-num">Asistente inteligente, agentes y mensajería</h3>
+
+<p><code>AiChatService</code> orquesta el ciclo de conversación con el modelo servido por Ollama: arma el historial, ofrece las herramientas que el <code>AiToolRegistry</code> habilita para los permisos del usuario, ejecuta las llamadas que el modelo pide y vuelve a consultarlo con los resultados hasta obtener una respuesta final, que se transmite token a token. Las catorce herramientas envuelven servicios existentes —en particular el motor de compatibilidad, de modo que el modelo nunca razona la compatibilidad por su cuenta— y la única que escribe, <code>proponer_agregar_al_carrito</code>, solo crea una propuesta que espera la confirmación del usuario a través de <code>AiActionService</code>.</p>
+
+<p>Los consumidores de la bandeja de salida implementan <code>IOutboxHandler</code>. <code>WatcherAgent</code> ("agente-vigia") es un agente reactivo: percibe <code>price.changed.v1</code> y <code>stock.changed.v1</code>, compara contra la memoria de cada elemento de la lista de deseos y genera el aviso que el usuario pidió. <code>StockBroadcastHandler</code> difunde el stock nuevo a todos los clientes conectados, <code>OrderNotificationsHandler</code> avisa al comprador de cada cambio de estado y <code>RabbitMqPublisher</code> reenvía cada evento a un exchange de tipo topic (<code>ventagamer.events</code>) con el tipo del evento como clave de enrutamiento, cuando la integración por AMQP está habilitada.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class AiChatService {
+  -OllamaClient _ollama
+  -AiToolRegistry _registry
+  -OllamaOptions _opts
+  +ProcessMessageAsync(userContext, conversationId, userMessage, onToken) Task~AiChatResult~
+}
+class OllamaClient {
+  +GetEffectiveBaseUrlAsync() Task~string~
+  +GetEffectiveModelAsync() Task~string~
+  +IsAvailableAsync() Task~bool~
+  +ListModelsAsync() Task~List~
+}
+class AiToolRegistry {
+  +GetAvailableTools(context) IReadOnlyList~IAiTool~
+  +FindByName(name) IAiTool
+}
+class AiActionService {
+  +ProposeAddToCartAsync(userId, productId, quantity) Task~AiActionDto~
+  +ConfirmAsync(userId, actionId) Task~AiActionResult~
+  +RejectAsync(userId, actionId) Task~AiActionDto~
+}
+class ArmarPcTool
+class VerificarCompatibilidadTool
+class BuscarCompatiblesTool
+class ExplicarComponenteTool
+class BuscarProductosTool
+class ProponerAgregarCarritoTool
+class KpisAdminTool
+class WatcherAgent {
+  +string Name
+  +CanHandle(type) bool
+  +HandleAsync(message) Task
+}
+class StockBroadcastHandler
+class OrderNotificationsHandler
+class RabbitMqPublisher {
+  -RabbitMqOptions _options
+  +HandleAsync(message) Task
+  +DisposeAsync() ValueTask
+}
+IAiChatService &lt;|.. AiChatService
+IAiActionService &lt;|.. AiActionService
+AiChatService --> OllamaClient
+AiChatService --> AiToolRegistry
+AiToolRegistry o-- "14" IAiTool
+IAiTool &lt;|.. ArmarPcTool
+IAiTool &lt;|.. VerificarCompatibilidadTool
+IAiTool &lt;|.. BuscarCompatiblesTool
+IAiTool &lt;|.. ExplicarComponenteTool
+IAiTool &lt;|.. BuscarProductosTool
+IAiTool &lt;|.. ProponerAgregarCarritoTool
+IAiTool &lt;|.. KpisAdminTool
+ProponerAgregarCarritoTool ..> AiActionService : crea propuesta
+ArmarPcTool ..> ICompatibilityService
+IOutboxHandler &lt;|.. WatcherAgent
+IOutboxHandler &lt;|.. StockBroadcastHandler
+IOutboxHandler &lt;|.. OrderNotificationsHandler
+IOutboxHandler &lt;|.. RabbitMqPublisher
+WatcherAgent ..> IRealtimeNotifier : push del aviso
+StockBroadcastHandler ..> IRealtimeNotifier
+OrderNotificationsHandler ..> IRealtimeNotifier
+</pre><figcaption>Infraestructura: asistente con herramientas, agente vigía y consumidores de la bandeja de salida</figcaption></figure>
+
+<aside class="nota"><p>La figura muestra siete de las catorce herramientas del asistente. Las restantes son <code>consultar_stock</code>, <code>listar_categorias</code>, <code>listar_capacidades</code>, <code>mis_pedidos</code>, <code>detalle_pedido</code>, <code>pedidos_recientes</code> y <code>top_productos_vendidos</code>; todas implementan <code>IAiTool</code> del mismo modo.</p></aside>
+
+<h3 class="no-num">Sistema multiagente con Contract Net (FIPA)</h3>
+
+<p>El espacio de nombres <code>Agents.ContractNet</code> implementa una plataforma de agentes mínima según las especificaciones de FIPA. <code>AgentPlatform</code> registra a los agentes, les entrega un buzón, transporta los mensajes y conserva la transcripción; <code>DirectoryFacilitator</code> cumple el papel de las páginas amarillas: cada vendedor se registra con los servicios que ofrece (<code>sell:Cpu</code>, <code>sell:Gpu</code>, …) y el comprador busca allí a quién licitar. Todos los mensajes son <code>AclMessage</code> con los campos de FIPA ACL: performativa, emisor, receptores, identificador de conversación, <code>reply-with</code>, <code>in-reply-to</code>, plazo de respuesta, protocolo (<code>fipa-contract-net</code>), lenguaje (<code>json</code>) y ontología (<code>ventagamer-pc-v1</code>, definida en <code>PcOntology</code>).</p>
+
+<p><code>BuyerAgent</code> es el iniciador y es <b>proactivo</b>: persigue la meta de un armado completo y compatible con el mismo orden, elegibilidad y reserva de presupuesto que <code>BuildPlanner</code>, pero no elige el producto por sí mismo sino que licita cada tipo. <code>SellerAgent</code> representa a una marca, es <b>reactivo</b> con criterio propio: evalúa la compatibilidad con la ontología compartida (<code>CompatibilityProfile</code>) y decide qué ofrecer de su propio stock sin conocer las ofertas de los demás. <code>ContractNetNegotiation</code> arma la sociedad de agentes para cada solicitud (un vendedor por marca del catálogo y el comprador del usuario) y devuelve un <code>NegotiationRun</code> con lo contratado, la transcripción y los participantes; la plataforma vive lo que dura la solicitud y no guarda estado entre negociaciones.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class Agent {
+  &lt;&lt;abstract&gt;&gt;
+  +string Name
+  +string Kind
+  +ComponentTypes
+}
+class BuyerAgent {
+  +BuyerOutcome Outcome
+}
+class SellerAgent {
+  +NameFor(brand) string
+}
+class AgentPlatform {
+  +Register(agent)
+  +Start()
+  +Send(message)
+  +Transcript() AclMessage[]
+}
+class DirectoryFacilitator {
+  +Register(agentName, services)
+  +Search(service) string[]
+}
+class AclMessage {
+  &lt;&lt;record&gt;&gt;
+  +Performative Performative
+  +string Sender
+  +Receivers
+  +string ConversationId
+  +string ReplyWith
+  +string InReplyTo
+  +ReplyBy
+  +string Protocol
+  +string Language
+  +string Ontology
+  +Reply(sender, performative, content) AclMessage
+}
+class Performative {
+  &lt;&lt;enumeration&gt;&gt;
+  Cfp
+  Propose
+  Refuse
+  AcceptProposal
+  RejectProposal
+  InformDone
+  Failure
+  NotUnderstood
+}
+class ContractNetNegotiation {
+  &lt;&lt;static&gt;&gt;
+  +RunAsync() NegotiationRun
+}
+class NegotiationRun {
+  &lt;&lt;record&gt;&gt;
+  +BuyerOutcome Outcome
+  +Transcript
+  +Agents
+  +TimeSpan Elapsed
+}
+class CfpContent {
+  &lt;&lt;record&gt;&gt;
+  +string ComponentType
+  +decimal TargetPrice
+  +decimal BandMax
+  +decimal Remaining
+  +ContextProductIds
+}
+class ProposeContent {
+  &lt;&lt;record&gt;&gt;
+}
+Agent &lt;|-- BuyerAgent
+Agent &lt;|-- SellerAgent
+AgentPlatform "1" o-- "1..*" Agent : aloja
+AgentPlatform "1" *-- "1" DirectoryFacilitator : páginas amarillas
+AgentPlatform ..> AclMessage : transporta
+AclMessage --> Performative
+AclMessage ..> CfpContent : contenido
+AclMessage ..> ProposeContent : contenido
+ContractNetNegotiation ..> AgentPlatform : crea
+ContractNetNegotiation ..> NegotiationRun : devuelve
+SellerAgent ..> CompatibilityProfile : evalúa
+</pre><figcaption>Infraestructura: plataforma de agentes y protocolo Contract Net</figcaption></figure>
+
+<figure><pre class="mermaid">sequenceDiagram
+    participant B as BuyerAgent
+    participant DF as DirectoryFacilitator
+    participant S1 as SellerAgent marca A
+    participant S2 as SellerAgent marca B
+    B->>DF: search sell:Gpu
+    DF-->>B: vendedores de GPU
+    B->>S1: cfp con precio objetivo, franja y contexto
+    B->>S2: cfp con precio objetivo, franja y contexto
+    S1-->>B: propose producto compatible y precio
+    S2-->>B: refuse sin stock compatible
+    B->>S1: accept-proposal
+    S1-->>B: inform-done producto y precio
+    Note over B: repite por cada tipo de componente hasta completar el armado
+</pre><figcaption>Interacción Contract Net para licitar un tipo de componente</figcaption></figure>

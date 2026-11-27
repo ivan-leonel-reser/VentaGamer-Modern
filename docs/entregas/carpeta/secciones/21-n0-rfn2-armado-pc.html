@@ -1,0 +1,215 @@
+<h2 class="no-num">N0.1.2 – RFN2 – Armado de PC compatible y asistencia inteligente</h2>
+<p>El proceso cubre la composición de una PC a partir de componentes del catálogo con garantía de compatibilidad: el cliente arma paso a paso o pide una propuesta por presupuesto y caso de uso, el motor de compatibilidad filtra los candidatos aplicando las reglas R1 a R16 sobre todo lo ya elegido, el optimizador exacto ofrece las mejores combinaciones, el asistente GG responde en lenguaje natural apoyándose en las mismas herramientas del motor y solo propone acciones que el cliente confirma, y el agente vigía avisa cuando un componente seguido baja de precio o vuelve a tener stock.</p>
+
+<h3 class="no-num">N.0.1.2.A – Identificación de roles intervinientes</h3>
+<p>En este proceso de negocio intervienen los siguientes roles:</p>
+<ul>
+  <li><strong>Cliente</strong> (Persona – Primario – Usa GUI – Arma la PC en <code>/build</code>, consulta al asistente con <code>chat.use</code>, guarda armados y sigue productos con <code>wishlist.use</code> y confirma o rechaza las propuestas del asistente).</li>
+  <li><strong>Motor de compatibilidad</strong> (Sistema – Interno – No usa GUI – <code>CompatibilityService</code>, <code>CompatibilityProfile</code>, <code>BuildPlanner</code> y <code>BuildOptimizer</code>: única fuente de verdad sobre qué componentes encajan).</li>
+  <li><strong>Asistente IA GG</strong> (Sistema – Externo – Remoto – Modelo de lenguaje servido por Ollama – No usa GUI – Interpreta la consulta y decide qué herramienta invocar; no razona la compatibilidad por su cuenta ni escribe datos).</li>
+  <li><strong>Agente vigía</strong> (Sistema – Interno – Agente reactivo <code>WatcherAgent</code> – No usa GUI – Percibe los eventos <code>price.changed.v1</code> y <code>stock.changed.v1</code> y genera avisos para quien sigue el producto).</li>
+  <li><strong>Administrador</strong> (Persona – Secundario – Usa GUI – Mantiene el catálogo y las fichas técnicas con <code>products.write</code>, cuyo cambio de precio dispara el evento que percibe el agente vigía, y configura la URL y el modelo de Ollama con <code>ai.manage</code>).</li>
+</ul>
+
+<h3 class="no-num">N.0.1.2.B – Diagrama de roles</h3>
+<figure><pre class="mermaid">flowchart LR
+  C(["Cliente"])
+  A(["Administrador"])
+  M[["Motor de compatibilidad"]]
+  G[("Asistente IA GG en Ollama")]
+  V[["Agente vigía"]]
+  S{{"VentaGamer"}}
+  C -- "elige componentes o pide armado por presupuesto" --> S
+  C -- "pregunta en lenguaje natural" --> S
+  S -- "candidatos compatibles, advertencias y armados" --> C
+  S -- "consulta reglas R1 a R16" --> M
+  M -- "veredicto y candidatos filtrados" --> S
+  S -- "mensajes y definición de herramientas" --> G
+  G -- "llamadas a herramientas y respuesta" --> S
+  S -- "propuesta a la espera de confirmación" --> C
+  A -- "mantiene precios, stock y fichas técnicas" --> S
+  S -- "price.changed.v1 y stock.changed.v1" --> V
+  V -- "avisos de baja de precio o vuelta de stock" --> C</pre><figcaption>Diagrama de roles intervinientes en el RFN2 – Armado de PC compatible</figcaption></figure>
+
+<h3 class="no-num">N.0.1.2.C – Diagrama de secuencia de roles</h3>
+<figure><pre class="mermaid">sequenceDiagram
+  actor C as Cliente
+  participant UI as Frontend React
+  participant API as API VentaGamer
+  participant M as Motor de compatibilidad
+  participant G as Asistente GG en Ollama
+  participant V as Agente vigía
+  C->>UI: Elige un CPU en el armador
+  UI->>API: GET /api/compatibility/candidates
+  API->>M: Perfil acumulado con lo elegido
+  M-->>API: Placas que cumplen socket y memoria
+  API-->>UI: Candidatos con avisos de holgura R16
+  C->>UI: Pide las mejores combinaciones para su presupuesto
+  UI->>API: POST /api/compatibility/optimize
+  API->>M: Branch and bound en paralelo
+  M-->>API: Top de armados con utilidad y total
+  API-->>UI: Armados ordenados
+  C->>G: Pregunta por el chat GG qué placa le va a su Ryzen 5 5600
+  G->>API: Llama a la herramienta buscar_compatibles
+  API->>M: Mismo motor que el armador
+  M-->>G: Placas AM4 DDR4 compatibles
+  G->>API: Llama a proponer_agregar_al_carrito
+  API-->>UI: Propuesta a confirmar dentro de diez minutos
+  C->>UI: Confirma la propuesta
+  UI->>API: POST /api/ai/actions/id/confirm
+  API-->>UI: Producto agregado al carrito
+  C->>UI: Sigue un componente en la lista de deseos
+  V-->>C: Aviso cuando baja el precio o vuelve el stock</pre><figcaption>Diagrama de secuencia de roles del RFN2 – Armado de PC compatible</figcaption></figure>
+
+<h3 class="no-num">N.0.1.2.D – Descripción funcional del proceso: Entrada / Comportamiento / Salida</h3>
+<table>
+  <caption>Descripción funcional del RFN2: entrada, comportamiento y salida</caption>
+  <thead><tr><th>Entrada</th><th>Comportamiento</th><th>Salida</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Tipo de componente buscado y componentes ya elegidos (<code>type</code>, <code>context</code>; un id repetido es otra unidad).</td>
+      <td>El motor construye un perfil de restricciones con todo lo elegido y lo aplica con AND: socket, tipo de memoria, factor de forma, topes y pisos de largo de GPU y altura de cooler, watts mínimos de fuente y slots M.2 libres. Las restricciones dimensionales son bidireccionales y un CPU con memoria dual (<code>DDR4,DDR5</code>) no fija el tipo de memoria.</td>
+      <td>Candidatos compatibles con stock, con advertencias de holgura (R16) del tipo “la placa de video entra por 2 mm”.</td>
+    </tr>
+    <tr>
+      <td>Lista de componentes (<code>productIds</code>).</td>
+      <td>El motor evalúa las dieciséis reglas sobre el armado completo, distingue incompatibilidades de advertencias y detecta los tipos faltantes para una PC funcional (GPU solo si el CPU no tiene video integrado; cooler solo si el CPU lo requiere).</td>
+      <td>Veredicto con las reglas que fallan, las advertencias, los faltantes y el consumo estimado.</td>
+    </tr>
+    <tr>
+      <td>Presupuesto, caso de uso y componentes que el cliente ya tiene (<code>budget</code>, <code>useCase</code>, <code>ownedProductIds</code>).</td>
+      <td>El planificador greedy reparte el presupuesto por porcentajes según el caso de uso (<code>gaming1080</code>, <code>gaming1440</code>, <code>gaming4k</code>, <code>oficina</code>, <code>streaming</code>, <code>edicion</code>), elige primero el componente ancla y repara bajando de gama hasta tres veces. El optimizador exacto recorre el árbol de combinaciones compatibles con branch and bound en paralelo y maximiza Σ participación × ln(precio) sin pasarse del presupuesto.</td>
+      <td>Armado propuesto (o el top de armados del optimizador) con total, sobrante, advertencias y una explicación por elección; éxito parcial cuando algún tipo no tiene candidato.</td>
+    </tr>
+    <tr>
+      <td>Mensaje en lenguaje natural del cliente.</td>
+      <td>El servicio de chat envía la conversación y las herramientas que el permiso del usuario habilita (<code>armar_pc</code>, <code>verificar_compatibilidad</code>, <code>buscar_compatibles</code>, <code>explicar_componente</code>, <code>buscar_productos</code>, <code>consultar_stock</code>, <code>mis_pedidos</code>, entre otras); ejecuta las llamadas que el modelo pide en rondas acotadas y transmite la respuesta por SignalR (<code>/hubs/ai</code>), revalidando la sesión en cada mensaje.</td>
+      <td>Respuesta en streaming; si el modelo deja de responder, la respuesta se cierra con un aviso explícito en lugar de quedar en silencio.</td>
+    </tr>
+    <tr>
+      <td>Propuesta del asistente para agregar un producto al carrito.</td>
+      <td>La herramienta <code>proponer_agregar_al_carrito</code> no escribe: registra una acción a la espera de confirmación (<code>AiPendingAction</code>) con vigencia de diez minutos y un máximo de cinco por usuario. Solo el cliente, con <code>cart.use</code>, la confirma o la rechaza; la confirmación queda asentada en la bitácora (módulo <code>AiAction</code>).</td>
+      <td>Producto agregado al carrito tras la confirmación humana, o propuesta rechazada o vencida.</td>
+    </tr>
+    <tr>
+      <td>Producto seguido en la lista de deseos, con precio objetivo opcional (<code>TargetPrice</code>).</td>
+      <td>El agente vigía compara cada evento de precio o de stock con su memoria (<code>LastSeenPrice</code>, <code>WasOutOfStock</code>) y solo reacciona a cambios, de modo que reprocesar un evento no duplica avisos.</td>
+      <td>Aviso en la bandeja y en tiempo real que explica por qué salió (“llegó a tu precio objetivo”, “volvió el stock”).</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">N.0.1.2.E – Diagrama de procesos</h3>
+<figure><pre class="mermaid">flowchart TD
+  I(["Inicio"]) --> MOD{"¿Cómo arma el cliente?"}
+  MOD -- "Paso a paso" --> TIPO["Elegir el tipo de componente siguiente"]
+  TIPO --> CAND["Motor: candidatos filtrados por el perfil acumulado"]
+  CAND --> HAY{"¿Hay candidatos compatibles con stock?"}
+  HAY -- "No" --> REV["Informar el conflicto y revisar lo elegido"]
+  REV --> TIPO
+  HAY -- "Sí" --> HOL{"¿Holgura menor a 15 mm o 80 W?"}
+  HOL -- "Sí" --> AVI["Ofrecer con advertencia R16"]
+  HOL -- "No" --> ELI["Elegir el componente"]
+  AVI --> ELI
+  ELI --> FAL{"¿Faltan tipos para una PC funcional?"}
+  FAL -- "Sí" --> TIPO
+  MOD -- "Por presupuesto" --> PRE["Ingresar presupuesto y caso de uso"]
+  PRE --> ALG{"¿Greedy u optimizador exacto?"}
+  ALG -- "Greedy" --> GRE["Repartir por porcentajes, elegir ancla y reparar"]
+  ALG -- "Exacto" --> BNB["Branch and bound en paralelo, top de armados"]
+  GRE --> PROP["Armado propuesto con explicación"]
+  BNB --> PROP
+  MOD -- "Chat GG" --> CHAT["Consulta en lenguaje natural"]
+  CHAT --> TOOL["El modelo invoca herramientas del motor"]
+  TOOL --> ACC{"¿Propone agregar al carrito?"}
+  ACC -- "No" --> RESP["Respuesta en streaming"]
+  ACC -- "Sí" --> CONF{"¿El cliente confirma antes de 10 minutos?"}
+  CONF -- "No" --> RESP
+  CONF -- "Sí" --> CARR["Agregar al carrito y asentar en la bitácora"]
+  FAL -- "No" --> CHECK["Verificación completa R1 a R16"]
+  PROP --> CHECK
+  CHECK --> DEST{"¿Qué hace con el armado?"}
+  DEST -- "Lo guarda" --> GUAR["Armado guardado"]
+  DEST -- "Lo compra" --> CARR
+  GUAR --> SEG["Seguir componentes en la lista de deseos"]
+  SEG --> VIG["Agente vigía avisa baja de precio o vuelta de stock"]
+  CARR --> FIN(["Continúa en el RFN1"])
+  RESP --> FIN2(["Fin"])
+  VIG --> FIN2</pre><figcaption>Diagrama de procesos del RFN2 – Armado de PC compatible</figcaption></figure>
+
+<h3 class="no-num">N.0.1.2.F – Modelo conceptual</h3>
+<p>El armado se apoya en la ficha técnica (relación uno a uno opcional con el producto): un producto sin ficha sigue vendiéndose, pero no participa del motor. Las reglas son conceptos de negocio con identificador y severidad, no datos de la base: viven en el código del motor y se exponen por <code>GET /api/compatibility/rules</code>.</p>
+<figure><pre class="mermaid">classDiagram
+  direction LR
+  class Cliente {
+    nombreUsuario
+  }
+  class Producto {
+    titulo
+    precio
+    stock
+  }
+  class FichaTecnica {
+    tipoComponente
+    socket
+    tipoMemoria
+    factorForma
+    tdpWatts
+    largoMm
+    alturaMm
+    potenciaWatts
+  }
+  class ReglaCompatibilidad {
+    codigo
+    descripcion
+    severidad
+  }
+  class PerfilRestricciones {
+    socket
+    tipoMemoria
+    topeLargoGpu
+    pisoLargoGpu
+    wattsMinimos
+    slotsM2Libres
+  }
+  class Armado {
+    nombre
+    presupuesto
+    casoUso
+  }
+  class Conversacion {
+    titulo
+    fechaInicio
+  }
+  class Mensaje {
+    rol
+    contenido
+  }
+  class PropuestaAsistente {
+    tipo
+    resumen
+    estado
+    vence
+  }
+  class Seguimiento {
+    precioObjetivo
+    ultimoPrecioVisto
+    estabaAgotado
+  }
+  class Aviso {
+    tipo
+    titulo
+    cuerpo
+  }
+  Producto "1" --> "0..1" FichaTecnica : se describe por
+  PerfilRestricciones "1" --> "0..*" FichaTecnica : acumula de
+  ReglaCompatibilidad "1..*" --> "1" PerfilRestricciones : evalúa
+  Cliente "1" --> "0..*" Armado : guarda
+  Armado "0..*" --> "1..*" Producto : incluye
+  Cliente "1" --> "0..*" Conversacion : mantiene
+  Conversacion "1" *-- "0..*" Mensaje : contiene
+  Cliente "1" --> "0..*" PropuestaAsistente : confirma o rechaza
+  PropuestaAsistente "0..*" --> "1" Producto : propone
+  Cliente "1" --> "0..*" Seguimiento : sigue
+  Seguimiento "0..*" --> "1" Producto : vigila
+  Seguimiento "1" --> "0..*" Aviso : origina</pre><figcaption>Modelo conceptual del RFN2 – Armado de PC compatible</figcaption></figure>

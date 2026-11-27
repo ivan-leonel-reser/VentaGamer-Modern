@@ -1,0 +1,153 @@
+<h1 class="no-num">G05. Otros requisitos</h1>
+
+<h2 class="no-num">Estándares aplicables</h2>
+
+<ul>
+  <li><b>Pantalla principal:</b> un único <i>layout</i> con barra superior de navegación (logo, enlaces visibles según los permisos del usuario, selector de idioma, campanita de avisos y sesión), área central donde cada ruta se carga como pantalla independiente y botón flotante del asistente GG. Cada ruta fija su propio título de pestaña y, si falla, muestra el error dentro del layout sin perder la navegación.</li>
+  <li><b>Colores y temas:</b> sistema de diseño “cyber-arcade” con tokens CSS (cian <code>#00f0ff</code> y magenta <code>#ff2d95</code> sobre fondo oscuro) y tres temas conmutables (CYBER, SYNTHWAVE y VOID) mediante el atributo <code>data-theme</code>. Las combinaciones de texto y fondo cumplen el contraste mínimo de WCAG 2.2 AA.</li>
+  <li><b>Especificación de requisitos y notación:</b> los requisitos siguen la forma de ISO/IEC/IEEE 29148 (identificador, límites, enunciado verificable, criterio de verificación y trazabilidad) y los diagramas usan UML 2.5 (clases, secuencia, estados, actividad y casos de uso), con el modelo de datos en notación entidad-relación. Todos los diagramas de esta carpeta se generan desde texto con Mermaid, de modo que viven versionados junto al código.</li>
+  <li><b>Nomenclatura del código:</b> el backend sigue las convenciones de .NET (PascalCase para tipos y miembros públicos, sufijo <code>Async</code> en métodos asíncronos, interfaces con prefijo <code>I</code>, una configuración EF por entidad); el servicio vive en <code>Application/{Feature}/I{Nombre}Service.cs</code> y su implementación en <code>Infrastructure/{Feature}/{Nombre}Service.cs</code>. El frontend organiza el código por funcionalidad (<code>features/cart</code>, <code>features/orders</code>, …). Los parámetros de las herramientas del asistente van en español (<code>presupuesto</code>, <code>caso_uso</code>, <code>ya_tengo</code>).</li>
+  <li><b>Commits:</b> mensajes con el formato <code>etapa{N}({ámbito}): descripción en imperativo</code>, con ámbitos <code>domain</code>, <code>app</code>, <code>infra</code>, <code>api</code>, <code>front</code>, <code>deps</code>, <code>seed</code>, <code>ai</code>, <code>orders</code>; cada commit es un cambio chico y autocontenido.</li>
+  <li><b>Posiciones y mensajes:</b> los formularios mantienen la misma disposición (etiqueta visible, campo, mensaje de error debajo asociado con <code>aria-describedby</code>), y los errores de la API llegan como ProblemDetails con un código estable que el frontend traduce al idioma elegido.</li>
+  <li><b>Idiomas:</b> español, inglés y portugués. Las traducciones del frontend se organizan en capas por pantalla (<code>locales/{idioma}/{módulo}.json</code>) y los textos dinámicos del catálogo se sirven desde la base (<code>Languages</code>, <code>Translations</code>).</li>
+</ul>
+
+<table>
+  <caption>Estándares técnicos que aplica la implementación</caption>
+  <thead><tr><th style="width:26%">Estándar</th><th>Qué se aplica</th><th style="width:30%">Dónde se refleja</th></tr></thead>
+  <tbody>
+    <tr><td>WCAG 2.2 nivel AA</td><td>Contraste, foco visible, navegación por teclado, nombres accesibles iguales al texto visible (2.5.3), diálogos con foco atrapado, regiones en vivo para errores y avisos, tamaño mínimo de objetivos táctiles.</td><td>Componentes de <code>components/ui</code>; prueba <code>e2e/a11y.spec.ts</code> con axe.</td></tr>
+    <tr><td>RFC 9457 – Problem Details</td><td>Todo error de la API (incluidos 401, 403, 404 y 405 sin cuerpo) se devuelve como <code>application/problem+json</code> con <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, un <code>code</code> propio y el identificador de traza, sin filtrar detalles internos.</td><td><code>Api/Errors/ApiProblems.cs</code>; <code>AppException</code>.</td></tr>
+    <tr><td>RFC 9110 – Semántica HTTP</td><td><code>ETag</code> en productos y pedidos; <code>If-None-Match</code> devuelve 304; <code>If-Match</code> en el cambio de estado devuelve 412 ante una versión distinta; métodos idempotentes y códigos de estado precisos (201 con <code>Location</code>, 409, 412, 428, 429 con <code>Retry-After</code>).</td><td><code>ConditionalGetAttribute</code>, <code>OrdersController</code>.</td></tr>
+    <tr><td>RFC 8288 – Web Linking</td><td>Encabezado <code>Link</code> con <code>first</code>, <code>prev</code>, <code>next</code> y <code>last</code> en los listados paginados, más <code>X-Total-Count</code>.</td><td>Listados de pedidos.</td></tr>
+    <tr><td>RFC 7396 – JSON Merge Patch</td><td><code>PATCH</code> de ítems del carrito con <code>application/merge-patch+json</code>.</td><td><code>CartController</code>.</td></tr>
+    <tr><td>OpenAPI 3.1</td><td>Documento generado por <code>Microsoft.AspNetCore.OpenApi</code> con el esquema Bearer y versionado de la API en <code>/api/v1</code>; interfaz Swagger UI en desarrollo.</td><td><code>Api/OpenApi</code>, <code>ApiVersioningSetup</code>.</td></tr>
+    <tr><td>RFC 7519 – JWT</td><td>Token de acceso firmado con HMAC-SHA256, emisor y audiencia validados, vida de 30 minutos, claims de usuario, rol, sello de seguridad, <code>jti</code> y permisos.</td><td><code>JwtTokenService</code>, <code>Program.cs</code>.</td></tr>
+    <tr><td>OWASP ASVS 4 y Top 10 2021</td><td>Controles de autenticación, gestión de sesiones, control de acceso, validación de entrada, criptografía, manejo de errores y registro; la multiauditoría de la etapa 11 se clasificó según el Top 10.</td><td><code>docs/auditoria-20260730/</code>; apartado “Marco de calidad y seguridad”.</td></tr>
+    <tr><td>ISO/IEC 25010</td><td>Modelo de calidad del producto con el que se clasifican los requisitos no funcionales.</td><td>Tabla de calidad de este capítulo.</td></tr>
+    <tr><td>FIPA ACL y Contract Net</td><td>Estructura de los mensajes entre agentes (performativas <code>cfp</code>, <code>propose</code>, <code>accept-proposal</code>, <code>reject-proposal</code>, <code>inform</code>) para la coordinación multiagente.</td><td><code>Infrastructure/Agents</code>.</td></tr>
+    <tr><td>SOAP 1.1 / WSDL y gRPC / Protocol Buffers</td><td>Contratos de integración B2B para el rol Partner (permiso <code>b2b.access</code>), con SoapCore y Grpc.AspNetCore.</td><td><code>/soap/b2b</code> y <code>Protos/compatibility.proto</code>; A03 – Serialización.</td></tr>
+    <tr><td>AMQP 0-9-1 (RabbitMQ)</td><td>Publicación de los eventos del outbox en un exchange de RabbitMQ cuando la mensajería está habilitada.</td><td><code>RabbitMqPublisher</code>; perfil <code>messaging</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">Requisitos de desempeño</h2>
+
+<p>Los requisitos de desempeño se expresan con un umbral medible y se verifican con las herramientas que acompañan al código: el proyecto <code>backend/benchmarks/VentaGamer.Benchmarks</code> (BenchmarkDotNet, tabla de Amdahl y prueba de carga en C#) y el guion de k6 <code>tools/load/k6-catalogo.js</code>. Las mediciones se tomaron con la API en Development, SQL Server 2022 en Docker bajo Rosetta y un equipo Apple Silicon de 14 núcleos lógicos.</p>
+
+<table>
+  <caption>Requisitos de desempeño y resultado medido</caption>
+  <thead><tr><th style="width:12%">Id</th><th>Requisito</th><th style="width:34%">Resultado medido</th></tr></thead>
+  <tbody>
+    <tr><td>RNF-01</td><td>El percentil 95 del listado del catálogo debe ser menor a 300 ms con 50 usuarios concurrentes.</td><td>Con 32 usuarios virtuales durante 20 s: 128.660 solicitudes, 6.432 por segundo, p50 4,6 ms, p95 9,0 ms, p99 12,2 ms, sin errores. Se cumple con amplio margen.</td></tr>
+    <tr><td>RNF-02</td><td>Una consulta repetida de un recurso sin cambios no debe reenviar el cuerpo.</td><td>12.935 respuestas 304 en la prueba de carga (el 10 % de las solicitudes del escenario eran GET condicionales).</td></tr>
+    <tr><td>RNF-03</td><td>El armado por presupuesto con el planificador greedy debe responder en menos de 50 ms.</td><td>El planificador decide en microsegundos; el tiempo de respuesta lo domina la carga del catálogo.</td></tr>
+    <tr><td>RNF-04</td><td>El optimizador exacto debe aprovechar varios núcleos sin alterar el resultado.</td><td>Con Server GC: 213,3 ms con 1 hilo, 69,4 ms con 4 (aceleramiento 3,07) y 47,6 ms con 14 (4,48). Mismo top-3 con 1 y con 14 hilos.</td></tr>
+    <tr><td>RNF-05</td><td>Un cliente no debe poder degradar la API con búsquedas costosas.</td><td>Política <code>heavy</code>: 10 optimizaciones por minuto por IP y semáforo de 2 ejecuciones simultáneas; tope de 3.000.000 de nodos por búsqueda.</td></tr>
+    <tr><td>RNF-06</td><td>El asistente no debe quedar colgado si el modelo no responde.</td><td>Tiempo máximo por mensaje (mínimo 10 s) y tiempo máximo sin recibir fragmentos del stream (mínimo 5 s), configurables en <code>Ollama</code>.</td></tr>
+  </tbody>
+</table>
+
+<aside class="nota"><p>La lectura de las mediciones del optimizador con la ley de Amdahl y la métrica de Karp–Flatt muestra que la fracción serial experimental (0,10 a 0,16) no está en el código, cuya parte secuencial visible es de 0,1 ms, sino en los recursos compartidos: la asignación de memoria se comporta como sección crítica (con Workstation GC el aceleramiento se aplana en 3,4; con Server GC sube a 4,5), los núcleos de eficiencia son más lentos y las unidades de trabajo no pesan lo mismo. El análisis completo está en <code>docs/rendimiento-paralelo.md</code>.</p></aside>
+
+<h2 class="no-num">Requisitos del sistema</h2>
+
+<table>
+  <caption>Requisitos del sistema</caption>
+  <thead><tr><th style="width:26%">Componente</th><th>Requisito</th></tr></thead>
+  <tbody>
+    <tr><td>Servidor</td><td>Docker Engine 24 o superior con Docker Compose v2. Mínimo 4 núcleos y 8 GB de RAM para el sistema completo con el asistente (el modelo <code>qwen2.5:3b</code> ocupa unos 2 GB); sin el asistente alcanza con 4 GB. Unos 10 GB de disco para imágenes, base de datos y modelo.</td></tr>
+    <tr><td>Base de datos</td><td>SQL Server 2022 (imagen <code>mcr.microsoft.com/mssql/server:2022-latest</code>, arquitectura x86-64; en Apple Silicon corre con emulación Rosetta).</td></tr>
+    <tr><td>Backend</td><td>.NET 10 LTS (ASP.NET Core). Paquetes centralizados en <code>Directory.Packages.props</code>: EF Core, JwtBearer, Asp.Versioning, QuestPDF, SoapCore, Grpc.AspNetCore, RabbitMQ.Client.</td></tr>
+    <tr><td>Frontend</td><td>Vite 8, React 19, TypeScript 6, TanStack Query 5, Zustand 5, i18next, SignalR 10 y vite-plugin-pwa; servido por nginx.</td></tr>
+    <tr><td>Cliente</td><td>Navegador actual con JavaScript habilitado (Chrome, Edge, Firefox o Safari de los últimos dos años). Interfaz responsiva desde 360 px de ancho; instalable como PWA en Android, iOS y escritorio.</td></tr>
+    <tr><td>Opcionales</td><td>Ollama con un modelo con llamado a herramientas (asistente GG); RabbitMQ 4.1 (perfil <code>messaging</code>).</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">Requisitos de entorno</h2>
+
+<ul>
+  <li>Los secretos no tienen valores por defecto: si falta <code>MSSQL_SA_PASSWORD</code>, <code>JWT_SIGNING_KEY</code>, <code>SEED_ADMIN_PASSWORD</code> o <code>MAINTENANCE_HMAC_KEY</code>, Docker Compose y la aplicación abortan el arranque a propósito. <code>levantar.sh</code> los genera al azar en el primer uso.</li>
+  <li>Los puertos de la base (1434), de la API (5050), de Ollama (11434) y de la consola de RabbitMQ (15672) se publican solo en <code>127.0.0.1</code>; hacia afuera solo se expone el frontend (8080), cuyo nginx hace de proxy inverso hacia <code>/api</code> y <code>/hubs</code>.</li>
+  <li>La API solo confía en <code>X-Forwarded-For</code> cuando viene de las redes configuradas en <code>ReverseProxy:KnownNetworks</code>, para que el límite de solicitudes particione por la IP real del cliente.</li>
+  <li>Fuera de Development la API no publica Swagger ni crea usuarios de demostración; HSTS y la redirección a HTTPS se activan con <code>Security:EnforceHttps</code> cuando hay terminación TLS delante del nginx (activarlos sin TLS produciría un bucle de redirecciones).</li>
+  <li>Los orígenes permitidos por CORS se configuran en <code>Cors:AllowedOrigins</code>; la política expone solo los encabezados que el frontend necesita leer (<code>ETag</code>, <code>Link</code>, <code>X-Total-Count</code>, <code>Idempotent-Replayed</code>, <code>Retry-After</code>, <code>Location</code>).</li>
+</ul>
+
+<h2 class="no-num">Manual del usuario</h2>
+
+<p>El manual del usuario está integrado en la propia aplicación (pantalla <b>Ayuda</b>, ver D02) y se complementa con el material de apoyo de D03. Para cada perfil, el recorrido básico es:</p>
+<ul>
+  <li><b>Cliente:</b> catálogo → detalle del producto → carrito → confirmar compra → Mis compras → detalle del pedido y descarga del comprobante. El armador de PC y el asistente GG están disponibles desde la barra superior.</li>
+  <li><b>Administrador:</b> Admin (roles, permisos y usuarios) → Productos (alta, edición y baja con ficha técnica) → Pedidos (filtro por usuario y estado, cambio de estado) → IA (URL y modelo de Ollama).</li>
+  <li><b>WebMaster:</b> Bitácora (filtros por usuario, módulo y fechas) → Mantenimiento (generar backup, listar backups y verificar integridad).</li>
+</ul>
+
+<h2 class="no-num">Ayuda en línea</h2>
+
+<p>La ruta <code>/help</code> reúne accesos rápidos a las cuatro tareas principales, preguntas frecuentes desplegables, atajos de teclado, términos de uso y un canal de soporte. Además, cada campo de formulario muestra su ayuda contextual y cada error de la API llega con un mensaje traducido que explica qué hacer. El detalle está en D02.</p>
+
+<h2 class="no-num">Guía de instalación y configuración</h2>
+
+<ol>
+  <li>Instalar Docker con Docker Compose v2. En Linux, ejecutar una sola vez <code>./setup-docker.sh</code> para agregar el usuario al grupo <code>docker</code>.</li>
+  <li>Desde la carpeta <code>modernizacion/</code>, ejecutar <code>./levantar.sh</code>. El script verifica Docker, crea el archivo <code>.env</code> a partir de <code>.env.example</code> generando al azar las claves que falten, construye las imágenes, levanta SQL Server, Ollama, la API y el frontend, espera a que cada servicio esté sano y descarga el modelo <code>qwen2.5:3b</code> si no está instalado.</li>
+  <li>Abrir <code>http://localhost:8080</code>. La API aplica las migraciones pendientes y siembra los datos iniciales en el primer arranque.</li>
+  <li>Para habilitar la mensajería con RabbitMQ: <code>RABBITMQ_ENABLED=true docker compose --profile messaging up -d</code>.</li>
+  <li>Configurar el asistente desde <b>Admin → IA</b> (URL y modelo de Ollama; la URL debe pertenecer a la lista <code>Ollama:AllowedHosts</code>).</li>
+</ol>
+
+<table>
+  <caption>Variables de entorno (<code>.env.example</code>)</caption>
+  <thead><tr><th style="width:30%">Variable</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>MSSQL_SA_PASSWORD</code></td><td>Contraseña del usuario administrador de SQL Server.</td></tr>
+    <tr><td><code>JWT_SIGNING_KEY</code></td><td>Clave de firma de los JWT (mínimo 32 bytes).</td></tr>
+    <tr><td><code>SEED_ADMIN_PASSWORD</code></td><td>Contraseña inicial del usuario <code>admin</code>.</td></tr>
+    <tr><td><code>MAINTENANCE_HMAC_KEY</code></td><td>Clave de los sellos HMAC de integridad; obligatoria fuera de Development y rotable.</td></tr>
+    <tr><td><code>RABBITMQ_PASSWORD</code></td><td>Contraseña de RabbitMQ (perfil <code>messaging</code>).</td></tr>
+    <tr><td><code>RABBITMQ_ENABLED</code></td><td>Habilita la publicación del outbox en RabbitMQ.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">Archivo LEEME</h2>
+
+<p>El archivo <code>README.md</code> de la carpeta <code>modernizacion/</code> describe la plataforma, la tecnología usada, la estructura de carpetas, las precauciones con los secretos antes de exponer el servicio, el procedimiento recomendado para levantar el sistema con <code>levantar.sh</code>, los usuarios de demostración, el desarrollo local sin Docker (API en <code>:5050</code> y Vite en <code>:5173</code> con proxy a <code>/api</code> y <code>/hubs</code>) y los comandos útiles. La especificación del motor de compatibilidad está en <code>docs/compatibilidad-pc.md</code> y el análisis de rendimiento en <code>docs/rendimiento-paralelo.md</code>.</p>
+
+<h2 class="no-num">Marco de calidad y seguridad aplicado</h2>
+
+<p>De cada característica del modelo ISO/IEC 25010 el proyecto toma lo que resulta verificable en una aplicación web y lo vincula con una evidencia concreta del código o de las pruebas.</p>
+
+<table>
+  <caption>Características ISO/IEC 25010 y su evidencia</caption>
+  <thead><tr><th style="width:20%">Característica</th><th>Qué se exige</th><th style="width:38%">Evidencia</th></tr></thead>
+  <tbody>
+    <tr><td>Adecuación funcional</td><td>Completitud y corrección de RFN1 y RFN2.</td><td>Escenarios ejecutables del motor (<code>validar_compat.py</code>, <code>validar_acumulativo.py</code>), prueba e2e del checkout, tabla de transiciones en el dominio.</td></tr>
+    <tr><td>Eficiencia de desempeño</td><td>Tiempo de respuesta y uso de recursos.</td><td>RNF-01 a RNF-05; GET condicional, paginación, división del código por ruta, caché de nginx para estáticos con hash.</td></tr>
+    <tr><td>Compatibilidad</td><td>Interoperabilidad con otros sistemas.</td><td>API REST versionada con OpenAPI 3.1, eventos versionados, RabbitMQ, contratos SOAP y gRPC para socios.</td></tr>
+    <tr><td>Capacidad de interacción (usabilidad)</td><td>Facilidad de aprendizaje, prevención de errores, accesibilidad.</td><td>WCAG 2.2 AA verificado con axe; ayuda en línea; mensajes de error traducidos; tres idiomas; PWA instalable.</td></tr>
+    <tr><td>Fiabilidad</td><td>Tolerancia a fallos y recuperabilidad.</td><td>Estrategia de reintentos de EF con detección de commits ya aplicados, checkout idempotente, outbox transaccional, reconexión de SignalR, backups con verificación.</td></tr>
+    <tr><td>Seguridad</td><td>Confidencialidad, integridad, no repudio, responsabilidad y autenticidad.</td><td>Controles de la tabla siguiente; bitácora con usuario e id real; sellos HMAC.</td></tr>
+    <tr><td>Mantenibilidad</td><td>Modularidad, capacidad de prueba y de modificación.</td><td>Clean Architecture en cuatro proyectos, catálogo único de permisos, migraciones EF y de RBAC versionadas, pruebas con Vitest, Testing Library, Playwright y xUnit.</td></tr>
+    <tr><td>Portabilidad</td><td>Instalación y adaptabilidad.</td><td>Despliegue completo con Docker Compose y <code>levantar.sh</code>; configuración solo por variables de entorno.</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <caption>Controles de seguridad implementados</caption>
+  <thead><tr><th style="width:24%">Control</th><th>Implementación</th></tr></thead>
+  <tbody>
+    <tr><td>Almacenamiento de contraseñas</td><td>PBKDF2 mediante <code>IPasswordHasher</code> de ASP.NET Identity, con sal por usuario; mínimo de 10 caracteres en el registro.</td></tr>
+    <tr><td>Token de acceso</td><td>JWT de 30 minutos, guardado solo en memoria en el frontend (nunca en <code>localStorage</code>). En cada solicitud, <code>OnTokenValidated</code> revalida contra la base (con caché de 30 s) el sello de seguridad y el bloqueo del usuario, de modo que bloquear o degradar a alguien surte efecto casi de inmediato.</td></tr>
+    <tr><td>Sesión renovable</td><td>Refresh token de 14 días en la cookie <code>vg_refresh</code> con <code>HttpOnly</code> y <code>SameSite=Strict</code> (y <code>Secure</code> cuando la conexión es HTTPS), acotada a <code>/api</code>; se guarda hasheado, rota en cada uso y pertenece a una familia. Reutilizar un token ya rotado fuera de una ventana de gracia de 30 s revoca toda la familia y lo asienta en la bitácora como <code>REFRESH_REUSE</code>.</td></tr>
+    <tr><td>Bloqueo por intentos fallidos</td><td>5 intentos fallidos dentro de una ventana de 15 minutos bloquean la cuenta por 15 minutos; el contador se incrementa con una actualización atómica para que intentos en paralelo no se pierdan.</td></tr>
+    <tr><td>Límite de solicitudes</td><td>Ventana fija por IP real: 60 solicitudes por minuto en general, 5 por minuto en los endpoints de autenticación (<code>auth</code>) y 10 por minuto en los costosos (<code>heavy</code>); la respuesta 429 incluye <code>Retry-After</code>.</td></tr>
+    <tr><td>Autorización</td><td>Una política por permiso que exige el claim <code>permission</code>; el frontend oculta lo que el usuario no puede hacer pero el backend lo valida igual (defensa en profundidad). Reglas anti-escalada: nadie otorga un permiso privilegiado que no tiene.</td></tr>
+    <tr><td>Integridad</td><td>Sello HMAC-SHA256 versionado (v2) de cada pedido sobre la cabecera, las líneas y el estado; clave obligatoria fuera de Development, con soporte de rotación; verificación desde Mantenimiento y re-sellado por la API (<code>integrity/reseal</code>).</td></tr>
+    <tr><td>Anti-SSRF</td><td>La URL de Ollama configurable en tiempo de ejecución se valida: esquema HTTP o HTTPS, host dentro de <code>Ollama:AllowedHosts</code> y direcciones resueltas que no sean de metadatos de la nube ni reservadas.</td></tr>
+    <tr><td>Errores</td><td>ProblemDetails uniformes que nunca incluyen el mensaje de la excepción ni la traza; el detalle técnico va solo al registro del servidor con un identificador de correlación.</td></tr>
+    <tr><td>Tiempo real</td><td>Los hubs aceptan el token por <code>access_token</code> solo en su ruta y cierran la conexión cuando el token vence; el hub del asistente revalida la sesión en cada mensaje.</td></tr>
+    <tr><td>Trazabilidad</td><td>Bitácora automática de altas, modificaciones y bajas con el usuario y el identificador real del registro, más los eventos de seguridad (ingreso, bloqueo, reutilización de refresh).</td></tr>
+  </tbody>
+</table>

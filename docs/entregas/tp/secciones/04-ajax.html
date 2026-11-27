@@ -1,0 +1,132 @@
+<h1>Implementación técnica: interacciones asincrónicas (AJAX)</h1>
+<p>VentaGamer es una <b>aplicación de una sola página (SPA)</b>: el navegador descarga una vez el HTML, el CSS y el JavaScript, y a partir de ahí toda la comunicación con el servidor es asincrónica. Cada acción del usuario dispara peticiones HTTP en segundo plano (con <b>axios</b>, que usa <code>XMLHttpRequest</code>) o mensajes por <b>WebSocket</b> (SignalR), y la interfaz se actualiza sin recargar la página. Es AJAX en su forma moderna: el intercambio es JSON en lugar de XML, y el estado que llega del servidor lo administra <b>TanStack Query</b> (caché, reintentos, invalidación).</p>
+
+<table>
+  <caption>Interacciones asincrónicas principales</caption>
+  <thead><tr><th style="width:38mm">Interacción</th><th style="width:52mm">Petición</th><th>Qué se actualiza sin recargar</th></tr></thead>
+  <tbody>
+    <tr><td>Búsqueda en el catálogo</td><td><code>GET /api/products?search=&amp;page=&amp;category=</code></td><td>Grilla de productos y paginador (la respuesta paginada trae ítems y total).</td></tr>
+    <tr><td>Agregar al carrito</td><td><code>POST /api/cart/items</code></td><td>Contador del carrito en la barra, aviso (toast) y botón con su propio indicador de carga.</td></tr>
+    <tr><td>Cambiar cantidad</td><td><code>PATCH /api/cart/items/{id}</code></td><td>Línea del carrito y resumen de la compra.</td></tr>
+    <tr><td>Confirmar compra</td><td><code>POST /api/orders/checkout</code> + <code>Idempotency-Key</code></td><td>Navegación al pedido creado; el carrito queda vacío.</td></tr>
+    <tr><td>Armador de PC</td><td><code>POST /api/compatibility/build</code></td><td>Tarjetas de total, sobrante, consumo y lista de componentes.</td></tr>
+    <tr><td>Stock y avisos en vivo</td><td>WebSocket <code>/hubs/live</code></td><td>Stock en catálogo y detalle; campanita de avisos; estado de pedidos.</td></tr>
+    <tr><td>Asistente GG</td><td>WebSocket del hub del chat</td><td>La respuesta aparece token por token mientras el modelo la genera.</td></tr>
+  </tbody>
+</table>
+
+<h2>Búsqueda del catálogo con debounce y paginación</h2>
+<p>Si cada tecla disparara una petición, buscar "ryzen" generaría cinco consultas. El hook <code>useDebouncedValue</code> retrasa el valor 350 ms: la petición sale cuando el usuario deja de escribir.</p>
+<pre><code>// frontend/src/lib/useDebouncedValue.ts
+export function useDebouncedValue&lt;T&gt;(value: T, delay = 350): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() =&gt; {
+    const timer = window.setTimeout(() =&gt; setDebounced(value), Math.max(0, delay));
+    return () =&gt; window.clearTimeout(timer);
+  }, [value, delay]);
+  return delay &lt;= 0 ? value : debounced;
+}</code></pre>
+<p>El valor ya "asentado" se escribe en la URL (así la búsqueda se puede compartir y el botón Atrás funciona) y forma parte de la <code>queryKey</code>. TanStack Query hace la petición, la cachea por clave y, con <code>placeholderData</code>, mantiene visible la página anterior mientras llega la nueva, sin parpadeos:</p>
+<pre><code>// frontend/src/routes/CatalogPage.tsx
+const debouncedSearch = useDebouncedValue(searchInput.trim(), 350);
+…
+const productsQuery = useQuery({
+  queryKey: queryKeys.products.list({ page, pageSize: PAGE_SIZE, search: urlSearch, category }),
+  queryFn: () =&gt; getProducts({ page, pageSize: PAGE_SIZE, search: urlSearch, category }),
+  placeholderData: (prev) =&gt; prev,
+});</code></pre>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Usuario
+  participant C as CatalogPage (React)
+  participant Q as TanStack Query
+  participant A as axios
+  participant API as API .NET
+  participant DB as SQL Server
+  U->>C: escribe "ryzen" en el buscador
+  Note over C: useDebouncedValue espera 350 ms sin teclas
+  C->>C: escribe ?search=ryzen en la URL
+  C->>Q: useQuery con queryKey [products, ryzen, página 1]
+  alt la clave ya está en caché
+    Q-->>C: datos cacheados (sin petición)
+  else clave nueva
+    Q->>A: queryFn getProducts()
+    A->>API: GET /api/products?search=ryzen&page=1 (XHR asincrónico)
+    API->>DB: SELECT paginado con filtro
+    DB-->>API: filas
+    API-->>A: 200 JSON paginado (ítems + total)
+    A-->>Q: productos
+    Q-->>C: data (la página anterior quedó visible mientras tanto)
+  end
+  C-->>U: grilla y paginador actualizados, sin recargar la página
+</pre>
+<figcaption>Secuencia de una petición AJAX: búsqueda en el catálogo.</figcaption>
+</figure>
+
+<h2>Carrito sin recargar</h2>
+<p>Agregar al carrito es una <b>mutación</b>. La respuesta del servidor es el carrito completo y actualizado, que se escribe directamente en la caché: el contador de la barra se repinta sin pedir nada más. Los errores (sin stock, sin permiso) se muestran como avisos con el mensaje traducido.</p>
+<pre><code>// frontend/src/features/cart/useAddToCart.ts
+const mutation = useMutation({
+  mutationFn: ({ productId, quantity = 1 }: AddToCartInput) =&gt; addItem(productId, quantity),
+  onSuccess: (cart, input) =&gt; {
+    queryClient.setQueryData(queryKeys.cart(), cart);
+    if (!silent) toast.success(t("cart.toast.added", { count: input.quantity ?? 1, title: input.title }), …);
+    onAdded?.(cart, input);
+  },
+  onError: (err, input) =&gt; toast.error(toErrorMessage(err), { title: t("cart.toast.addFailed", …) }),
+});</code></pre>
+
+<figure class="chica">
+  <img src="capturas/carrito-desktop.png" alt="Carrito con dos productos, controles de cantidad y el resumen para confirmar la compra">
+  <figcaption>Carrito con ítems: las cantidades y el resumen se actualizan sin recargar la página.</figcaption>
+</figure>
+
+<h2>Checkout con Idempotency-Key</h2>
+<p>Una petición asincrónica puede fallar <i>después</i> de que el servidor la procesó (la respuesta se pierde en la red). Si el usuario reintenta, no puede crearse un segundo pedido. Por eso el checkout envía una clave de idempotencia: se genera una vez por intento de compra de un carrito concreto, se guarda en <code>sessionStorage</code> y se reutiliza en los reintentos. Si el servidor ya creó el pedido con esa clave, lo devuelve marcado con <code>Idempotent-Replayed: true</code>.</p>
+<pre><code>// frontend/src/features/cart/cart.api.ts
+export async function checkout(idempotencyKey: string): Promise&lt;CheckoutResult&gt; {
+  const res = await api.post&lt;Order&gt;("/orders/checkout", undefined, {
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
+  const replayed = String(res.headers["idempotent-replayed"] ?? "").toLowerCase() === "true";
+  return { order: res.data, replayed };
+}</code></pre>
+<p>Del lado del servidor, el checkout toma un bloqueo por usuario con <code>sp_getapplock</code> y descuenta stock con un UPDATE condicional dentro de la transacción, así dos pestañas no pueden comprar el mismo carrito a la vez ni vender más unidades de las que hay.</p>
+
+<h2>Actualización en vivo con SignalR</h2>
+<p>Hay datos que cambian sin que el usuario haga nada: el stock (otro cliente compró), un aviso (el administrador despachó el pedido). La SPA mantiene <b>una sola conexión por pestaña</b> al hub <code>/hubs/live</code>, con reconexión automática, y cada evento actualiza la caché de TanStack Query en el lugar:</p>
+<pre><code>// frontend/src/features/live/useLiveUpdates.ts
+const conn = new HubConnectionBuilder()
+  .withUrl("/hubs/live", {
+    accessTokenFactory: () =&gt; (useAuthStore.getState().token ? getValidAccessToken() : ""),
+  })
+  .withAutomaticReconnect(retryForever)
+  .build();
+
+conn.on("stockChanged", (changes) =&gt; applyStockChanges(qc, Array.isArray(changes) ? changes : [changes]));
+conn.on("notification", (n) =&gt; { pushNotification(qc, n); toastRef.current.info(n.body, { title: n.title }); });
+conn.on("orderChanged", (p) =&gt; { if (typeof p?.orderId === "number") applyOrderChanged(qc, p.orderId); });</code></pre>
+<p>Los eventos nacen en el backend a partir de un <b>outbox transaccional</b>: el evento se guarda en la misma transacción que el cambio y un despachador lo publica, de modo que un aviso nunca sale por un cambio que después se revirtió.</p>
+
+<h2>Chat con IA en streaming</h2>
+<p>El asistente GG responde con un modelo de lenguaje local. En lugar de esperar la respuesta completa, el servidor la emite <b>token por token</b> por SignalR y la interfaz la va mostrando. El estado distingue <i>inicio</i>, <i>token</i>, <i>fin</i> y <i>error</i>, y descarta tokens de una conversación que ya no es la activa:</p>
+<pre><code>// frontend/src/features/ai/useAiChat.ts
+conn.on("AiStreamToken", (payload: TokenPayload) =&gt; {
+  if (!isCurrent(payload) || !payload.token) return;
+  bufferRef.current += payload.token;
+  setStream((s) =&gt;
+    s.status === "streaming" &amp;&amp; (!payload.messageId || s.messageId === payload.messageId)
+      ? { ...s, buffer: s.buffer + payload.token }
+      : s
+  );
+});
+…
+await conn.invoke("SendMessage", targetConversation, text);</code></pre>
+
+<figure class="chica">
+  <img src="capturas/chat-desktop.png" alt="Panel del asistente GG abierto sobre el catálogo, con el historial de la conversación y un aviso de que el modelo no está disponible">
+  <figcaption>Asistente GG abierto. En la captura el modelo local no estaba corriendo: la interfaz lo informa con un mensaje claro en lugar de quedarse esperando.</figcaption>
+</figure>

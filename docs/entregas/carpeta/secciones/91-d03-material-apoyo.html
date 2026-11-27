@@ -1,0 +1,128 @@
+<h1 class="no-num">D03 – Material de apoyo al usuario final</h1>
+
+<p>El material de apoyo consiste en guías breves, una por tarea, pensadas para imprimirse o compartirse con un usuario nuevo. Cada guía indica el perfil que la necesita, los pasos y lo que el sistema muestra en cada uno. Las capturas se tomaron con los datos de demostración del entorno de desarrollo.</p>
+
+<h2 class="no-num">D03.1 – Ingresar y crear una cuenta</h2>
+<p><b>Perfil:</b> cualquier visitante.</p>
+<ol>
+  <li>Tocar “Ingresar” en la barra superior. Si todavía no tiene cuenta, elegir “Crear cuenta” e indicar un nombre de usuario y una contraseña de al menos 10 caracteres.</li>
+  <li>Al ingresar, la tienda lo devuelve a la pantalla que estaba viendo. La sesión se renueva sola mientras use la tienda.</li>
+  <li>Si se equivoca cinco veces seguidas con la contraseña, la cuenta queda bloqueada por 15 minutos como protección.</li>
+</ol>
+<figure>
+<img src="capturas/login-desktop.png" alt="Pantalla de ingreso con usuario y contraseña">
+<figcaption>Pantalla de ingreso</figcaption>
+</figure>
+
+<h2 class="no-num">D03.2 – Buscar y comprar un producto</h2>
+<p><b>Perfil:</b> cliente.</p>
+<ol>
+  <li>En el catálogo, buscar por nombre o filtrar por categoría y tipo de componente. Los chips muestran las especificaciones principales.</li>
+  <li>Abrir el producto para ver la ficha técnica y el bloque de compatibilidad. Las migas de pan permiten volver a la categoría.</li>
+  <li>Elegir la cantidad y tocar “Agregar”. El contador del carrito en la barra superior se actualiza.</li>
+  <li>En el carrito, revisar las cantidades y, si hay componentes de PC, el panel “Completá tu build”. Tocar “Confirmar compra”.</li>
+  <li>El sistema muestra el pedido creado con su número. Si la conexión falla durante la confirmación, reintentar es seguro: no se crea un segundo pedido.</li>
+</ol>
+<figure>
+<img src="capturas/catalogo-desktop.png" alt="Catálogo con buscador, filtros por tipo y grilla de productos">
+<figcaption>Catálogo en escritorio</figcaption>
+</figure>
+<div class="fila-figuras">
+<figure class="movil">
+<img src="capturas/catalogo-tablet.png" alt="Catálogo en una tableta">
+<figcaption>Catálogo en tableta</figcaption>
+</figure>
+<figure class="movil">
+<img src="capturas/catalogo-movil.png" alt="Catálogo en un teléfono">
+<figcaption>Catálogo en teléfono</figcaption>
+</figure>
+</div>
+<figure>
+<img src="capturas/producto-desktop.png" alt="Detalle de producto con ficha técnica y compatibilidad">
+<figcaption>Detalle del producto</figcaption>
+</figure>
+<figure>
+<img src="capturas/carrito-desktop.png" alt="Carrito con productos y panel de recomendaciones compatibles">
+<figcaption>Carrito con el panel “Completá tu build”</figcaption>
+</figure>
+
+<h2 class="no-num">D03.3 – Armar una PC compatible</h2>
+<p><b>Perfil:</b> cualquier visitante; guardar el armado requiere sesión de cliente.</p>
+<ol>
+  <li>Entrar a “Armar PC”. Elegir el modo <b>por presupuesto</b> (monto y caso de uso) o <b>paso a paso</b>.</li>
+  <li>En el modo paso a paso, cada lista muestra solo las piezas que encajan con lo ya elegido. Una advertencia como “entra por 2 mm” indica un margen justo, no una incompatibilidad.</li>
+  <li>En el modo por presupuesto, tocar “Optimizar” para que el sistema busque la mejor combinación posible; compara su resultado con el del armado rápido.</li>
+  <li>Agregar el armado completo al carrito o guardarlo para más tarde en “Mis armados”.</li>
+</ol>
+<figure>
+<img src="capturas/armador-desktop.png" alt="Armador de PC con pasos por tipo de componente">
+<figcaption>Armador de PC</figcaption>
+</figure>
+<figure>
+<img src="capturas/build-optimizar-desktop.png" alt="Resultado del optimizador comparado con el armado rápido">
+<figcaption>Optimización de un armado por presupuesto</figcaption>
+</figure>
+<figure>
+<img src="capturas/builds-desktop.png" alt="Lista de armados guardados">
+<figcaption>Armados guardados</figcaption>
+</figure>
+
+<h2 class="no-num">D03.4 – Vigilar un producto</h2>
+<p><b>Perfil:</b> cliente.</p>
+<ol>
+  <li>Desde el detalle del producto, agregarlo a la lista de deseos y elegir qué avisar: baja de precio, vuelta de stock o un precio objetivo.</li>
+  <li>Cuando ocurra, la campanita de la barra superior muestra el aviso con la explicación (“bajó de 129,99 a 119,99 USD”) y un enlace al producto.</li>
+</ol>
+<figure>
+<img src="capturas/wishlist-desktop.png" alt="Lista de deseos con reglas de aviso por producto">
+<figcaption>Lista de deseos</figcaption>
+</figure>
+
+<h2 class="no-num">D03.5 – Consultar al asistente GG</h2>
+<p><b>Perfil:</b> usuario con sesión y permiso <code>chat.use</code>.</p>
+<ol>
+  <li>Tocar el botón GG, abajo a la derecha. Escribir la consulta en lenguaje natural, por ejemplo: “armame una PC para jugar en 1440p con 1.200 dólares” o “¿mi Ryzen 5 5600 entra en una B760?”.</li>
+  <li>La respuesta llega a medida que se genera. Si el asistente propone agregar productos al carrito, muestra los botones “Confirmar” y “Rechazar”: nada se agrega sin la confirmación.</li>
+</ol>
+
+<h2 class="no-num">D03.6 – Seguir un pedido y descargar el comprobante</h2>
+<p><b>Perfil:</b> cliente.</p>
+<ol>
+  <li>Entrar a “Mis compras” y abrir el pedido. El detalle muestra el estado actual y el historial de cambios con fecha.</li>
+  <li>Tocar “Descargar PDF” para obtener el comprobante. Mientras el pedido esté en estado “Realizado”, se puede cancelar; el stock vuelve a la tienda.</li>
+</ol>
+<figure>
+<img src="capturas/pedido-desktop.png" alt="Detalle de un pedido con estado, historial y botón de descarga">
+<figcaption>Detalle del pedido</figcaption>
+</figure>
+
+<h2 class="no-num">D03.7 – Gestionar pedidos y usuarios</h2>
+<p><b>Perfil:</b> administrador.</p>
+<ol>
+  <li>En “Ventas”, filtrar por usuario o estado y abrir el pedido. Los botones disponibles son exactamente las transiciones permitidas (por ejemplo, “Marcar como pagado”). Si otro administrador lo cambió mientras tanto, el sistema avisa y pide recargar.</li>
+  <li>En “Admin”, pestaña Usuarios, bloquear o desbloquear cuentas y cambiar el rol; el cambio surte efecto en segundos, aunque la persona tenga la sesión abierta.</li>
+  <li>En la pestaña Roles, editar los permisos de cada rol y su jerarquía. Un permiso privilegiado solo puede otorgarlo quien ya lo tiene.</li>
+</ol>
+<figure>
+<img src="capturas/admin-pedidos-desktop.png" alt="Listado de ventas con filtros por usuario y estado">
+<figcaption>Gestión de pedidos</figcaption>
+</figure>
+<figure>
+<img src="capturas/admin-usuarios-desktop.png" alt="Pestaña de usuarios con bloqueo y cambio de rol">
+<figcaption>Gestión de usuarios</figcaption>
+</figure>
+
+<h2 class="no-num">D03.8 – Bitácora, backups e integridad</h2>
+<p><b>Perfil:</b> WebMaster o administrador.</p>
+<ol>
+  <li>En “Bitácora”, filtrar por usuario, módulo y rango de fechas para ver quién cambió qué y cuándo.</li>
+  <li>En “Mantenimiento”, generar un backup de la base y verificar el listado; verificar la integridad de los pedidos: el informe indica cuántas filas se revisaron, cuántos problemas hay y, para cada hallazgo, el pedido y el motivo (adulterado, sin sello, total inconsistente, sellado con la clave anterior o en formato v1). El re-sellado tras una rotación de clave es una operación técnica que se invoca por la API (<code>POST /api/maintenance/integrity/reseal</code>), sin botón en la pantalla, para que no se use a la ligera.</li>
+</ol>
+<figure>
+<img src="capturas/bitacora-desktop.png" alt="Bitácora con filtros y entradas paginadas">
+<figcaption>Bitácora</figcaption>
+</figure>
+<figure>
+<img src="capturas/mantenimiento-desktop.png" alt="Pantalla de mantenimiento con backups e integridad">
+<figcaption>Mantenimiento</figcaption>
+</figure>

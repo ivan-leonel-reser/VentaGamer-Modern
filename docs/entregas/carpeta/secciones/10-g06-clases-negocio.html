@@ -1,0 +1,284 @@
+<h1 class="no-num">G06. Diagrama de clases</h1>
+
+<p>Los diagramas de este capítulo describen la estructura estática de VentaGamer tal como está implementada en el repositorio, capa por capa. La solución sigue Clean Architecture en cuatro proyectos .NET 10 (<code>VentaGamer.Domain</code>, <code>VentaGamer.Application</code>, <code>VentaGamer.Infrastructure</code> y <code>VentaGamer.Api</code>) más una aplicación de página única en React 19 con TypeScript. La regla de dependencia es estricta: el dominio no referencia ningún framework, la capa de aplicación solo conoce al dominio y a abstracciones, la infraestructura implementa esas abstracciones y la API se limita a componer el contenedor de dependencias y a exponer los contratos HTTP y de tiempo real.</p>
+
+<p>Convenciones de notación: se usa UML 2.5 en la variante de Mermaid. Los atributos se muestran con su tipo C#; el signo <code>+</code> indica miembro público y <code>-</code> privado; los miembros subrayados en UML (estáticos) se marcan con <code>$</code>. Las colecciones aparecen como <code>ICollection~T~</code>. Las propiedades de navegación de Entity Framework se representan como asociaciones y no se repiten como atributos salvo cuando aclaran la clave foránea. Para no saturar las figuras se omiten los constructores sin parámetros que exige EF Core, las marcas de auditoría heredadas de <code>EntityBase</code> (que se documentan una sola vez en G06.3) y los métodos triviales de consulta.</p>
+
+<h2 class="no-num">G06.1 – Clases de negocio (Domain)</h2>
+
+<p>El proyecto <code>VentaGamer.Domain</code> concentra las veinticinco entidades del negocio. Todas exponen sus propiedades con <code>private set</code> y cambian de estado solo a través de métodos con nombre del dominio (<code>AdjustStock</code>, <code>TransitionTo</code>, <code>RegisterFailedLogin</code>, <code>ObservePrice</code>), que validan sus invariantes antes de mutar. Así una regla como "el stock nunca es negativo" o "un pedido entregado no vuelve atrás" vive en un único lugar y no depende de que cada servicio la recuerde. Las clases se agrupan en tres figuras según el subdominio al que pertenecen.</p>
+
+<h3 class="no-num">Identidad, perfiles, idiomas y auditoría</h3>
+
+<p>El control de acceso conserva el patrón Composite del sistema original: un <code>Role</code> agrupa <code>Permission</code> mediante la clase asociativa <code>RolePermission</code> y puede heredar de otros roles mediante <code>RoleHierarchy</code>, que modela una arista padre–hijo del grafo de roles. Los permisos efectivos de un usuario son la unión de los permisos de su rol y de todos sus ancestros. <code>AppUser</code> encapsula el bloqueo por intentos fallidos (cinco intentos en una ventana de quince minutos) y el <code>SecurityStamp</code>, cuyo cambio invalida de inmediato los tokens emitidos. <code>RefreshToken</code> guarda solo el hash SHA-256 del token y lo agrupa en una familia (<code>FamilyId</code>) para detectar la reutilización de un token ya rotado.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class AppUser {
+  +string Username
+  +string PasswordHash
+  +bool IsBlocked
+  +int FailedLoginAttempts
+  +DateTime? LockoutEndUtc
+  +DateTime? LastLoginUtc
+  +string SecurityStamp
+  +int RoleId
+  +int LanguageId
+  +int MaxFailedAttempts$
+  +ChangePassword(newHash) void
+  +ChangeRole(roleId) void
+  +RefreshSecurityStamp() void
+  +Block() void
+  +Unblock() void
+  +RegisterSuccessfulLogin() void
+  +RegisterFailedLogin() void
+  +IsLockedOut(nowUtc) bool
+}
+class Role {
+  +string Name
+  +string Description
+  +Rename(description) void
+}
+class Permission {
+  +string Code
+  +string Description
+}
+class RolePermission {
+  +int RoleId
+  +int PermissionId
+}
+class RoleHierarchy {
+  +int ParentRoleId
+  +int ChildRoleId
+}
+class RefreshToken {
+  +int UserId
+  +string TokenHash
+  +Guid FamilyId
+  +string SecurityStamp
+  +DateTime ExpiresAtUtc
+  +DateTime? RevokedAtUtc
+  +string? ReplacedByHash
+  +string? CreatedByIp
+  +IsActive(nowUtc) bool
+  +Revoke(nowUtc, replacedByHash) void
+}
+class Language {
+  +string Code
+  +string Name
+  +Rename(name) void
+}
+class Translation {
+  +int LanguageId
+  +string TextKey
+  +string Value
+  +UpdateValue(value) void
+}
+class AuditLog {
+  +DateTime EventUtc
+  +string Module
+  +string Message
+  +int? UserId
+}
+class SystemSetting {
+  +string Key
+  +string Value
+  +string? Description
+  +UpdateValue(value) void
+}
+Role "1" --> "0..*" AppUser : asignado a
+Language "1" --> "0..*" AppUser : idioma preferido
+Role "1" *-- "0..*" RolePermission : otorga
+Permission "1" *-- "0..*" RolePermission : incluido en
+Role "1" -- "0..*" RoleHierarchy : padre
+Role "1" -- "0..*" RoleHierarchy : hijo
+AppUser "1" *-- "0..*" RefreshToken : sesiones
+Language "1" *-- "0..*" Translation : textos
+AppUser "0..1" <-- "0..*" AuditLog : autor
+</pre><figcaption>Clases de negocio: identidad, perfiles, idiomas y auditoría</figcaption></figure>
+
+<h3 class="no-num">Catálogo, carrito, pedidos y armados</h3>
+
+<p><code>Product</code> es la unidad comercial (título, categoría, precio en dólares y stock) y puede tener, en relación uno a cero-o-uno, una <code>ProductSpec</code> con la ficha técnica que consume el motor de compatibilidad: socket, tipo y velocidad de memoria, factor de forma, consumo, dimensiones y conectividad. Un producto sin ficha sigue siendo vendible; simplemente no participa del armado guiado. <code>Cart</code> pertenece a un único usuario y sus <code>CartItem</code> limitan la cantidad a mil unidades por línea.</p>
+
+<p><code>Order</code> es la clase central del RFN1. Al construirse fija un número legible (<code>VG-aaaammddhhmmss-XXXXXX</code>), copia en cada <code>OrderItem</code> el título y el precio vigentes —el pedido no cambia si después cambia el catálogo— y registra el primer <code>OrderStatusChange</code>. La tabla de transiciones es un diccionario estático privado: <code>Placed</code> admite <code>Paid</code> o <code>Cancelled</code>, <code>Paid</code> admite <code>Shipped</code> o <code>Cancelled</code>, <code>Shipped</code> admite solo <code>Delivered</code>, y los dos estados finales no admiten salida. <code>IntegrityPayload</code> serializa de forma canónica la cabecera y las líneas para que la infraestructura calcule el HMAC (<code>RowHmac</code>, versión 2), y <code>RowVersion</code> habilita la concurrencia optimista que la API expone como <code>ETag</code>.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class Product {
+  +string Title
+  +string Category
+  +decimal Price
+  +int Stock
+  +string? ImageUrl
+  +bool IsActive
+  +Update(title, category, price, imageUrl) void
+  +AdjustStock(delta) void
+  +Deactivate() void
+  +Activate() void
+}
+class ProductSpec {
+  +int ProductId
+  +ComponentType ComponentType
+  +string Brand
+  +string Model
+  +string? Socket
+  +string? MemoryType
+  +int? MemorySpeedMhz
+  +string? FormFactor
+  +int? TdpWatts
+  +int? PowerWatts
+  +int? LengthMm
+  +int? MaxGpuLengthMm
+  +int? M2Slots
+  +SetIdentity(type, brand, model, description) void
+  +ClearTypedFields() void
+}
+class Cart {
+  +int UserId
+}
+class CartItem {
+  +int ProductId
+  +int Quantity
+  +int MaxQuantity$
+  +SetQuantity(quantity) void
+  +IncreaseQuantity(delta) void
+}
+class Order {
+  +string OrderNumber
+  +DateTime PlacedAtUtc
+  +decimal Total
+  +OrderStatus Status
+  +string? IdempotencyKey
+  +string? RowHmac
+  +int HmacVersion
+  +RowVersion RowVersion
+  +AllowedNextStatuses IReadOnlyList~OrderStatus~
+  +CanTransitionTo(next) bool
+  +TransitionTo(next, byUserId, note) void
+  +IntegrityPayload(version) string
+  +TotalMatchesItems() bool
+  +SealIntegrity(rowHmac, version) void
+}
+class OrderItem {
+  +int ProductId
+  +string ProductTitle
+  +decimal UnitPrice
+  +int Quantity
+  +LineTotal decimal
+}
+class OrderStatusChange {
+  +OrderStatus? FromStatus
+  +OrderStatus ToStatus
+  +DateTime ChangedAtUtc
+  +int? ChangedByUserId
+  +string? Note
+}
+class WishlistItem {
+  +int UserId
+  +bool NotifyPriceDrop
+  +bool NotifyBackInStock
+  +decimal? TargetPrice
+  +decimal LastSeenPrice
+  +bool WasOutOfStock
+  +Configure(priceDrop, backInStock, target) void
+  +ObservePrice(newPrice) bool
+  +ObserveStock(stock) bool
+}
+class SavedBuild {
+  +int UserId
+  +string Name
+  +int MaxUnits$
+  +Rename(name) void
+  +ReplaceItems(items) void
+}
+class SavedBuildItem {
+  +int ProductId
+  +int Quantity
+}
+Product "1" *-- "0..1" ProductSpec : ficha técnica
+Cart "1" *-- "0..*" CartItem : líneas
+Product "1" <-- "0..*" CartItem : referencia
+Order "1" *-- "1..*" OrderItem : contiene
+Product "1" <-- "0..*" OrderItem : origen
+Order "1" *-- "1..*" OrderStatusChange : historial
+Product "1" <-- "0..*" WishlistItem : sigue
+SavedBuild "1" *-- "1..*" SavedBuildItem : componentes
+Product "1" <-- "0..*" SavedBuildItem : referencia
+</pre><figcaption>Clases de negocio: catálogo, carrito, pedidos, lista de deseos y armados guardados</figcaption></figure>
+
+<h3 class="no-num">Asistente inteligente, avisos y mensajería</h3>
+
+<p>El asistente "GG" persiste cada conversación (<code>AiConversation</code>) con sus mensajes (<code>AiMessage</code>), que distinguen el rol del emisor —usuario, asistente, herramienta o sistema— y guardan, cuando corresponde, la llamada a herramienta que hizo el modelo. Las acciones que escriben datos no se ejecutan desde el modelo: la herramienta crea una <code>AiPendingAction</code> con vigencia de diez minutos y el usuario la confirma o la rechaza desde la interfaz. <code>Notification</code> es el aviso que recibe el usuario (cambio de estado del pedido, baja de precio, reposición de stock) y su <code>SourceEventId</code> garantiza que un mismo evento no genere dos avisos. <code>OutboxMessage</code> implementa el patrón Transactional Outbox: el evento de integración se guarda en la misma transacción que el cambio que lo origina y se reintenta con espera exponencial hasta ocho veces.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class AiConversation {
+  +int UserId
+  +string Title
+  +Touch(newTitle) void
+}
+class AiMessage {
+  +int ConversationId
+  +AiMessageRole Role
+  +string Content
+  +string? ToolCallsJson
+  +string? ToolName
+  +FromUser(conversationId, content)$ AiMessage
+  +FromAssistant(conversationId, content, toolCalls)$ AiMessage
+  +FromTool(conversationId, toolName, content)$ AiMessage
+}
+class AiMessageRole {
+  &lt;&lt;enumeration&gt;&gt;
+  User
+  Assistant
+  Tool
+  System
+}
+class AiPendingAction {
+  +Guid Id
+  +int UserId
+  +string Kind
+  +string PayloadJson
+  +string Summary
+  +AiActionStatus Status
+  +DateTime ExpiresAtUtc
+  +DateTime? ResolvedAtUtc
+  +string? FailureCode
+  +MarkFailed(code, nowUtc) void
+}
+class AiActionStatus {
+  &lt;&lt;enumeration&gt;&gt;
+  Pending
+  Confirmed
+  Rejected
+  Expired
+  Failed
+}
+class Notification {
+  +int UserId
+  +string Kind
+  +string Title
+  +string Body
+  +string? Link
+  +DateTime? ReadAtUtc
+  +Guid? SourceEventId
+  +MarkRead(nowUtc) void
+}
+class OutboxMessage {
+  +Guid Id
+  +string Type
+  +string Payload
+  +DateTime OccurredAtUtc
+  +DateTime? ProcessedAtUtc
+  +int Attempts
+  +DateTime? NextAttemptAtUtc
+  +string? LastError
+  +int MaxAttempts$
+  +MarkProcessed(nowUtc) void
+  +MarkFailed(nowUtc, error) void
+}
+AiConversation "1" *-- "0..*" AiMessage : mensajes
+AiMessage --> AiMessageRole
+AiPendingAction --> AiActionStatus
+</pre><figcaption>Clases de negocio: asistente inteligente, avisos al usuario y bandeja de salida</figcaption></figure>

@@ -1,0 +1,186 @@
+<h2 class="no-num">N02.6 – CUN005 – Descargar el comprobante PDF</h2>
+
+<h3 class="no-num">N02.6.1 – Especificación de caso de uso “CUN005 – Descargar el comprobante PDF”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN005 – Descargar el comprobante PDF</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente descarga el comprobante de un pedido propio en formato PDF, generado en el servidor con QuestPDF a partir del pedido persistido. El administrador puede descargar el de cualquier pedido.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>Administrador (con <code>orders.read.all</code> u <code>orders.manage</code> puede descargar el comprobante de cualquier pedido).</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada. El pedido existe y pertenece al usuario, o el usuario tiene permiso para leer todos los pedidos.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Extiende a “CUN003 – Confirmar la compra” (el detalle del pedido recién creado ofrece la descarga) y a “CUN004 – Gestionar el estado del pedido” (enlace <code>pdf</code> de <code>_links</code>).</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente abre el detalle del pedido en <code>/orders/:id</code> (<code>OrderDetailPage</code>) o su listado en <code>/orders</code> (<code>MyOrdersPage</code>).</li>
+<li>El cliente presiona “Descargar PDF”; la SPA (<code>useDownloadPdf</code>) marca ese pedido como “descargando” y deshabilita el botón.</li>
+<li>La SPA envía <code>GET /api/orders/{id}/pdf</code> (la URL coincide con el enlace <code>_links.pdf</code> del recurso) pidiendo la respuesta como <code>Blob</code>.</li>
+<li>El sistema arma el <code>OrderRequester</code> con el usuario y sus permisos, y verifica que el pedido exista y sea visible para él.</li>
+<li>El sistema carga el pedido con sus ítems, su usuario y su historial, y lo transforma en <code>OrderDto</code>.</li>
+<li>El sistema genera el documento con <code>OrderPdfGenerator.Generate</code>: encabezado “VentaGamer – COMPROBANTE” con fecha de emisión, número de pedido, fecha de compra, cliente, estado, tabla de ítems (producto, precio unitario, cantidad, subtotal), total y pie con numeración de páginas.</li>
+<li>El sistema responde 200 con <code>Content-Type: application/pdf</code> y el nombre <code>VentaGamer-{id}.pdf</code>.</li>
+<li>La SPA crea una URL de objeto para el <code>Blob</code>, dispara la descarga con un enlace temporal y libera la URL.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>1.1. El administrador descarga el comprobante desde la gestión de pedidos (CUN004): el flujo es el mismo y la verificación del paso 4 se satisface por su permiso.</p>
+<p>8.1. El navegador bloquea la descarga automática: la SPA mantiene el botón disponible para reintentar.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>4.1. El pedido no existe o es de otro usuario y quien pide no tiene permiso de lectura total: 404 con el código <code>pedido_no_encontrado</code>; la SPA muestra un aviso (toast) en lugar de fallar en silencio.</p>
+<p>4.2. La sesión venció: 401; la SPA intenta renovar el token con la cookie <code>vg_refresh</code> y, si no puede, pide iniciar sesión.</p>
+<p>6.1. Falla la generación del documento: 500 en formato ProblemDetails, sin detalle interno; la SPA muestra el error en un toast.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El usuario obtiene un archivo PDF con los datos del pedido tal como están persistidos (precios congelados al momento de la compra y estado actual). El caso de uso no modifica datos.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-17. El comprobante se emite solo para el dueño del pedido o para quien tiene <code>orders.read.all</code> u <code>orders.manage</code>; para el resto, el pedido “no existe”.</p>
+<p>RN-18. El comprobante refleja los precios guardados en <code>OrderItems</code>, no los precios actuales del catálogo.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Generación en el servidor con QuestPDF (licencia Community), sin depender del navegador. Botón con estado de carga por pedido para evitar descargas duplicadas.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.6.2 – Diagrama de secuencia “CUN005 – Descargar el comprobante PDF”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (OrderDetailPage y useDownloadPdf)
+    participant OC as OrdersController
+    participant OS as OrderService
+    participant DB as AppDbContext / SQL Server
+    participant PDF as OrderPdfGenerator (QuestPDF)
+
+    C-&gt;&gt;SPA: Presiona Descargar PDF
+    SPA-&gt;&gt;OC: GET /api/orders/{id}/pdf como Blob
+    OC-&gt;&gt;OC: Requester()
+    OC-&gt;&gt;OS: GeneratePdfAsync(id, requester, ct)
+    OS-&gt;&gt;OS: GetByIdAsync(id, requester, ct)
+    OS-&gt;&gt;DB: EXISTS Orders WHERE Id = id AND dueño o permiso
+    alt No visible para el usuario
+        DB--&gt;&gt;OS: false
+        OS--&gt;&gt;OC: OrderNotFoundException
+        OC--&gt;&gt;SPA: 404 pedido_no_encontrado
+        SPA--&gt;&gt;C: Toast con el error
+    else Visible
+        DB--&gt;&gt;OS: true
+        OS-&gt;&gt;DB: SELECT Order con Items, User y StatusHistory
+        DB--&gt;&gt;OS: pedido
+        OS-&gt;&gt;OS: MapDto(order, requester, names)
+        OS-&gt;&gt;PDF: Generate(orderDto)
+        PDF--&gt;&gt;OS: bytes del documento
+        OS--&gt;&gt;OC: byte array
+        OC--&gt;&gt;SPA: 200 application/pdf VentaGamer-id.pdf
+        SPA-&gt;&gt;SPA: URL.createObjectURL y clic en enlace temporal
+        SPA--&gt;&gt;C: Se descarga el comprobante
+    end
+</pre>
+<figcaption>Diagrama de secuencia del CUN005 – Descargar el comprobante PDF.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.3 – Diagrama de clases “CUN005 – Descargar el comprobante PDF”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class OrdersController {
+        -IOrderService _service
+        +DownloadPdf(id, ct) Task~IActionResult~
+        -Requester() OrderRequester
+    }
+    class IOrderService {
+        &lt;&lt;interface&gt;&gt;
+        +GetByIdAsync(orderId, requester, ct) Task~OrderDto~
+        +GeneratePdfAsync(orderId, requester, ct) Task
+    }
+    class OrderService {
+        -AppDbContext _db
+        -OrderPdfGenerator _pdfGen
+        +GeneratePdfAsync(orderId, requester, ct) Task
+        -BuildDtoAsync(orderId, requester, ct) Task~OrderDto~
+    }
+    class OrderPdfGenerator {
+        +Generate(OrderDto order) byte
+        -BuildHeader(IContainer c) void
+    }
+    class OrderRequester {
+        +int UserId
+        +bool CanManage
+        +bool CanReadAll
+    }
+    class OrderDto {
+        +int Id
+        +string OrderNumber
+        +DateTime PlacedAtUtc
+        +decimal Total
+        +string Username
+        +OrderStatus Status
+        +IReadOnlyList~OrderItemDto~ Items
+    }
+    class OrderItemDto {
+        +int ProductId
+        +string ProductTitle
+        +decimal UnitPrice
+        +int Quantity
+        +decimal LineTotal
+    }
+    class OrderNotFoundException {
+        +string Code = pedido_no_encontrado
+    }
+    OrdersController ..&gt; IOrderService : usa
+    OrderService ..|&gt; IOrderService : implementa
+    OrderService --&gt; OrderPdfGenerator : _pdfGen
+    OrderService ..&gt; OrderRequester : recibe
+    OrderService ..&gt; OrderNotFoundException : lanza
+    OrderPdfGenerator ..&gt; OrderDto : lee
+    OrderDto o-- OrderItemDto : Items
+</pre>
+<figcaption>Diagrama de clases participantes del CUN005. <code>Generate</code> devuelve un arreglo de bytes con el documento.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.4 – Diagrama de entidad-relación “CUN005 – Descargar el comprobante PDF”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    direction LR
+    Users ||--o{ Orders : "realiza"
+    Orders ||--|{ OrderItems : "detalla"
+    Orders ||--|{ OrderStatusChanges : "historial"
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+    Orders {
+        int Id PK
+        int UserId FK
+        nvarchar OrderNumber UK
+        datetime2 PlacedAtUtc
+        decimal Total
+        int Status
+    }
+    OrderItems {
+        int Id PK
+        int OrderId FK
+        int ProductId FK
+        nvarchar ProductTitle
+        decimal UnitPrice
+        int Quantity
+    }
+    OrderStatusChanges {
+        int Id PK
+        int OrderId FK
+        int ToStatus
+        datetime2 ChangedAtUtc
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN005.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.5 – GUI (Descargar el comprobante PDF)</h3>
+
+<figure><img src="capturas/pedido-desktop.png" alt="Detalle de un pedido con su historial de estados y el botón Descargar PDF"><figcaption>Detalle del pedido con el historial de estados y el botón “Descargar PDF”, que muestra el estado de carga mientras el servidor genera el comprobante.</figcaption></figure>

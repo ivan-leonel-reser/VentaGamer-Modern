@@ -1,0 +1,140 @@
+<h2 class="no-num">G06.3 – Capa de entidades</h2>
+
+<p>La capa de entidades fija la base común de todas las clases persistentes y los tipos de valor que circulan entre capas sin identidad propia. <code>EntityBase</code> aporta la clave sustituta entera y las marcas de tiempo de alta y última modificación en UTC; las heredan las entidades con ciclo de vida editable (usuarios, roles, permisos, productos, carritos, pedidos, conversaciones, armados, idiomas, traducciones, configuración y bitácora). Las clases que son registros inmutables o tablas puente definen su propia clave y no heredan: <code>OrderStatusChange</code>, <code>RefreshToken</code>, <code>Notification</code>, <code>SavedBuildItem</code> (clave entera propia), <code>OutboxMessage</code> y <code>AiPendingAction</code> (clave <code>Guid</code> versión 7, ordenable por tiempo), <code>ProductSpec</code> (clave igual a la del producto) y las asociativas <code>RolePermission</code> y <code>RoleHierarchy</code> (clave compuesta).</p>
+
+<p>Los enumerados se persisten como texto (<code>HasConversion&lt;string&gt;</code>) salvo <code>AiMessageRole</code>, que se guarda como entero: así una consulta directa a la base muestra <code>Paid</code> y no un número, y agregar un valor nuevo no corre los existentes. Las fechas se leen con un <code>ValueConverter</code> que marca <code>DateTimeKind.Utc</code>, de modo que la serialización JSON siempre incluye el desplazamiento horario.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction TB
+class EntityBase {
+  &lt;&lt;abstract&gt;&gt;
+  +int Id
+  +DateTime CreatedAtUtc
+  +DateTime? UpdatedAtUtc
+}
+class OrderStatus {
+  &lt;&lt;enumeration&gt;&gt;
+  Placed
+  Paid
+  Shipped
+  Delivered
+  Cancelled
+}
+class ComponentType {
+  &lt;&lt;enumeration&gt;&gt;
+  Cpu
+  Motherboard
+  Ram
+  Gpu
+  Storage
+  PowerSupply
+  Case
+  Cooler
+  Monitor
+  Peripheral
+}
+EntityBase &lt;|-- AppUser
+EntityBase &lt;|-- Role
+EntityBase &lt;|-- Permission
+EntityBase &lt;|-- Language
+EntityBase &lt;|-- Translation
+EntityBase &lt;|-- AuditLog
+EntityBase &lt;|-- SystemSetting
+EntityBase &lt;|-- Product
+EntityBase &lt;|-- Cart
+EntityBase &lt;|-- CartItem
+EntityBase &lt;|-- Order
+EntityBase &lt;|-- OrderItem
+EntityBase &lt;|-- WishlistItem
+EntityBase &lt;|-- SavedBuild
+EntityBase &lt;|-- AiConversation
+EntityBase &lt;|-- AiMessage
+Order --> OrderStatus : Status
+ProductSpec --> ComponentType : ComponentType
+</pre><figcaption>Capa de entidades: clase base, herencia y enumerados del dominio</figcaption></figure>
+
+<h3 class="no-num">Objetos de valor del motor y de la mensajería</h3>
+
+<p>El motor de compatibilidad no trabaja sobre entidades de Entity Framework sino sobre <code>ComponentSnapshot</code>, un <code>record</code> inmutable que reúne en una sola pieza los datos comerciales del producto (precio, stock, estado) y los de su ficha técnica. Se construye una vez por consulta a partir de la base y después se comparte sin riesgo entre los hilos del optimizador paralelo, porque nadie puede modificarlo. <code>CompatibilityRuleCode</code> identifica de forma estable las dieciséis reglas R1–R16 y <code>CompatibilitySeverity</code> clasifica cada hallazgo como compatible, advertencia o incompatible.</p>
+
+<p>Los eventos de integración son también registros inmutables con versión en el nombre del tipo (<code>order.placed.v1</code>, <code>order.status-changed.v1</code>, <code>stock.changed.v1</code>, <code>price.changed.v1</code>). Un cambio incompatible en su forma obliga a publicar un tipo <code>v2</code> en paralelo, de manera que los consumidores existentes —el agente vigía, el difusor de stock, los avisos al usuario y el publicador hacia RabbitMQ— no se rompen.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ComponentSnapshot {
+  &lt;&lt;record&gt;&gt;
+  +int ProductId
+  +string Title
+  +decimal Price
+  +int Stock
+  +bool IsActive
+  +ComponentType ComponentType
+  +string Brand
+  +string Model
+  +string? Socket
+  +string? MemoryType
+  +int? MemorySpeedMhz
+  +string? FormFactor
+  +string? SupportedFormFactors
+  +int? TdpWatts
+  +int? PowerWatts
+  +int? LengthMm
+  +int? HeightMm
+  +string? SupportedSockets
+  +int? MaxGpuLengthMm
+  +int? MaxCoolerHeightMm
+  +string? StorageInterface
+  +int? M2Slots
+}
+class CompatibilityRuleCode {
+  &lt;&lt;enumeration&gt;&gt;
+  R1 a R16
+}
+class CompatibilitySeverity {
+  &lt;&lt;enumeration&gt;&gt;
+  Compatible
+  Advertencia
+  Incompatible
+}
+class OrderPlacedV1 {
+  &lt;&lt;record&gt;&gt;
+  +int OrderId
+  +string OrderNumber
+  +int UserId
+  +decimal Total
+  +DateTime PlacedAtUtc
+  +IReadOnlyList~OrderLine~ Lines
+}
+class OrderStatusChangedV1 {
+  &lt;&lt;record&gt;&gt;
+  +int OrderId
+  +string OrderNumber
+  +int UserId
+  +OrderStatus From
+  +OrderStatus To
+  +DateTime ChangedAtUtc
+}
+class StockChangedV1 {
+  &lt;&lt;record&gt;&gt;
+  +IReadOnlyList~StockLevel~ Products
+  +string Reason
+}
+class PriceChangedV1 {
+  &lt;&lt;record&gt;&gt;
+  +int ProductId
+  +decimal OldPrice
+  +decimal NewPrice
+}
+class OutboxEnvelope {
+  &lt;&lt;record&gt;&gt;
+  +Guid Id
+  +string Type
+  +string Payload
+  +DateTime OccurredAtUtc
+}
+ComponentSnapshot --> ComponentType
+OutboxEnvelope ..> OrderPlacedV1 : Payload JSON
+OutboxEnvelope ..> OrderStatusChangedV1 : Payload JSON
+OutboxEnvelope ..> StockChangedV1 : Payload JSON
+OutboxEnvelope ..> PriceChangedV1 : Payload JSON
+</pre><figcaption>Objetos de valor: instantánea de componente, reglas y eventos de integración versionados</figcaption></figure>

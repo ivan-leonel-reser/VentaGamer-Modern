@@ -1,0 +1,135 @@
+<h2 class="no-num">G06.2 – Clases técnicas y de servicio</h2>
+
+<p>Además de las entidades, el sistema se apoya en un conjunto de clases técnicas que no representan conceptos del negocio sino mecanismos transversales: emisión y revalidación de credenciales, cálculo de permisos efectivos, sellado criptográfico de filas, protección contra falsificación de solicitudes del lado del servidor (SSRF) al hablar con Ollama, exclusión mutua sobre el carrito y propagación de eventos. Están en <code>VentaGamer.Infrastructure</code> porque dependen de bibliotecas concretas (System.IdentityModel, Entity Framework Core, SqlClient), y se inyectan en los servicios de aplicación a través del contenedor.</p>
+
+<h3 class="no-num">Seguridad y criptografía</h3>
+
+<p><code>JwtTokenService</code> firma con HMAC-SHA256 un token de acceso de treinta minutos que lleva el identificador, el nombre, el rol, el <code>security_stamp</code> y un claim <code>permission</code> por cada permiso efectivo. Esos permisos los calcula <code>RoleGraph</code>, que carga una sola vez el grafo de roles, recorre en anchura los ancestros y además resuelve las preguntas del panel de administración: si una nueva arista crearía un ciclo y qué roles otorgan un permiso dado (regla anti-escalada). <code>TokenSecurityValidator</code> se ejecuta en cada solicitud autenticada: compara el sello del token con el de la base y verifica que el usuario no esté bloqueado, con una caché de treinta segundos que se invalida explícitamente al bloquear o cambiar el rol de un usuario.</p>
+
+<p><code>RowIntegrityKeyRing</code> administra la clave HMAC de integridad de pedidos: exige al menos 32 bytes fuera de Development, admite claves anteriores para verificar sellos viejos durante una rotación y devuelve un <code>RowSealStatus</code> que distingue un sello válido, uno válido con clave anterior (candidato a re-sellado), uno ausente y uno adulterado. <code>OllamaUrlValidator</code> valida la URL del servidor de modelos que configura el administrador: solo esquemas HTTP/HTTPS, resolución DNS previa y rechazo de destinos de enlace local o de metadatos de nube; el <code>SocketsHttpHandler</code> resguardado vuelve a comprobar la dirección en el momento de conectar.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class JwtTokenService {
+  -JwtOptions _opts
+  +string SecurityStampClaim$
+  +Generate(userId, username, roleName, stamp, permissions) TokenAndExpiry
+}
+class TokenSecurityValidator {
+  +TimeSpan CacheWindow$
+  +CacheKey(userId)$ string
+  +Invalidate(cache, userId)$ void
+  +IsTokenStillValidAsync(userId, securityStamp) Task~bool~
+}
+class RoleGraph {
+  +LoadAsync(db)$ Task~RoleGraph~
+  +AncestorsAndSelf(roleId) IReadOnlySet~int~
+  +DescendantsAndSelf(roleId) IReadOnlySet~int~
+  +EffectivePermissions(roleId) IReadOnlySet~string~
+  +RolesGranting(permission, roleIds) IReadOnlySet~int~
+  +WouldCreateCycle(parentId, childId) bool
+  +With(roleId, permissions, parents) RoleGraph
+  +Without(roleId) RoleGraph
+}
+class RowIntegrityKeyRing {
+  +int MinKeyBytes$
+  +Current byte_array
+  +Previous IReadOnlyList~byte_array~
+  +bool UsingDevelopmentKey
+  +FromConfiguration(config, isDevelopment)$ RowIntegrityKeyRing
+  +Seal(payload) string
+  +Verify(payload, storedHex) RowSealStatus
+}
+class RowIntegrity {
+  &lt;&lt;static&gt;&gt;
+  +Compute(key, payload)$ string
+  +Verify(key, payload, storedHex)$ bool
+}
+class RowSealStatus {
+  &lt;&lt;enumeration&gt;&gt;
+  Valid
+  ValidWithPreviousKey
+  Missing
+  Tampered
+}
+class OllamaUrlValidator {
+  +TryValidate(rawUrl, uri, errorCode) bool
+  +DestinationIsSafeAsync(uri) Task~bool~
+  +CreateGuardedHandler()$ SocketsHttpHandler
+}
+class IPasswordHasher~AppUser~ {
+  &lt;&lt;interface&gt;&gt;
+  +HashPassword(user, password) string
+  +VerifyHashedPassword(user, hash, password) PasswordVerificationResult
+}
+RowIntegrityKeyRing ..> RowIntegrity : usa
+RowIntegrityKeyRing ..> RowSealStatus : devuelve
+TokenSecurityValidator ..> JwtTokenService : valida el claim security_stamp
+</pre><figcaption>Clases técnicas de seguridad: tokens, grafo de roles, integridad HMAC y validación de destino</figcaption></figure>
+
+<h3 class="no-num">Interceptores, concurrencia y propagación de eventos</h3>
+
+<p>Dos interceptores de Entity Framework Core se registran sobre el <code>AppDbContext</code>. <code>AuditSaveChangesInterceptor</code> captura, antes de guardar, las altas, modificaciones y bajas de las entidades auditadas (productos, roles, permisos, asignaciones de permisos, jerarquía de roles, usuarios, pedidos y configuración del sistema) y escribe la bitácora después de que el guardado tuvo éxito, de modo que el mensaje contiene el identificador real asignado por la base. <code>OutboxSignalInterceptor</code> detecta que se agregaron mensajes a la bandeja de salida y, recién cuando la transacción se confirma, despierta al despachador mediante <code>OutboxSignal</code>, un canal acotado que evita esperar al próximo ciclo de sondeo.</p>
+
+<p><code>CartLock</code> obtiene un bloqueo de aplicación de SQL Server (<code>sp_getapplock</code>) con alcance de transacción y clave por usuario, lo que serializa las operaciones concurrentes sobre el mismo carrito (dos pestañas, doble clic) sin bloquear a los demás usuarios. <code>OutboxDispatcher</code> es un <code>BackgroundService</code> que toma lotes de cincuenta mensajes, también bajo un bloqueo de aplicación para que una sola instancia despache, y entrega cada mensaje a los <code>IOutboxHandler</code> que declaran poder procesar su tipo.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class SaveChangesInterceptor {
+  &lt;&lt;abstract&gt;&gt;
+  +SavingChangesAsync(eventData, result) ValueTask
+  +SavedChangesAsync(eventData, result) ValueTask~int~
+  +SaveChangesFailedAsync(eventData) Task
+}
+class AuditSaveChangesInterceptor {
+  -IHttpContextAccessor _http
+  -HashSet~Type~ AuditedEntities$
+  +SavingChangesAsync(eventData, result) ValueTask
+  +SavedChangesAsync(eventData, result) ValueTask~int~
+  +SaveChangesFailedAsync(eventData) Task
+  -Describe(entry)$ string
+  -ChangedFields(entry)$ string
+  -Truncate(message)$ string
+}
+class OutboxSignalInterceptor {
+  +SavingChangesAsync(eventData, result) ValueTask
+  +SavedChangesAsync(eventData, result) ValueTask~int~
+  +TransactionCommittedAsync(transaction, eventData) Task
+  +TransactionRolledBackAsync(transaction, eventData) Task
+}
+class OutboxSignal {
+  -Channel~bool~ _channel
+  +Notify() void
+  +WaitAsync(timeout) Task
+}
+class OutboxDispatcher {
+  +int BatchSize$
+  -TimeSpan IdleInterval$
+  -OutboxSignal _signal
+  +ExecuteAsync(stoppingToken) Task
+  +DispatchOnceAsync() Task~int~
+  -TryLockAsync(db)$ Task~bool~
+  -ReleaseLockAsync(db)$ Task
+}
+class IOutboxHandler {
+  &lt;&lt;interface&gt;&gt;
+  +string Name
+  +CanHandle(type) bool
+  +HandleAsync(message) Task
+}
+class CartLock {
+  &lt;&lt;static&gt;&gt;
+  +TryAcquireAsync(db, userId, timeoutMs)$ Task~bool~
+}
+class AppDbContext {
+  +OnModelCreating(builder) void
+}
+SaveChangesInterceptor &lt;|-- AuditSaveChangesInterceptor
+SaveChangesInterceptor &lt;|-- OutboxSignalInterceptor
+AppDbContext o-- AuditSaveChangesInterceptor : registra
+AppDbContext o-- OutboxSignalInterceptor : registra
+OutboxSignalInterceptor --> OutboxSignal : Notify
+OutboxDispatcher --> OutboxSignal : WaitAsync
+OutboxDispatcher --> "1..*" IOutboxHandler : despacha a
+CartLock ..> AppDbContext : sp_getapplock
+</pre><figcaption>Clases técnicas transversales: interceptores de EF Core, bloqueo del carrito y despachador de la bandeja de salida</figcaption></figure>

@@ -1,0 +1,64 @@
+<h1 class="no-num">Mapa de la cursada</h1>
+
+<p>Este capítulo vincula cada unidad del programa de T1-23-41 Metodologías y Desarrollos Web con el lugar del proyecto donde se aplica. La intención es que cada concepto de la materia tenga una evidencia concreta y verificable en el código, en las pruebas o en esta carpeta.</p>
+
+<table>
+  <caption>Unidades de la materia y su aplicación en VentaGamer</caption>
+  <thead><tr><th style="width:17%">Unidad</th><th style="width:30%">Conceptos</th><th>Dónde está implementado</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>U1 – Metodologías de desarrollo web</td>
+      <td>OOHDM (diseño conceptual, navegacional, de interfaz abstracta e implementación); MIDAS y desarrollo dirigido por modelos (PIM, PSM, transformaciones); nodos, enlaces, estructuras de acceso y contextos navegacionales; usabilidad (MEELS) y accesibilidad.</td>
+      <td>Modelo conceptual en <code>VentaGamer.Domain</code> (G06.1) que se transforma en el modelo físico con las configuraciones Fluent API y las migraciones de EF Core (G07), análogo a la transformación de un PIM en un PSM. Modelo navegacional, declaración de accesibilidad y plan de evaluación MEELS en el capítulo “Modelo navegacional”. Componentes accesibles en <code>frontend/src/components/ui</code> y prueba <code>e2e/a11y.spec.ts</code> con axe. Diagramas de esta carpeta escritos como texto (Mermaid) y versionados con el código.</td>
+    </tr>
+    <tr>
+      <td>U2 – Metodologías ágiles</td>
+      <td>XP (TDD, refactorización, integración continua, entregas pequeñas, estándares de código, propiedad colectiva); Scrum (Product Owner, Scrum Master, Developers, backlog, criterios de aceptación, definición de terminado).</td>
+      <td>Roles de Scrum del equipo en G04. Desarrollo incremental en etapas 0 a 13 con commits chicos y autocontenidos (historial de revisión). Pruebas unitarias con Vitest y Testing Library (<code>*.test.ts</code>), e2e con Playwright, escenarios ejecutables del motor (<code>docs/validar_*.py</code>), integración con xUnit y Testcontainers. Revisión de código como práctica: la multiauditoría de la etapa 11 (<code>docs/auditoria-20260730/</code>) y su remediación.</td>
+    </tr>
+    <tr>
+      <td>U3 – Sistemas distribuidos</td>
+      <td>Cliente-servidor, middleware y <i>marshalling</i>; CORBA, IDL, <i>stub</i> y <i>skeleton</i>; SOA, servicios web SOAP y WSDL; REST.</td>
+      <td>Arquitectura cliente-servidor SPA más API REST versionada. Integración B2B para el rol Partner con SOAP (SoapCore, contrato WSDL) y gRPC, donde el archivo <code>.proto</code> cumple el papel del IDL y <code>Grpc.Tools</code> genera el <i>stub</i> del cliente y la base del servidor (A03). Mensajería asincrónica con outbox transaccional y RabbitMQ (AMQP). Comunicación en tiempo real con SignalR.</td>
+    </tr>
+    <tr>
+      <td>U4 – Patrones de diseño web y AJAX</td>
+      <td>MVC; AJAX y aplicaciones ricas; REST (sin estado, caché, interfaz uniforme, sistema en capas, hipermedia); JSON.</td>
+      <td>Controladores de ASP.NET Core como capa de control y DTO como vista del modelo. SPA en React que consume la API de forma asincrónica (TanStack Query). REST completo: recursos versionados en <code>/api/v1</code>, verbos con semántica precisa (incluido <code>PATCH</code> con merge-patch), caché con <code>ETag</code> y <code>If-None-Match</code>, concurrencia con <code>If-Match</code>, idempotencia del checkout, hipermedia en las transiciones del pedido, paginación con <code>Link</code> y errores ProblemDetails (G05 y A03).</td>
+    </tr>
+    <tr>
+      <td>U5 – Dispositivos móviles</td>
+      <td>Desarrollo multiplataforma; prueba en emuladores, simuladores y dispositivos reales.</td>
+      <td>PWA instalable (<code>display: standalone</code>) con service worker que sirve el catálogo sin conexión (<code>NetworkFirst</code>) y los recursos estáticos con <code>StaleWhileRevalidate</code>; interfaz responsiva. Las pruebas e2e corren en tres proyectos de Playwright: escritorio, Pixel 7 e iPhone 14 emulados; las capturas de esta carpeta se tomaron a 1440×900, 820×1180 y 390×844.</td>
+    </tr>
+    <tr>
+      <td>U6 – Agentes inteligentes</td>
+      <td>Agentes de software: autonomía, reactividad, proactividad, cooperación; clasificación de Nwana (de interfaz, colaborativos, de información, reactivos); modelo AEIOU de Demazeau; FIPA y comunicación entre agentes.</td>
+      <td>Agente vigía (<code>WatcherAgent</code>): agente reactivo que percibe el entorno por los eventos del outbox, mantiene memoria y actúa en nombre del usuario, documentado con el modelo AEIOU en su propio código. Asistente GG: agente de interfaz que usa herramientas del servidor con confirmación humana para escribir. Coordinación multiagente con el protocolo Contract Net y mensajes FIPA ACL en <code>Infrastructure/Agents</code>.</td>
+    </tr>
+    <tr>
+      <td>U7 – Programación paralela</td>
+      <td>Paralelismo frente a concurrencia, multihilo, condiciones de carrera, secciones críticas; aceleramiento y sus límites.</td>
+      <td>Optimizador exacto de armados (<code>BuildOptimizer</code>) con <code>Parallel.ForEach</code>, estado compartido mínimo (top-<i>k</i> con <code>lock</code> y umbral con <code>Volatile.Read</code>) y resultado determinista; mediciones con BenchmarkDotNet leídas con Amdahl, Karp–Flatt y Gustafson (<code>docs/rendimiento-paralelo.md</code>, RNF-04). Condiciones de carrera resueltas en el negocio: descuento de stock condicional, <code>sp_getapplock</code> por usuario en el checkout, contador atómico del bloqueo por intentos, <code>RowVersion</code> en pedidos. Prueba de carga de la API con k6 y con el cliente en C#.</td>
+    </tr>
+  </tbody>
+</table>
+
+<figure>
+<pre class="mermaid">flowchart LR
+    U1["U1 Metodologías web"] --> E1["Modelo navegacional OOHDM, MEELS, WCAG 2.2"]
+    U2["U2 Metodologías ágiles"] --> E2["Scrum, etapas y commits chicos, pruebas automatizadas"]
+    U3["U3 Sistemas distribuidos"] --> E3["REST, SOAP y gRPC B2B, outbox con RabbitMQ"]
+    U4["U4 Patrones web y AJAX"] --> E4["SPA React, ETag, If-Match, hipermedia, ProblemDetails"]
+    U5["U5 Dispositivos móviles"] --> E5["PWA instalable y e2e en Pixel 7 e iPhone 14"]
+    U6["U6 Agentes inteligentes"] --> E6["Agente vigía, asistente GG, Contract Net FIPA"]
+    U7["U7 Programación paralela"] --> E7["Optimizador en paralelo, Amdahl, control de carreras"]
+    E1 --> C["Carpeta técnica y código de VentaGamer"]
+    E2 --> C
+    E3 --> C
+    E4 --> C
+    E5 --> C
+    E6 --> C
+    E7 --> C</pre>
+<figcaption>Unidades de la cursada y su evidencia en el proyecto</figcaption>
+</figure>

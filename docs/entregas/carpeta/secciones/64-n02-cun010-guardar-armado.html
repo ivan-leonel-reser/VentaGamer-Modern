@@ -1,0 +1,239 @@
+<h2 class="no-num">N02.5 – CUN010 – Guardar un armado y pasarlo al carrito</h2>
+
+<h3 class="no-num">N02.5.1 – Especificación de caso de uso “CUN010 – Guardar un armado y pasarlo al carrito”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN010 – Guardar un armado y pasarlo al carrito</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente guarda con un nombre un armado de PC (propuesto por el armador, por la negociación o elegido paso a paso), lo vuelve a abrir más tarde con precios y compatibilidad recalculados al día, lo edita o lo borra y, cuando decide comprar, pasa todos sus componentes al carrito en un solo paso. El pasaje admite éxito parcial: lo que se puede agregar se agrega y lo que no, se informa con su motivo.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>—</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>wishlist.use</code> (policy de <code>SavedBuildsController</code>); para pasar el armado al carrito, además, <code>cart.use</code>. Los componentes del armado existen y están activos al momento de guardarlo.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Extiende a “CUN007 – Armar una PC por presupuesto” y a “CUN011 – Negociar el armado con agentes vendedores” (botón “Guardar armado” del resultado). Al pasar al carrito ejecuta “CUN002 – Gestionar el carrito” una vez por componente. Al abrir un armado incluye la verificación de “CUN008”.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>Con un armado en pantalla, el cliente presiona “Guardar armado” y escribe un nombre (por ejemplo, “Gamer 1200”).</li>
+<li>La SPA envía <code>POST /api/builds</code> con <code>{ name, items: [{ productId, quantity }] }</code>.</li>
+<li>El sistema valida el pedido (nombre de 1 a 80 caracteres, entre 1 y 40 ítems, de 1 a 10 unidades por componente) y que el usuario no tenga ya 30 armados.</li>
+<li>El sistema verifica que todos los productos existan y estén activos, crea el <code>SavedBuild</code> con sus <code>SavedBuildItem</code> y guarda.</li>
+<li>El sistema devuelve <code>201 Created</code> con el <code>SavedBuildDto</code>: ítems con precio actual y disponibilidad, total y el resultado de la verificación de compatibilidad.</li>
+<li>Más tarde, el cliente abre la pantalla de armados guardados: la SPA pide <code>GET /api/builds</code> y el sistema devuelve el resumen de cada uno (nombre, unidades, total al precio de hoy y fecha de actualización), del más reciente al más antiguo.</li>
+<li>El cliente abre un armado: con <code>GET /api/builds/{id}</code> el sistema recalcula precios, disponibilidad (activo y con stock suficiente) y vuelve a ejecutar <code>CompatibilityService.CheckAsync</code> sobre sus unidades.</li>
+<li>El cliente presiona “Pasar al carrito”: la SPA envía <code>POST /api/builds/{id}/add-to-cart</code>.</li>
+<li>Por cada componente, en orden de <code>ProductId</code>, el sistema llama a <code>CartService.AddItemAsync</code> (cada alta con su propio bloqueo y transacción) y anota el resultado.</li>
+<li>El sistema devuelve un <code>BuildToCartResult</code> con el carrito actualizado, los productos agregados y los que fallaron con su código y mensaje; la SPA muestra el resumen y lleva al carrito.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>7.1. Desde que se guardó, un componente subió de precio, se dio de baja o se quedó sin stock: el armado se muestra con el precio nuevo, el ítem marcado como no disponible y el veredicto de compatibilidad actualizado.</p>
+<p>7.2. El cliente edita el armado (renombra o cambia componentes): <code>PUT /api/builds/{id}</code> reemplaza el nombre y los ítems con las mismas validaciones.</p>
+<p>7.3. El cliente borra el armado: <code>DELETE /api/builds/{id}</code>, responde 204.</p>
+<p>9.1. Éxito parcial: algún componente no se puede agregar (sin stock suficiente, dado de baja, máximo por producto): ese ítem va a <code>Failed</code> con su código (<code>stock_insuficiente</code>, <code>producto_no_disponible</code>, <code>cantidad_maxima</code>) y el resto se agrega igual.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.1. Datos inválidos (sin nombre, sin componentes, más de 40 ítems o unidades fuera de rango): 400 en formato ProblemDetails.</p>
+<p>3.2. El usuario ya tiene 30 armados: 409 con el código <code>demasiados_armados</code>.</p>
+<p>4.1. Algún producto no existe o fue dado de baja: 400 con el código <code>productos_invalidos</code> y la lista de ids.</p>
+<p>4.2. El armado supera las 40 unidades en total (<code>SavedBuild.MaxUnits</code>): 400 con el código <code>armado_invalido</code>.</p>
+<p>7.4. El armado no existe o es de otro usuario: 404 con el código <code>armado_no_encontrado</code>.</p>
+<p>9.2. Un error de disponibilidad del servicio (<code>ServiceUnavailable</code>) no se trata como fallo parcial: corta el proceso y se informa como error.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El armado queda guardado a nombre del usuario con sus componentes y cantidades. Si se pasó al carrito, el carrito contiene los componentes que se pudieron agregar y el cliente sabe exactamente cuáles no y por qué; el armado guardado no cambia.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-35. Hasta 30 armados por usuario, de hasta 40 unidades cada uno y de 1 a 10 unidades por componente.</p>
+<p>RN-36. Un armado guardado no congela precios: al abrirlo se muestran el precio, la disponibilidad y la compatibilidad de hoy.</p>
+<p>RN-37. El pasaje al carrito es de éxito parcial: un componente que falla no impide agregar los demás.</p>
+<p>RN-38. Un usuario solo ve, edita, borra o compra sus propios armados.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Cada alta al carrito reutiliza el servicio del CUN002, con su bloqueo por usuario y sus validaciones, en lugar de duplicar la lógica.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.5.2 – Diagrama de secuencia “CUN010 – Guardar un armado y pasarlo al carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (armados guardados)
+    participant BC as SavedBuildsController
+    participant BS as SavedBuildService
+    participant CMP as CompatibilityService
+    participant CS as CartService
+    participant DB as AppDbContext / SQL Server
+
+    C-&gt;&gt;SPA: Presiona Guardar armado y escribe el nombre
+    SPA-&gt;&gt;BC: POST /api/builds con name e items
+    BC-&gt;&gt;BS: CreateAsync(userId, request, ct)
+    BS-&gt;&gt;DB: COUNT de SavedBuilds del usuario
+    alt Ya tiene 30 armados
+        BS--&gt;&gt;BC: TooManySavedBuildsException
+        BC--&gt;&gt;SPA: 409 demasiados_armados
+    else Hay lugar
+        BS-&gt;&gt;DB: ValidatedItemsAsync con productos activos
+        BS-&gt;&gt;DB: INSERT SavedBuilds y SavedBuildItems
+        BS-&gt;&gt;BS: GetAsync(userId, buildId, ct)
+        BS-&gt;&gt;CMP: CheckAsync(unidades, ct)
+        CMP--&gt;&gt;BS: BuildCheckResultDto
+        BS--&gt;&gt;BC: SavedBuildDto
+        BC--&gt;&gt;SPA: 201 Created
+    end
+    C-&gt;&gt;SPA: Abre la lista y presiona Pasar al carrito
+    SPA-&gt;&gt;BC: POST /api/builds/{id}/add-to-cart
+    BC-&gt;&gt;BS: AddToCartAsync(userId, id, ct)
+    BS-&gt;&gt;DB: SELECT SavedBuild con Items del usuario
+    loop Por cada componente en orden de ProductId
+        BS-&gt;&gt;CS: AddItemAsync(userId, AddItemRequest, ct)
+        alt Alta correcta
+            CS--&gt;&gt;BS: CartDto
+            BS-&gt;&gt;BS: Added.Add(productId)
+        else AppException de negocio
+            CS--&gt;&gt;BS: stock_insuficiente o producto_no_disponible
+            BS-&gt;&gt;BS: Failed.Add(productId, código, mensaje)
+        end
+    end
+    BS-&gt;&gt;CS: GetCurrentAsync(userId, ct)
+    BS--&gt;&gt;BC: BuildToCartResult
+    BC--&gt;&gt;SPA: 200 con Cart, Added y Failed
+    SPA--&gt;&gt;C: Resumen de lo agregado y de lo que faltó
+</pre>
+<figcaption>Diagrama de secuencia del CUN010 – Guardar un armado y pasarlo al carrito.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.3 – Diagrama de clases “CUN010 – Guardar un armado y pasarlo al carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class SavedBuildsController {
+        -ISavedBuildService _service
+        +List(CancellationToken ct) Task
+        +Get(int id, CancellationToken ct) Task~SavedBuildDto~
+        +Create(req, ct) Task~SavedBuildDto~
+        +Update(id, req, ct) Task~SavedBuildDto~
+        +Delete(int id, CancellationToken ct) Task~IActionResult~
+        +AddToCart(id, ct) Task~BuildToCartResult~
+    }
+    class SavedBuildService {
+        +int MaxBuildsPerUser = 30
+        -AppDbContext _db
+        -ICompatibilityService _compat
+        -ICartService _cart
+        +ListAsync(int userId, CancellationToken ct) Task
+        +GetAsync(userId, buildId, ct) Task~SavedBuildDto~
+        +CreateAsync(userId, request, ct) Task~SavedBuildDto~
+        +UpdateAsync(userId, buildId, request, ct) Task~SavedBuildDto~
+        +DeleteAsync(userId, buildId, ct) Task
+        +AddToCartAsync(userId, buildId, ct) Task~BuildToCartResult~
+        -ValidatedItemsAsync(request, ct) Task
+    }
+    class SavedBuild {
+        +int NameMaxLength = 80
+        +int MaxUnits = 40
+        +int UserId
+        +string Name
+        +IReadOnlyCollection~SavedBuildItem~ Items
+        +Rename(string name) void
+        +ReplaceItems(IEnumerable items) void
+    }
+    class SavedBuildItem {
+        +int Id
+        +int SavedBuildId
+        +int ProductId
+        +int Quantity
+    }
+    class Product {
+        +string Title
+        +decimal Price
+        +int Stock
+        +bool IsActive
+    }
+    class SaveBuildRequest {
+        +string Name
+        +List~SavedBuildItemRequest~ Items
+    }
+    class SavedBuildDto {
+        +int Id
+        +string Name
+        +IReadOnlyList~SavedBuildItemDto~ Items
+        +decimal Total
+        +BuildCheckResultDto Check
+    }
+    class BuildToCartResult {
+        +CartDto Cart
+        +IReadOnlyList~int~ Added
+        +IReadOnlyList~BuildToCartFailure~ Failed
+    }
+    class BuildToCartFailure {
+        +int ProductId
+        +string Error
+        +string Message
+    }
+    SavedBuildsController ..&gt; SavedBuildService : usa
+    SavedBuildService ..&gt; CompatibilityService : verifica
+    SavedBuildService ..&gt; CartService : agrega ítems
+    SavedBuildService ..&gt; SavedBuild : persiste
+    SavedBuild "1" *-- "1..*" SavedBuildItem : Items
+    SavedBuildItem "0..*" --&gt; "1" Product : Product
+    SavedBuildService ..&gt; SaveBuildRequest : recibe
+    SavedBuildService ..&gt; SavedBuildDto : devuelve
+    BuildToCartResult o-- BuildToCartFailure : Failed
+</pre>
+<figcaption>Diagrama de clases participantes del CUN010.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.4 – Diagrama de entidad-relación “CUN010 – Guardar un armado y pasarlo al carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o{ SavedBuilds : "guarda"
+    SavedBuilds ||--|{ SavedBuildItems : "contiene"
+    Products ||--o{ SavedBuildItems : "forma parte de"
+    Users ||--o| Carts : "tiene"
+    Carts ||--o{ CartItems : "contiene"
+    Products ||--o{ CartItems : "está en"
+    SavedBuilds {
+        int Id PK
+        int UserId FK
+        nvarchar Name
+        datetime2 CreatedAtUtc
+        datetime2 UpdatedAtUtc
+    }
+    SavedBuildItems {
+        int Id PK
+        int SavedBuildId FK "único con ProductId"
+        int ProductId FK
+        int Quantity
+    }
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    Carts {
+        int Id PK
+        int UserId FK, UK
+    }
+    CartItems {
+        int Id PK
+        int CartId FK
+        int ProductId FK
+        int Quantity
+    }
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN010. El índice <code>SavedBuilds(UserId, UpdatedAtUtc)</code> sirve al listado ordenado por fecha.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.5.5 – GUI (Guardar un armado y pasarlo al carrito)</h3>
+
+<figure><img src="capturas/builds-desktop.png" alt="Pantalla de armados guardados con la lista de armados, su total al precio de hoy y el botón Pasar al carrito"><figcaption>Armados guardados del cliente: cada armado con su nombre, unidades, total al precio de hoy y veredicto de compatibilidad, y el botón “Pasar al carrito” que informa qué componentes se agregaron y cuáles no.</figcaption></figure>

@@ -1,0 +1,98 @@
+<h1 class="no-num">A01 – Instalador y despliegue</h1>
+<p>VentaGamer se instala como un conjunto de contenedores orquestados con Docker Compose. El instalador es el script <code>levantar.sh</code>, que verifica las dependencias, genera los secretos, construye las imágenes, espera a que todos los servicios estén sanos y descarga el modelo del asistente IA. Del lado del usuario final, la aplicación web es además una PWA instalable en escritorio y en el celular.</p>
+
+<h2 class="no-num">A01.1 – Servicios de Docker Compose</h2>
+<table>
+  <caption>Servicios definidos en docker-compose.yml</caption>
+  <thead><tr><th>Servicio</th><th>Imagen o build</th><th>Puerto publicado</th><th>Volumen</th><th>Healthcheck</th></tr></thead>
+  <tbody>
+    <tr><td><code>sqlserver</code> (<code>ventagamer-sql</code>)</td><td><code>mcr.microsoft.com/mssql/server:2022-latest</code>, edición Developer</td><td><code>127.0.0.1:1434</code> → 1433</td><td><code>sqldata</code> en <code>/var/opt/mssql</code> (datos y respaldos)</td><td><code>sqlcmd … SELECT 1</code> cada 10 s, 10 reintentos, 30 s de gracia</td></tr>
+    <tr><td><code>ollama</code> (<code>ventagamer-ollama</code>)</td><td><code>ollama/ollama</code></td><td><code>127.0.0.1:11434</code></td><td><code>ollamadata</code> (modelos descargados)</td><td><code>ollama list</code> cada 10 s</td></tr>
+    <tr><td><code>rabbitmq</code> (<code>ventagamer-rabbitmq</code>)</td><td><code>rabbitmq:4.1-management</code>, perfil <code>messaging</code></td><td><code>127.0.0.1:15672</code> (consola de administración)</td><td><code>rabbitdata</code></td><td><code>rabbitmq-diagnostics -q ping</code></td></tr>
+    <tr><td><code>backend</code> (<code>ventagamer-api</code>)</td><td>build de <code>./backend</code></td><td><code>127.0.0.1:5050</code> → 8080</td><td>—</td><td>espera a <code>sqlserver</code> y <code>ollama</code> sanos (<code>service_healthy</code>)</td></tr>
+    <tr><td><code>frontend</code> (<code>ventagamer-web</code>)</td><td>build de <code>./frontend</code> (nginx)</td><td><code>8080</code> → 80</td><td>—</td><td>depende de <code>backend</code></td></tr>
+  </tbody>
+</table>
+<p>Solo el frontend se publica en todas las interfaces; la base de datos, Ollama, la API y la consola de RabbitMQ quedan atadas a <code>127.0.0.1</code>, de modo que desde la red únicamente se llega a nginx, que hace de proxy inverso. RabbitMQ pertenece al perfil <code>messaging</code>: no se levanta con un <code>docker compose up</code> común, sino con <code>docker compose --profile messaging up -d</code> y la variable <code>RABBITMQ_ENABLED=true</code>; sin él, los eventos se siguen entregando a los manejadores internos del outbox.</p>
+<p>La API corre en el contenedor como <code>Production</code>: no expone la interfaz de prueba de OpenAPI ni crea los usuarios de demostración, y toma toda su configuración de variables de entorno (<code>ConnectionStrings__Default</code>, <code>Jwt__*</code>, <code>Seed__AdminPassword</code>, <code>Maintenance__HmacKey</code>, <code>Cors__AllowedOrigins__0</code>, <code>AllowedHosts</code>, <code>Ollama__BaseUrl</code>, <code>Ollama__Model</code>, <code>Ollama__AllowedHosts__*</code>, <code>Security__EnforceHttps</code>, <code>RabbitMq__*</code>).</p>
+
+<h2 class="no-num">A01.2 – Variables de entorno (<code>.env.example</code>)</h2>
+<p>El archivo <code>.env.example</code> documenta las variables; se copia a <code>.env</code>, que está excluido del control de versiones. Las cuatro obligatorias no tienen valor por defecto: si falta alguna, Compose aborta con un mensaje que indica cómo generarla.</p>
+<table>
+  <caption>Variables de entorno de la instalación</caption>
+  <thead><tr><th>Variable</th><th>Obligatoria</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>MSSQL_SA_PASSWORD</code></td><td>Sí</td><td>Contraseña del usuario <code>sa</code> de SQL Server (mayúscula, minúscula, número y símbolo).</td></tr>
+    <tr><td><code>JWT_SIGNING_KEY</code></td><td>Sí</td><td>Clave HMAC-SHA256 de firma de los tokens JWT, de al menos 32 bytes.</td></tr>
+    <tr><td><code>SEED_ADMIN_PASSWORD</code></td><td>Sí</td><td>Contraseña inicial del usuario <code>admin</code>, que se cambia al primer ingreso.</td></tr>
+    <tr><td><code>MAINTENANCE_HMAC_KEY</code></td><td>Sí</td><td>Clave del sello de integridad de los pedidos (T06.6); al rotarla, la anterior pasa a <code>Maintenance__HmacPreviousKeys__0</code>.</td></tr>
+    <tr><td><code>FRONTEND_ORIGIN</code></td><td>No</td><td>Origen exacto habilitado en CORS (por defecto <code>http://localhost:8080</code>).</td></tr>
+    <tr><td><code>ALLOWED_HOSTS</code></td><td>No</td><td>Valores admitidos en el encabezado <code>Host</code>.</td></tr>
+    <tr><td><code>OLLAMA_ALLOWED_HOST</code>, <code>OLLAMA_MODEL</code></td><td>No</td><td>Lista blanca de hosts de Ollama (anti-SSRF) y modelo (por defecto <code>qwen2.5:3b</code>).</td></tr>
+    <tr><td><code>ENFORCE_HTTPS</code></td><td>No</td><td>Solo en <code>true</code> cuando nginx termina TLS.</td></tr>
+    <tr><td><code>RABBITMQ_PASSWORD</code>, <code>RABBITMQ_ENABLED</code></td><td>No</td><td>Credencial y activación de la publicación en RabbitMQ (perfil <code>messaging</code>).</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">A01.3 – El instalador <code>levantar.sh</code></h2>
+<ol>
+  <li>Verifica que Docker esté instalado; si el usuario no pertenece al grupo <code>docker</code>, usa <code>sudo</code> y recomienda ejecutar una vez <code>setup-docker.sh</code>.</li>
+  <li>Verifica que exista <code>openssl</code> y crea <code>.env</code> con permisos 600.</li>
+  <li>Genera al azar, solo si faltan, <code>MSSQL_SA_PASSWORD</code>, <code>JWT_SIGNING_KEY</code>, <code>SEED_ADMIN_PASSWORD</code>, <code>MAINTENANCE_HMAC_KEY</code> y <code>RABBITMQ_PASSWORD</code>: nunca usa valores fijos conocidos y, si <code>.env</code> ya existe, conserva lo que hay. Por eso volver a ejecutarlo actualiza la instalación sin perder datos ni invalidar los sellos.</li>
+  <li>Ejecuta <code>docker compose up -d --build --wait</code>, que construye las imágenes y espera a que los healthchecks den conforme.</li>
+  <li>Espera a que Ollama responda y descarga el modelo configurado si no está instalado (unos 2 GB la primera vez).</li>
+  <li>Informa las URL (frontend en <code>http://localhost:8080</code>, API y salud en <code>http://localhost:5050/api/health</code>), el usuario inicial <code>admin</code> con la contraseña guardada en <code>.env</code> y los comandos para ver los registros y detener los servicios.</li>
+</ol>
+
+<h2 class="no-num">A01.4 – Imágenes multi-stage</h2>
+<ul>
+  <li><strong>Backend</strong>: etapa de compilación sobre <code>dotnet/sdk:10.0</code> que copia primero la solución, <code>global.json</code>, <code>Directory.Build.props</code>, <code>Directory.Packages.props</code> (versiones centralizadas) y los <code>.csproj</code> para que la restauración de paquetes quede en caché, y luego publica en Release; etapa de ejecución sobre <code>dotnet/aspnet:10.0</code>, sin SDK, escuchando en el puerto 8080.</li>
+  <li><strong>Frontend</strong>: etapa de compilación sobre <code>node:20-alpine</code> con <code>npm ci</code> y <code>npm run build</code> (Vite); etapa de ejecución sobre <code>nginx:alpine</code> con el sitio estático, <code>nginx.conf</code> y el fragmento de encabezados de seguridad.</li>
+</ul>
+
+<h2 class="no-num">A01.5 – nginx: caché, proxy y encabezados</h2>
+<ul>
+  <li><strong>Caché</strong>: <code>index.html</code>, <code>sw.js</code> y <code>manifest.webmanifest</code> se sirven con <code>Cache-Control: no-cache</code>, para que una versión nueva se detecte enseguida; los recursos de <code>/assets/</code>, cuyo nombre lleva el hash del contenido, con <code>public, max-age=31536000, immutable</code>. Las rutas del enrutador del cliente caen en <code>index.html</code> (<code>try_files</code>).</li>
+  <li><strong>Proxy de la API</strong>: <code>/api/</code> se reenvía a <code>http://backend:8080/api/</code> con <code>X-Real-IP</code>, <code>X-Forwarded-For</code> y <code>X-Forwarded-Proto</code>; la API solo confía en <code>X-Forwarded-For</code> cuando viene de redes privadas, de modo que el límite de peticiones por IP no se puede evadir falseando el encabezado.</li>
+  <li><strong>Proxy de SignalR</strong>: <code>/hubs/</code> se reenvía con <code>Upgrade</code> y <code>Connection: upgrade</code> para WebSocket, sin buffer y con tiempos de lectura y escritura de una hora, para el chat en streaming (<code>/hubs/ai</code>) y el tiempo real de stock y avisos (<code>/hubs/live</code>).</li>
+  <li><strong>Encabezados de seguridad</strong>: <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, <code>Referrer-Policy: no-referrer</code>, <code>Permissions-Policy</code> que deshabilita geolocalización, micrófono, cámara, pagos y USB, y una <code>Content-Security-Policy</code> que limita los scripts y las fuentes al propio origen; <code>server_tokens off</code> oculta la versión de nginx.</li>
+</ul>
+
+<h2 class="no-num">A01.6 – Aplicación web progresiva instalable</h2>
+<p>El frontend se publica como PWA con <code>vite-plugin-pwa</code> (Workbox <code>generateSW</code>). El manifiesto declara el nombre “VentaGamer”, modo de visualización <code>standalone</code>, color de tema <code>#05060a</code>, íconos de 64, 192 y 512 píxeles (uno de ellos enmascarable para Android) y accesos directos a “Catálogo” y “Armá tu PC”. El service worker precarga el shell (HTML, JS, CSS, fuentes autoalojadas e íconos) y aplica estrategias de caché por tipo de recurso:</p>
+<table>
+  <caption>Estrategias de caché del service worker</caption>
+  <thead><tr><th>Recurso</th><th>Estrategia</th><th>Motivo</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /api/products*</code></td><td>NetworkFirst, 4 s de espera, 120 entradas, 24 h</td><td>Precio y stock frescos con red; sin red, el último catálogo visto.</td></tr>
+    <tr><td><code>/api/i18n/*</code></td><td>StaleWhileRevalidate, 7 días</td><td>Las traducciones cambian poco.</td></tr>
+    <tr><td>Fotos de producto</td><td>Caché con tope de entradas</td><td>Ahorro de datos en el celular.</td></tr>
+    <tr><td><code>/api/auth</code>, <code>/api/cart</code>, <code>/api/orders</code>, <code>/hubs</code></td><td>Siempre a la red</td><td>Nunca se cachean datos de sesión, carrito ni pedidos.</td></tr>
+  </tbody>
+</table>
+<p>El registro es de tipo <code>prompt</code>: cuando hay una versión nueva, la aplicación lo anuncia y espera a que el usuario acepte actualizar, en lugar de recargar en medio de una compra. Las rutas de la API, de los hubs y de la documentación OpenAPI están excluidas del fallback de navegación, para que nunca se respondan con el shell.</p>
+
+<h2 class="no-num">A01.7 – Diagrama de despliegue</h2>
+<figure><pre class="mermaid">flowchart LR
+  subgraph CLI ["Equipo del usuario"]
+    NAV["Navegador o PWA instalada"]
+    SW["Service worker con caché"]
+    NAV --- SW
+  end
+  subgraph HOST ["Servidor con Docker Compose"]
+    WEB["frontend: nginx en el puerto 8080"]
+    API["backend: API ASP.NET Core en 127.0.0.1:5050"]
+    SQL[("sqlserver: SQL Server 2022 en 127.0.0.1:1434")]
+    OLL["ollama: modelo qwen2.5 en 127.0.0.1:11434"]
+    RMQ["rabbitmq: perfil messaging"]
+    V1[("volumen sqldata: datos y backups")]
+    V2[("volumen ollamadata")]
+  end
+  NAV -- "HTTP, estáticos y PWA" --> WEB
+  WEB -- "proxy /api/" --> API
+  WEB -- "proxy /hubs/ con WebSocket" --> API
+  API -- "EF Core y TDS" --> SQL
+  API -- "HTTP a /api/chat" --> OLL
+  API -. "AMQP, exchange ventagamer.events" .-> RMQ
+  SQL --- V1
+  OLL --- V2</pre><figcaption>Diagrama de despliegue de VentaGamer con Docker Compose</figcaption></figure>

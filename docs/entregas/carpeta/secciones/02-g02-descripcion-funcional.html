@@ -1,0 +1,177 @@
+<h1 class="no-num">G02. Descripción funcional del producto y alcance</h1>
+
+<p>El producto se organiza en dos requisitos funcionales de negocio. El RFN1 cubre la operación comercial: desde que el visitante recorre el catálogo hasta que el pedido se entrega o se cancela. El RFN2 cubre lo que distingue a VentaGamer de una tienda genérica: la ayuda para elegir piezas que funcionen juntas, ya sea a mano, por presupuesto o conversando con el asistente. Ambos comparten el catálogo, el carrito y el sistema de permisos, y se especifican con la misma forma: identificador, límites, enunciado, criterio de verificación, trazabilidad y estado.</p>
+
+<h2 class="no-num">RFN1: Venta online</h2>
+
+<p>El sistema permite al cliente explorar el catálogo, armar un carrito persistido en el servidor, confirmar la compra y seguir el pedido hasta su entrega, y al administrador gestionar los productos y hacer avanzar los pedidos por su ciclo de vida.</p>
+
+<table>
+  <caption>Especificación del RFN1</caption>
+  <thead><tr><th style="width:24%">Atributo</th><th>Especificación</th></tr></thead>
+  <tbody>
+    <tr><td>Identificador</td><td>RFN1 (requisito funcional de negocio 1).</td></tr>
+    <tr><td>Límites</td><td>La compra se confirma sobre el carrito completo del usuario; no se admiten pedidos parciales ni la división de un pedido en envíos. El cobro no se integra con una pasarela: el paso a “pagado” lo registra un usuario con permiso <code>orders.manage</code> una vez acreditado el pago por el canal correspondiente. No se contemplan cupones, cuotas, cálculo de envío ni facturación fiscal. Los precios se expresan en dólares estadounidenses.</td></tr>
+    <tr><td>Enunciado</td><td>El sistema debe permitir al cliente comprar los productos de su carrito sin vender más unidades que las disponibles ni duplicar un pedido ante un reintento, y debe permitir seguir cada pedido por un ciclo de vida con transiciones controladas, de modo que cancelar devuelva el stock y ningún cambio de estado pise a otro concurrente.</td></tr>
+    <tr><td>Criterio de verificación</td><td>Se verifica ejecutando el ciclo completo: agregar productos, confirmar con una <code>Idempotency-Key</code> y repetir la misma solicitud (debe devolver el mismo pedido con <code>Idempotent-Replayed: true</code>), intentar comprar más unidades que el stock (debe rechazarse con 409), avanzar el pedido a pagado, enviado y entregado con <code>If-Match</code>, y cancelar otro pedido verificando la devolución del stock. La prueba e2e <code>checkout.spec.ts</code> cubre el flujo desde la interfaz y la prueba de carga verifica el GET condicional.</td></tr>
+    <tr><td>Trazabilidad</td><td>Se descompone en el proceso de negocio PN1 y en los casos de uso de negocio CUN001 a CUN006, que se especifican en el apartado N0.2 del RFN1. Endpoints: <code>/api/v1/products</code>, <code>/api/v1/cart</code>, <code>/api/v1/orders</code>.</td></tr>
+    <tr><td>Estado</td><td>Implementado.</td></tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">PN1: Descomposición funcional</h3>
+
+<ul>
+  <li>El visitante recorre el <b>catálogo</b> sin necesidad de cuenta: lo filtra por tipo de componente, lo busca por texto con espera de tipeo (<i>debounce</i>) y lo pagina; cada producto muestra título, categoría, precio, stock y, si es un componente de PC, su ficha técnica (<code>ProductSpec</code>: socket, tipo de memoria, factor de forma, longitudes, consumo). El listado responde con <code>ETag</code> y admite <code>If-None-Match</code>, de modo que una consulta repetida se resuelve con un 304 sin cuerpo.</li>
+  <li>Para comprar, el visitante <b>inicia sesión o se registra</b>. El registro público crea siempre una cuenta con rol <i>User</i>; las altas con otro rol solo las hace un administrador.</li>
+  <li>El cliente <b>agrega productos al carrito</b> (Producto, Cantidad). El servidor valida que el producto esté activo y que la cantidad pedida no supere el stock; el carrito se guarda en la base y sobrevive al cierre del navegador. El cliente puede cambiar cantidades (<code>PATCH</code> con <code>application/merge-patch+json</code>), quitar ítems o vaciarlo. Si el carrito contiene componentes de PC, el panel “Completá tu build” sugiere lo que falta con piezas compatibles.</li>
+  <li>El cliente <b>confirma la compra</b>. El frontend genera una clave de idempotencia por intento y la reutiliza si el usuario reintenta; el servidor toma un bloqueo por usuario, descuenta el stock de cada línea con una actualización condicional (<code>WHERE Stock &gt;= cantidad</code>), crea el pedido con el precio de cada línea congelado, lo sella con HMAC, vacía el carrito, registra la bitácora y deja en el outbox los eventos <code>order.placed.v1</code> y <code>stock.changed.v1</code>, todo en una sola transacción. El pedido nace en estado <b>Placed</b> (Número de pedido, Fecha, Total, Ítems).</li>
+  <li>El cliente <b>consulta sus pedidos</b> paginados (con navegación <code>Link</code> según RFC 8288 y total en <code>X-Total-Count</code>), abre el detalle con su historial de estados y <b>descarga el comprobante en PDF</b>. Mientras el pedido siga en <i>Placed</i> puede cancelarlo.</li>
+  <li>El administrador <b>gestiona el pedido</b>: lo marca como pagado cuando se acredita el cobro, como enviado al despacharlo y como entregado al recibirlo el cliente, o lo cancela. Cada cambio llega con el ETag leído (<code>If-Match</code>), queda en el historial del pedido con el usuario, la fecha y una nota opcional, vuelve a sellar el pedido y genera el evento <code>order.status-changed.v1</code>, que el cliente recibe como aviso en tiempo real.</li>
+</ul>
+
+<figure>
+<pre class="mermaid">flowchart TD
+    A(["Visitante en el catálogo"]) --> B["Explorar, filtrar y buscar productos"]
+    B --> E["Agregar al carrito: requiere sesión y valida el stock"]
+    E --> G["Confirmar compra con Idempotency-Key"]
+    G --> H{"Resultado del checkout"}
+    H -- "clave ya usada" --> I["Devolver el pedido existente"]
+    H -- "stock insuficiente" --> K["409 con los productos faltantes"]
+    K --> E
+    H -- "correcto" --> L["Pedido Placed: stock descontado, sello HMAC, carrito vacío y eventos en el outbox"]
+    I --> M["Consultar el pedido y descargar el PDF"]
+    L --> M
+    M --> N["Administrador: Paid, Shipped, Delivered o Cancelled"]
+    N --> O(["Aviso en tiempo real al cliente"])</pre>
+<figcaption>Descomposición funcional del PN1 – Venta online</figcaption>
+</figure>
+
+<h3 class="no-num">Estados del pedido y reglas de negocio</h3>
+
+<p>Un pedido atraviesa un ciclo de vida explícito modelado en la propia entidad <code>Order</code>: la tabla de transiciones es privada y la única forma de cambiar el estado es <code>TransitionTo</code>, que rechaza lo que no está permitido. El estado se persiste como texto y viaja como texto en el JSON, y cada transición agrega una fila a <code>OrderStatusChanges</code>. La respuesta del detalle incluye, en <code>links</code>, solo las transiciones que el usuario actual puede ejecutar (hipermedia), de modo que la interfaz no necesita duplicar las reglas.</p>
+
+<figure>
+<pre class="mermaid">stateDiagram-v2
+    [*] --> Placed : checkout confirmado y stock descontado
+    Placed --> Paid : administrador registra el cobro
+    Placed --> Cancelled : cliente o administrador cancela
+    Paid --> Shipped : administrador despacha
+    Paid --> Cancelled : administrador cancela
+    Shipped --> Delivered : administrador confirma la entrega
+    Delivered --> [*]
+    Cancelled --> [*]
+    note right of Cancelled
+        Devuelve el stock de cada línea
+        y emite stock.changed.v1
+    end note</pre>
+<figcaption>Máquina de estados del pedido</figcaption>
+</figure>
+
+<table>
+  <caption>Estados del pedido</caption>
+  <thead><tr><th>Estado</th><th>Cuándo se ingresa</th><th>¿Stock comprometido?</th><th>Transiciones admitidas</th><th>Quién puede</th></tr></thead>
+  <tbody>
+    <tr><td>Placed</td><td>Al confirmar la compra.</td><td>Sí</td><td>Paid, Cancelled</td><td>Paid: <code>orders.manage</code>. Cancelled: el dueño del pedido o <code>orders.manage</code>.</td></tr>
+    <tr><td>Paid</td><td>Al acreditarse el cobro.</td><td>Sí</td><td>Shipped, Cancelled</td><td><code>orders.manage</code></td></tr>
+    <tr><td>Shipped</td><td>Al despachar el paquete.</td><td>Sí</td><td>Delivered</td><td><code>orders.manage</code></td></tr>
+    <tr><td>Delivered</td><td>Al confirmarse la entrega.</td><td>Sí (venta cerrada)</td><td>Ninguna (estado final)</td><td>—</td></tr>
+    <tr><td>Cancelled</td><td>Al cancelar desde Placed o Paid.</td><td>No: se devuelve</td><td>Ninguna (estado final)</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><b>RN-01 – Sin sobreventa:</b> el descuento de stock es una actualización condicional por producto, en orden de identificador para que dos compras concurrentes tomen los bloqueos en el mismo orden; si alguna línea no se puede descontar, la transacción entera se revierte y el error lista los productos faltantes.</li>
+  <li><b>RN-02 – Idempotencia:</b> la misma <code>Idempotency-Key</code> del mismo usuario devuelve el mismo pedido (respuesta con <code>Idempotent-Replayed: true</code>); la clave tiene un índice único por usuario. Un segundo checkout simultáneo del mismo usuario recibe 409 al instante gracias a <code>sp_getapplock</code>.</li>
+  <li><b>RN-03 – Productos dados de baja:</b> un producto inactivo (baja lógica) no se puede comprar aunque siga en un carrito; el checkout lo informa por nombre.</li>
+  <li><b>RN-04 – Precio congelado:</b> cada línea del pedido guarda el título y el precio unitario del momento de la compra; un cambio posterior de precio no altera pedidos existentes.</li>
+  <li><b>RN-05 – Transiciones válidas:</b> solo se admiten las transiciones de la tabla; cualquier otra responde 409 con el código <code>transicion_invalida</code>.</li>
+  <li><b>RN-06 – Autorización por transición:</b> sin <code>orders.manage</code> solo se puede cancelar un pedido propio en estado Placed; el pedido de otro usuario responde 404 para no revelar su existencia.</li>
+  <li><b>RN-07 – Concurrencia optimista:</b> el ETag del pedido es su <code>RowVersion</code>; un <code>PATCH</code> con <code>If-Match</code> que no coincide responde 412, y si dos cambios se cruzan entre la lectura y la escritura, el segundo recibe 409.</li>
+  <li><b>RN-08 – Devolución de stock:</b> cancelar devuelve las unidades de cada línea, incluso de productos dados de baja (el stock es físico), y lo asienta en la bitácora.</li>
+  <li><b>RN-09 – Integridad:</b> antes de cambiar de estado se verifica el sello HMAC del pedido; si no coincide, la operación se rechaza para no “lavar” una adulteración volviendo a sellarla.</li>
+</ul>
+
+<h2 class="no-num">RFN2: Armado de PC compatible y asistencia inteligente</h2>
+
+<p>El sistema ayuda al cliente a elegir componentes que funcionen juntos: le filtra las opciones según lo que ya eligió, le propone una PC completa para un presupuesto y un caso de uso, verifica un armado existente y responde consultas en lenguaje natural mediante un asistente que usa el mismo motor.</p>
+
+<table>
+  <caption>Especificación del RFN2</caption>
+  <thead><tr><th style="width:24%">Atributo</th><th>Especificación</th></tr></thead>
+  <tbody>
+    <tr><td>Identificador</td><td>RFN2 (requisito funcional de negocio 2).</td></tr>
+    <tr><td>Límites</td><td>La compatibilidad se evalúa sobre los ocho tipos de componente con ficha técnica (CPU, placa madre, RAM, GPU, almacenamiento, fuente, gabinete y cooler) y las reglas R1 a R16; no se evalúan BIOS, ventilación del gabinete ni compatibilidad de software. El asistente no ejecuta escrituras por su cuenta: toda acción que modifique datos (agregar al carrito) la propone y la confirma el usuario. El asistente requiere un servidor Ollama accesible; si no lo está, el resto de la tienda funciona igual.</td></tr>
+    <tr><td>Enunciado</td><td>El sistema debe ofrecer al cliente, en cada paso del armado, solo componentes compatibles con todo lo ya elegido, debe proponer armados completos dentro de un presupuesto según el caso de uso, debe advertir los márgenes justos y debe permitir consultar todo ello en lenguaje natural sin que el asistente decida la compatibilidad por fuera del motor.</td></tr>
+    <tr><td>Criterio de verificación</td><td>Se verifica con los escenarios ejecutables <code>docs/validar_compat.py</code> y <code>docs/validar_acumulativo.py</code> (por ejemplo: un i5-13600KF con RAM DDR5 debe dejar exactamente las placas LGA1700 DDR5) y con el endpoint <code>POST /api/compatibility/optimize</code>, que devuelve la utilidad del armado greedy y la del óptimo con la misma función objetivo; para 1.200 USD en edición, el óptimo mejora al greedy en un 35,5 %.</td></tr>
+    <tr><td>Trazabilidad</td><td>Se descompone en el proceso de negocio PN2 y en los casos de uso de negocio CUN007 a CUN011, que se especifican en el apartado N0.2 del RFN2. Endpoints: <code>/api/v1/compatibility/*</code>, <code>/api/v1/ai/*</code>, hub <code>/hubs/ai</code>, <code>/api/v1/wishlist</code> y armados guardados.</td></tr>
+    <tr><td>Estado</td><td>Implementado.</td></tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">PN2: Descomposición funcional</h3>
+
+<ul>
+  <li>El cliente abre el <b>armador de PC</b> (<code>/build</code>) y elige un modo. En el modo <b>paso a paso</b>, para cada tipo de componente el sistema le muestra solo los candidatos compatibles con todo lo elegido hasta el momento (<code>GET /api/compatibility/candidates</code>); cada candidato indica por qué encaja y, si el margen es justo, lo advierte (“entra por 2 mm”).</li>
+  <li>En el modo <b>por presupuesto</b>, el cliente indica el monto, el caso de uso (gaming 1080p, gaming 1440p, gaming 4K, oficina, streaming o edición) y lo que ya tiene. El sistema reparte el presupuesto según el perfil del caso de uso y arma la PC con el planificador greedy (<code>BuildPlanner</code>), que decide componente por componente y repara si algo no entra; si no alcanza para todo, devuelve un éxito parcial con lo que pudo elegir y el motivo.</li>
+  <li>Si el cliente pide <b>optimizar</b>, el optimizador exacto (<code>BuildOptimizer</code>, ramificación y poda en paralelo) recorre las combinaciones compatibles, poda las que no pueden ganar y devuelve las <i>k</i> mejores, junto con la utilidad del greedy para comparar. Está limitado a 10 pedidos por minuto por IP y a dos ejecuciones simultáneas.</li>
+  <li>Como alternativa al planificador, el cliente puede pedir que el armado se <b>negocie entre agentes</b> (<code>POST /api/compatibility/negotiate</code>): un agente comprador, que actúa en nombre del usuario con su presupuesto y caso de uso, licita cada tipo de componente con el protocolo Contract Net de FIPA entre agentes vendedores, uno por marca, que ofertan solo lo compatible de su propio stock; el comprador adjudica la mejor propuesta y el resultado incluye la transcripción completa de los mensajes ACL.</li>
+  <li>El cliente puede <b>verificar</b> un armado existente (<code>POST /api/compatibility/check</code>): el motor informa conflictos (incompatibilidades) y advertencias, incluso entre piezas ya presentes en el carrito.</li>
+  <li>El cliente puede <b>guardar el armado</b>, agregarlo entero al carrito, o poner productos en su <b>lista de deseos</b> con reglas de aviso (baja de precio, vuelta de stock, precio objetivo). El <b>agente vigía</b> reacciona a los eventos <code>price.changed.v1</code> y <code>stock.changed.v1</code> y le deja un aviso que explica por qué salió.</li>
+  <li>En cualquier momento el cliente puede <b>conversar con GG</b>, el asistente. El orquestador envía el mensaje al modelo de Ollama junto con las herramientas disponibles para el rol del usuario; el modelo decide qué herramienta llamar (<code>armar_pc</code>, <code>verificar_compatibilidad</code>, <code>buscar_compatibles</code>, <code>explicar_componente</code>, <code>buscar_productos</code>, <code>consultar_stock</code>, entre otras), el servidor la ejecuta contra el mismo motor y la respuesta se transmite por SignalR a medida que se genera.</li>
+  <li>Si el asistente sugiere agregar productos al carrito, la herramienta <code>proponer_agregar_al_carrito</code> no escribe: crea una <b>acción pendiente</b> con vencimiento de 10 minutos, y la interfaz le muestra al usuario un botón para confirmarla o rechazarla. Solo la confirmación humana ejecuta la escritura.</li>
+</ul>
+
+<figure>
+<pre class="mermaid">flowchart TD
+    A(["Cliente en el armador o en el chat"]) --> B{"¿Cómo quiere armar?"}
+    B -- "Paso a paso" --> C["Candidatos compatibles por tipo según el perfil acumulado R1 a R16"]
+    B -- "Por presupuesto" --> G["BuildPlanner greedy con reparación según el caso de uso"]
+    B -- "Conversando" --> K["GG: Ollama elige herramientas que usan el mismo motor"]
+    G -- "optimizar" --> I2["BuildOptimizer: ramificación y poda en paralelo, top k"]
+    C --> J["Armado con total, sobrante y advertencias"]
+    G --> J
+    I2 --> J
+    K -- "consulta" --> N["Respuesta en streaming por SignalR"]
+    K -- "escritura" --> O["Acción pendiente: el usuario confirma o rechaza en 10 minutos"]
+    O -- "confirma" --> R
+    J --> R["Guardar el armado, agregarlo al carrito o vigilar en la lista de deseos"]
+    R --> S(["Agente vigía: avisos de baja de precio y vuelta de stock"])</pre>
+<figcaption>Descomposición funcional del PN2 – Armado de PC compatible y asistencia inteligente</figcaption>
+</figure>
+
+<h3 class="no-num">Reglas de compatibilidad y reglas de negocio</h3>
+
+<p>El motor no compara pares aislados: <code>CompatibilityProfile</code> acumula las restricciones de todas las piezas elegidas y las aplica con un AND lógico a cada candidato. Las reglas se clasifican en <b>incompatibles</b> (la pieza no se ofrece) y <b>advertencias</b> (se ofrece con un aviso).</p>
+
+<table>
+  <caption>Reglas de compatibilidad del motor</caption>
+  <thead><tr><th>Regla</th><th>Condición</th><th>Severidad</th></tr></thead>
+  <tbody>
+    <tr><td>R1</td><td>Socket del CPU igual al de la placa madre.</td><td>Incompatible</td></tr>
+    <tr><td>R2</td><td>Tipo de memoria de la RAM igual al de la placa.</td><td>Incompatible</td></tr>
+    <tr><td>R3</td><td>Tipo de memoria de la RAM admitido por el CPU (pertenencia: un Intel LGA1700 admite DDR4 y DDR5).</td><td>Incompatible</td></tr>
+    <tr><td>R4</td><td>Módulos de RAM no superan las ranuras de la placa (con cantidades).</td><td>Incompatible</td></tr>
+    <tr><td>R5</td><td>Capacidad total de RAM no supera el máximo de la placa.</td><td>Incompatible</td></tr>
+    <tr><td>R6</td><td>Factor de forma de la placa admitido por el gabinete.</td><td>Incompatible</td></tr>
+    <tr><td>R7</td><td>Longitud de la GPU no supera el máximo del gabinete (bidireccional).</td><td>Incompatible</td></tr>
+    <tr><td>R8</td><td>Altura del cooler no supera el máximo del gabinete.</td><td>Incompatible</td></tr>
+    <tr><td>R9</td><td>Socket del CPU admitido por el cooler (bidireccional).</td><td>Incompatible</td></tr>
+    <tr><td>R10</td><td>Capacidad térmica del cooler mayor o igual al TDP del CPU.</td><td>Advertencia</td></tr>
+    <tr><td>R11</td><td>Potencia de la fuente mayor o igual a 1,25 veces el consumo estimado (CPU + GPU + 75 W).</td><td>Advertencia entre 1,0 y 1,25 veces; incompatible por debajo</td></tr>
+    <tr><td>R12</td><td>Un disco NVMe requiere ranuras M.2 libres en la placa.</td><td>Incompatible</td></tr>
+    <tr><td>R13</td><td>RAM más rápida que lo que admite la placa.</td><td>Advertencia (“va a funcionar a X MHz”)</td></tr>
+    <tr><td>R14</td><td>CPU sin gráficos integrados y armado sin GPU.</td><td>Advertencia</td></tr>
+    <tr><td>R15</td><td>CPU que requiere cooler y armado sin cooler.</td><td>Advertencia</td></tr>
+    <tr><td>R16</td><td>Holgura dimensional menor a 15 mm o fuente con menos de 80 W de margen.</td><td>Advertencia</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><b>RN-10 – Acumulación:</b> con un CPU LGA1700 y una RAM DDR5 elegidos, solo se ofrecen placas que cumplan las dos condiciones a la vez.</li>
+  <li><b>RN-11 – Bidireccionalidad:</b> una GPU elegida impone un piso a la longitud admitida por el gabinete y un cooler elegido restringe los CPU ofrecidos; no solo al revés.</li>
+  <li><b>RN-12 – Unicidad por PC:</b> CPU, placa, GPU, fuente, gabinete y cooler son uno por armado; RAM y almacenamiento admiten cantidades, con un tope de 40 unidades por armado.</li>
+  <li><b>RN-13 – Fuente única de verdad:</b> las herramientas del asistente envuelven el mismo motor; el asistente no razona la compatibilidad por su cuenta.</li>
+  <li><b>RN-14 – Confirmación humana:</b> ninguna herramienta del asistente escribe datos; las propuestas vencen a los 10 minutos y se registran con su estado (pendiente, confirmada, rechazada, vencida o fallida).</li>
+  <li><b>RN-15 – Avisos sin duplicados:</b> el agente vigía compara cada evento con su memoria (último precio visto, si estaba sin stock) y guarda el identificador del evento, de modo que reprocesar un evento no repite el aviso.</li>
+</ul>

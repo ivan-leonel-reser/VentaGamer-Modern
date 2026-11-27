@@ -1,0 +1,31 @@
+<h1>Introducción</h1>
+
+<p>Este trabajo práctico describe cómo desarrollamos <b>VentaGamer</b>, una tienda web de componentes y periféricos para gamers, aplicando una metodología ágil y prácticas de Programación Extrema (XP), y cómo resolvimos tres aspectos técnicos que pide la consigna: interacción asincrónica (AJAX), diseño adaptable (<i>responsive</i>) y accesibilidad.</p>
+
+<p>VentaGamer nació como un proyecto académico en ASP.NET WebForms. Lo modernizamos por etapas hasta llegar a la versión actual:</p>
+<ul>
+  <li><b>Backend</b> en .NET 10 con Clean Architecture (Domain, Application, Infrastructure, Api), EF Core sobre SQL Server 2022, autenticación JWT con <i>refresh token</i> rotativo, errores uniformes con ProblemDetails (RFC 9457) y tiempo real con SignalR.</li>
+  <li><b>Frontend</b> como aplicación de una sola página (SPA) en React 19 + TypeScript, Vite, Tailwind CSS, TanStack Query para el estado del servidor y React Router 7. Es instalable como PWA y está traducida a español, inglés y portugués.</li>
+  <li><b>Funcionalidades de negocio</b>: catálogo con búsqueda y filtros, carrito persistido, checkout transaccional e idempotente, pedidos con ciclo de vida y comprobante PDF, un <b>armador de PC</b> con motor de compatibilidad (socket, tipo de memoria, largo de GPU, potencia de la fuente) y el <b>asistente GG</b>, un chat con IA (modelo local vía Ollama) que usa ese mismo motor como herramientas.</li>
+  <li><b>Administración</b>: roles y permisos con jerarquía, bitácora automática, backups con verificación de integridad HMAC-SHA256 y gestión de pedidos.</li>
+</ul>
+
+<figure class="chica">
+  <img src="capturas/catalogo-desktop.png" alt="Catálogo de VentaGamer en una pantalla de escritorio, con buscador, filtros por tipo de componente y grilla de productos">
+  <figcaption>Catálogo de VentaGamer en escritorio (1440×900).</figcaption>
+</figure>
+
+<h2>Equipo</h2>
+<table>
+  <caption>Integrantes y responsabilidades principales</caption>
+  <thead><tr><th>Integrante</th><th>Rol Scrum</th><th>Foco como developer</th></tr></thead>
+  <tbody>
+    <tr><td>Iván Leonel Reser</td><td>Product Owner + Developer</td><td>Backend, infraestructura, seguridad, integración de IA</td></tr>
+    <tr><td>Franco Fazzari</td><td>Scrum Master + Developer</td><td>Frontend, UX y accesibilidad, QA (pruebas unitarias y e2e)</td></tr>
+  </tbody>
+</table>
+
+<h2>Cómo leer este documento</h2>
+<p>La sección 2 responde el punto 1 de la consigna (metodología, organización del tiempo, roles, ceremonias, artefactos y seguimiento). La sección 3 responde el punto 2 (prácticas XP y su integración con Scrum). Las secciones 4, 5 y 6 responden el punto 3 (AJAX, responsive y accesibilidad) con extractos reales del código y capturas de la aplicación. La sección 7 es la reflexión grupal (punto 4). Cerramos con la relación con los contenidos de la cursada y un anexo para levantar el proyecto.</p>
+
+<aside class="nota"><p>Todos los extractos de código, nombres de archivo, hashes de commit y fechas provienen del repositorio del proyecto (rama <code>etapa13-mdw</code>). Las capturas se tomaron el 27/11/2026 sobre la aplicación corriendo localmente contra la API real.</p></aside>

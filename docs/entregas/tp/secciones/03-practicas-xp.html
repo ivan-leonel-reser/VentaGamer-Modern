@@ -1,0 +1,83 @@
+<h1>Prácticas de Programación Extrema (XP)</h1>
+<p>Scrum nos dice <i>cómo organizar</i> el trabajo; XP nos dice <i>cómo construirlo</i> con calidad. Estas son las prácticas que aplicamos de forma concreta en VentaGamer.</p>
+
+<h2>Integración continua</h2>
+<p>Cada push y cada pull request dispara un pipeline en <b>GitHub Actions</b> que integra y verifica el sistema completo:</p>
+<ul>
+  <li><b>Backend</b>: <code>dotnet build</code> con los analizadores como parte de la compilación y <code>dotnet test</code> (pruebas unitarias y de integración).</li>
+  <li><b>Frontend</b>: <code>npm run lint</code> (ESLint), chequeo de tipos y build de producción (<code>tsc -b &amp;&amp; vite build</code>), <code>npm test</code> (Vitest) y <code>npm run test:e2e</code> (Playwright con axe sobre el build de producción).</li>
+  <li><b>Seguridad</b>: análisis estático con <b>CodeQL</b> y actualizaciones automáticas de dependencias con <b>Dependabot</b>, que abre PRs que también pasan por la CI.</li>
+</ul>
+<p>La regla es simple: lo que está en la rama principal siempre compila y pasa las pruebas. Si la CI se pone en rojo, arreglarla tiene prioridad sobre cualquier tarjeta nueva.</p>
+
+<h2>Pruebas automatizadas</h2>
+<table>
+  <caption>Batería de pruebas automatizadas</caption>
+  <thead><tr><th style="width:32mm">Capa</th><th style="width:42mm">Herramientas</th><th>Qué cubre</th></tr></thead>
+  <tbody>
+    <tr><td>Backend unitarias</td><td>xUnit</td><td><b>145 tests</b> (todos en verde, ~1,5 s): escenarios del motor de compatibilidad portados de <code>validar_acumulativo.py</code>, armado por presupuesto para cada caso de uso, determinismo del optimizador paralelo, protocolo FIPA Contract Net, máquina de estados del pedido, lista de deseos, outbox y lectura de argumentos de las tools del asistente.</td></tr>
+    <tr><td>Backend integración</td><td>xUnit + Testcontainers (SQL Server real en un contenedor)</td><td><b>13 tests</b> (en verde, ~15 s) contra un SQL Server real levantado por Testcontainers: tres checkouts concurrentes dan un solo pedido, <code>Idempotency-Key</code> repetida devuelve el mismo pedido, <code>If-Match</code> viejo da 412, seis altas concurrentes al carrito suman 6, doble confirmación de una propuesta de la IA da 200 + 409 y los endpoints protegidos responden 401 sin token.</td></tr>
+    <tr><td>Frontend unitarias</td><td>Vitest + Testing Library</td><td><b>81 tests</b>: formateo de precios y fechas, mapeo de errores ProblemDetails, refresco silencioso de sesión, clave de idempotencia del checkout, accesibilidad del modal (trampa de foco y Esc), i18n, lógica del optimizador (ley de Amdahl) y del diálogo FIPA.</td></tr>
+    <tr><td>Frontend e2e</td><td>Playwright + <code>@axe-core/playwright</code></td><td><b>45 pruebas e2e</b> (15 escenarios: compra, lista de deseos, armados, optimizador, propuestas del asistente y accesibilidad) ejecutadas en <b>3 dispositivos</b>: escritorio Chrome, Pixel 7 y iPhone 14. El backend se simula con <code>page.route</code> para que sean deterministas.</td></tr>
+  </tbody>
+</table>
+<p>El motor de compatibilidad tiene además una <b>especificación ejecutable</b> (<code>docs/validar_acumulativo.py</code>): escenarios que cualquier cambio en las reglas tiene que seguir cumpliendo.</p>
+
+<h2>Refactorización</h2>
+<p>Refactorizamos de forma continua, siempre con pruebas que respalden el cambio. Ejemplos reales del historial:</p>
+<ul>
+  <li><b>Armador de PC dividido en componentes</b> (<code>e8495da</code>): <code>BuildPage.tsx</code> tenía casi 800 líneas con los dos modos mezclados. Se separó en <code>BudgetMode</code>, <code>StepMode</code>, <code>BuildItemRow</code>, <code>RuleList</code>, un componente <code>Tabs</code> accesible y <code>buildParams.ts</code> (estado en la URL). El commit borra 752 líneas y la página queda como orquestadora.</li>
+  <li><b><code>ToBuildResult</code> compartido</b> (<code>bfde325</code>): el armado greedy, el optimizador exacto y la negociación entre agentes arman su respuesta con el mismo método, así los tres se evalúan con las mismas reglas finales y son comparables.</li>
+  <li><b><code>BuildPlanner</code> como lógica pura</b> (<code>fc051ad</code>): el planificador trabaja sobre <i>snapshots</i> en memoria y no toca la base, lo que lo hace testeable de forma unitaria y reutilizable por el optimizador paralelo.</li>
+  <li><b><code>ToolArgs</code></b> (<code>fc051ad</code>): la lectura defensiva de argumentos que manda el modelo de lenguaje (números como texto, un string donde va un array) se extrajo a una clase única en lugar de repetirse en cada herramienta.</li>
+</ul>
+<pre><code>/// Lectura defensiva de los argumentos que manda el LLM. Los modelos chicos a veces
+/// mandan un string donde el schema pide un array, o numeros como texto: se acepta igual
+/// en vez de fallar la tool y hacerle perder un round al bot.
+internal static class ToolArgs
+{
+    public static IReadOnlyList&lt;string&gt; StringArray(JsonElement args, string name) { … }
+}</code></pre>
+
+<h2>Programación en pareja</h2>
+<p>No programamos todo en pareja: lo reservamos para lo <b>crítico</b>, donde un error cuesta caro y dos cabezas encuentran casos borde que una sola no ve. Usamos el esquema <b>driver / navigator</b> (uno escribe, el otro revisa en vivo y piensa el próximo paso) con rotación cada 25–30 minutos:</p>
+<ul>
+  <li><b>Checkout concurrente</b>: descuento de stock condicional (<code>WHERE Stock &gt;= cantidad</code>) dentro de la transacción, bloqueo por usuario con <code>sp_getapplock</code> para que no haya dos checkouts simultáneos del mismo carrito, y la clave de idempotencia.</li>
+  <li><b>Motor de compatibilidad</b>: las tres invariantes (acumulativo, bidireccional, CPU con memoria dual que no fija el tipo) se discutieron y escribieron en pareja, con los escenarios de la especificación ejecutable delante.</li>
+</ul>
+<p>El resto del trabajo se hace individual, con revisión del par en el pull request.</p>
+
+<h2>Estándares de código</h2>
+<ul>
+  <li><code>.editorconfig</code> en la raíz: UTF-8, fin de línea LF, sangría de 4 espacios en C# y de 2 en TypeScript/CSS/HTML.</li>
+  <li><b>Analizadores de .NET</b> en modo <code>Recommended</code> con <code>EnforceCodeStyleInBuild</code> y las advertencias de nulabilidad tratadas como errores (<code>backend/Directory.Build.props</code>).</li>
+  <li><b>ESLint</b> con las reglas de React Hooks y <b>TypeScript estricto</b> (<code>strict</code>, <code>noUnusedLocals</code>, <code>noUnusedParameters</code>).</li>
+  <li>Convención de commits <code>etapa{N}({ámbito}): descripción</code> y patrones compartidos documentados (entidades con <code>private set</code>, servicios con interfaz en Application, errores con códigos estables).</li>
+</ul>
+
+<h2>Entregas pequeñas, diseño simple y propiedad colectiva</h2>
+<ul>
+  <li><b>Entregas pequeñas</b>: commits chicos y con un solo propósito (101 en el historial), agrupados en etapas que siempre dejan la aplicación funcionando. La etapa 13 se integró en 37 commits separados por ámbito (<code>api</code>, <code>infra</code>, <code>front</code>, <code>ai</code>…).</li>
+  <li><b>Diseño simple</b>: lo mínimo que resuelve la historia. Por ejemplo, el stock sin sobreventa se resolvió con un UPDATE condicional y no con un sistema de reservas; RabbitMQ es opcional (perfil <code>messaging</code>) porque el outbox local alcanza para el caso normal.</li>
+  <li><b>Propiedad colectiva del código</b>: cualquiera de los dos puede tocar cualquier parte. Las pruebas y la CI son la red de seguridad que lo hace posible, y la revisión cruzada de PR hace que ambos conozcan todo el código.</li>
+  <li><b>Cliente in situ</b>: el docente cumple el rol de cliente en cada revisión, y el Product Owner lo representa entre revisiones, disponible para aclarar criterios de aceptación en el momento.</li>
+  <li><b>Juego de planificación</b>: el cliente (representado por el Product Owner) decide el <i>qué</i> y la prioridad; los developers estiman el <i>cuánto</i> en puntos. Lo que no entra en el sprint vuelve al backlog.</li>
+</ul>
+
+<h2>Integración de XP con Scrum</h2>
+<table>
+  <caption>Práctica XP y el evento o artefacto de Scrum donde se integra</caption>
+  <thead><tr><th style="width:40mm">Práctica XP</th><th style="width:40mm">Evento / artefacto Scrum</th><th>Cómo se integran</th></tr></thead>
+  <tbody>
+    <tr><td>Juego de planificación</td><td>Sprint Planning, Product Backlog</td><td>Las historias del backlog se estiman en puntos y el PO prioriza qué entra en el sprint.</td></tr>
+    <tr><td>Cliente in situ</td><td>Sprint Review, Product Owner</td><td>El docente valida el incremento; el PO lo representa durante el sprint.</td></tr>
+    <tr><td>Entregas pequeñas</td><td>Incremento</td><td>Cada sprint deja un incremento integrado y demostrable; dentro del sprint, commits chicos.</td></tr>
+    <tr><td>Integración continua</td><td>Definition of Done, Incremento</td><td>"CI en verde" es condición de Hecho: garantiza que el incremento siempre esté integrado.</td></tr>
+    <tr><td>Pruebas automatizadas</td><td>Definition of Done, criterios de aceptación</td><td>Los Dado/Cuando/Entonces se traducen en pruebas e2e o de integración.</td></tr>
+    <tr><td>Refactorización</td><td>Sprint Backlog, Retrospectiva</td><td>La deuda detectada en la retro entra como tarea del siguiente sprint.</td></tr>
+    <tr><td>Programación en pareja</td><td>Sprint Backlog</td><td>Las tareas críticas se marcan en el tablero como "en pareja" al planificar.</td></tr>
+    <tr><td>Estándares de código</td><td>Definition of Done</td><td>Analizadores, ESLint y tipos estrictos se verifican en la CI.</td></tr>
+    <tr><td>Propiedad colectiva</td><td>Revisión del PR (Daily asincrónica)</td><td>La revisión cruzada distribuye el conocimiento; el tablero muestra quién toca qué.</td></tr>
+    <tr><td>Diseño simple</td><td>Refinamiento del backlog</td><td>Al partir historias se busca la solución mínima que cumple los criterios.</td></tr>
+  </tbody>
+</table>
