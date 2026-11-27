@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Api.Http;
@@ -26,8 +27,8 @@ public class ProductsController : ControllerBase
     public async Task<IActionResult> GetPaginated(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 16,
-        [FromQuery] string? search = null,
-        [FromQuery] string? category = null,
+        [FromQuery, StringLength(100)] string? search = null,
+        [FromQuery, StringLength(50)] string? category = null,
         CancellationToken ct = default)
     {
         var result = await _service.GetPaginatedAsync(page, pageSize, search, category, ct);
@@ -73,7 +74,7 @@ public class ProductsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetCompatibleWith(
         int id,
-        [FromQuery] string type,
+        [FromQuery, StringLength(30)] string type,
         [FromQuery] decimal? maxPrice = null,
         [FromQuery] int take = 60,
         CancellationToken ct = default)

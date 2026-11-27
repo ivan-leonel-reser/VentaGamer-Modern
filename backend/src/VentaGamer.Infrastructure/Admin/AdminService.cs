@@ -68,12 +68,28 @@ public class AdminService : IAdminService
             .ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<UserListItemDto>> GetUsersAsync(CancellationToken ct = default)
+    public const int MaxUsersPageSize = 200;
+
+    /// <summary>A10: paginado y con busqueda (antes traia la tabla entera).</summary>
+    public async Task<UserPage> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default)
     {
-        return await _db.Users.AsNoTracking()
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, MaxUsersPageSize);
+
+        var query = _db.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(u => u.Username.Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
             .OrderBy(u => u.Username)
+            .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(u => new UserListItemDto(u.Id, u.Username, u.Role.Name, u.IsBlocked, u.Language.Code, u.CreatedAtUtc))
             .ToListAsync(ct);
+        return new UserPage(items, page, pageSize, total);
     }
 
     // ===================================================================== roles
@@ -233,7 +249,15 @@ public class AdminService : IAdminService
         user.ChangePassword(_hasher.HashPassword(user, req.Password));
 
         _db.Users.Add(user);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
+        {
+            // A9: dos altas simultaneas con el mismo nombre pasaban el AnyAsync y la segunda daba 500.
+            throw new UsernameTakenException(req.Username);
+        }
 
         return new UserListItemDto(user.Id, user.Username, role.Name, user.IsBlocked, lang.Code, user.CreatedAtUtc);
     }

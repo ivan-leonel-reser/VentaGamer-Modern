@@ -25,8 +25,8 @@ public class BuscarProductosTool : IAiTool
 
     public async Task<AiToolResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
-        var query = args.TryGetProperty("query", out var q) ? q.GetString() : null;
-        var category = args.TryGetProperty("categoria", out var c) ? c.GetString() : null;
+        var query = ToolArgs.String(args, "query");
+        var category = ToolArgs.String(args, "categoria");
 
         var qbase = _db.Products.AsNoTracking().Where(p => p.IsActive);
         if (!string.IsNullOrWhiteSpace(query)) qbase = qbase.Where(p => p.Title.Contains(query));

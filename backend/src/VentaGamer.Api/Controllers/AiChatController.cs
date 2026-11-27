@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using VentaGamer.Api.Auth;
 using VentaGamer.Application.Common;
 using Microsoft.AspNetCore.Authorization;
@@ -64,7 +65,7 @@ public class AiChatController : ControllerBase
     // ======== Config admin (igual al panel SuperAdmin de InventarioApp) ========
 
     public record AiConfigDto(string BaseUrl, string Model, bool Available, IReadOnlyList<string>? AvailableModels);
-    public record UpdateAiConfigRequest(string? BaseUrl, string? Model);
+    public record UpdateAiConfigRequest([StringLength(300)] string? BaseUrl, [StringLength(100)] string? Model);
 
     [HttpGet("config")]
     [Authorize(Policy = "ai.manage")]
@@ -94,6 +95,8 @@ public class AiChatController : ControllerBase
             // contra la allowlist es lo que evita redirigir el trafico de IA a un tercero (A-5).
             if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
                 throw new RequestValidationException(UrlErrorMessage(errorCode, urlValidator), errorCode);
+            if (!await urlValidator.DestinationIsSafeAsync(uri!, ct))
+                throw new RequestValidationException(UrlErrorMessage("destino_no_permitido", urlValidator), "destino_no_permitido");
 
             await settings.SetAsync(SettingKeys.AiBaseUrl, uri!.AbsoluteUri.TrimEnd('/'),
                 "URL base donde corre Ollama (debe estar en Ollama:AllowedHosts)", ct);
@@ -119,8 +122,11 @@ public class AiChatController : ControllerBase
         if (!urlValidator.TryValidate(req.BaseUrl, out var uri, out var errorCode))
             throw new RequestValidationException(UrlErrorMessage(errorCode, urlValidator), errorCode);
 
-        var http = httpFactory.CreateClient();
-        http.Timeout = TimeSpan.FromSeconds(5);
+        if (!await urlValidator.DestinationIsSafeAsync(uri!, ct))
+            throw new RequestValidationException(UrlErrorMessage("destino_no_permitido", urlValidator), "destino_no_permitido");
+
+        // Cliente con la guarda anti-SSRF (antes: CreateClient() por defecto, que seguia redirecciones).
+        var http = httpFactory.CreateClient(OllamaUrlValidator.TestClientName);
 
         try
         {

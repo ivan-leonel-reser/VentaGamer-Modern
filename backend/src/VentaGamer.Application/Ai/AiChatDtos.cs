@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace VentaGamer.Application.Ai;
 
 public record AiConversationSummaryDto(int Id, string Title, DateTime UpdatedAtUtc, int MessageCount);
@@ -10,4 +11,6 @@ public record AiMessageDto(
     DateTime CreatedAtUtc
 );
 
-public record SendMessageRequest(int? ConversationId, string Text);
+public record SendMessageRequest(
+    int? ConversationId,
+    [Required(ErrorMessage = "Escribi un mensaje"), StringLength(2000, ErrorMessage = "El mensaje admite hasta 2000 caracteres")] string Text);

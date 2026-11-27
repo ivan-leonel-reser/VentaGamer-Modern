@@ -36,10 +36,17 @@ public class MaintenanceService : IMaintenanceService
         _keys = keys;
     }
 
+    /// <summary>Un BACKUP de una base mediana tarda mas que los 30 s por defecto de ADO.NET.</summary>
+    internal static readonly TimeSpan BackupCommandTimeout = TimeSpan.FromMinutes(10);
+
     public async Task<BackupResult> CreateBackupAsync(CancellationToken ct = default)
     {
         var dir = _backupDir.TrimEnd('/');
-        var fileName = $"{SanitizeFileNamePart(_databaseName)}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.bak";
+        // A10: con precision de segundos, dos backups en el mismo segundo compartian nombre y el
+        // segundo (WITH INIT) pisaba al primero. Milisegundos + sufijo aleatorio.
+        var startedAtUtc = DateTime.UtcNow;
+        var fileName = string.Create(CultureInfo.InvariantCulture,
+            $"{SanitizeFileNamePart(_databaseName)}_{startedAtUtc:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid().ToString("N")[..6]}.bak");
         var filePath = $"{dir}/{fileName}";
 
         // Asegurar que el dir existe
@@ -47,27 +54,35 @@ public class MaintenanceService : IMaintenanceService
             "EXEC master.dbo.xp_create_subdir @directory",
             new object[] { new SqlParameter("@directory", dir) }, ct);
 
-        // El nombre de BD no se puede parametrizar en BACKUP DATABASE: va escapado con corchetes
-        // (QuoteName) y ademas proviene de configuracion del servidor, no de input del usuario.
+        var previousTimeout = _db.Database.GetCommandTimeout();
+        _db.Database.SetCommandTimeout(BackupCommandTimeout);
+        try
+        {
+            // El nombre de BD no se puede parametrizar en BACKUP DATABASE: va escapado con corchetes
+            // (QuoteName) y ademas proviene de configuracion del servidor, no de input del usuario.
 #pragma warning disable EF1002 // identificador escapado a mano; el resto va parametrizado
-        await _db.Database.ExecuteSqlRawAsync(
-            $"BACKUP DATABASE {QuoteName(_databaseName)} TO DISK = @file WITH FORMAT, INIT, COMPRESSION, NAME = @name",
-            new object[]
-            {
-                new SqlParameter("@file", filePath),
-                new SqlParameter("@name", fileName)
-            }, ct);
+            await _db.Database.ExecuteSqlRawAsync(
+                $"BACKUP DATABASE {QuoteName(_databaseName)} TO DISK = @file WITH FORMAT, INIT, COMPRESSION, NAME = @name",
+                new object[]
+                {
+                    new SqlParameter("@file", filePath),
+                    new SqlParameter("@name", fileName)
+                }, ct);
 #pragma warning restore EF1002
+        }
+        finally
+        {
+            _db.Database.SetCommandTimeout(previousTimeout);
+        }
 
-        // A2: SqlQuery<T> escalar compone el SQL como subquery y exige que la columna se llame [Value]
-        // (EF genera SELECT TOP(1) [t].[Value] FROM (...) AS [t] -> "Invalid column name 'Value'").
-        // Ademas backup_size es numeric(20,0): sin CAST a bigint revienta con InvalidCastException.
+        // A10: el tamaño se busca por el NAME de ESTE backup (antes: el ultimo de la base, que con
+        // dos backups simultaneos podia ser el otro). backup_size es numeric(20,0): CAST a bigint.
         var dbName = _databaseName;
         var sizeBytes = await _db.Database
             .SqlQuery<long>($@"
                 SELECT TOP 1 ISNULL(CAST(backup_size AS bigint), 0) AS [Value]
                 FROM msdb.dbo.backupset
-                WHERE database_name = {dbName}
+                WHERE database_name = {dbName} AND name = {fileName}
                 ORDER BY backup_finish_date DESC")
             .FirstOrDefaultAsync(ct);
 
@@ -84,7 +99,10 @@ public class MaintenanceService : IMaintenanceService
             SELECT TOP 50
                 bmf.physical_device_name AS FilePath,
                 ISNULL(CAST(bs.backup_size AS bigint), 0) AS SizeBytes,
-                bs.backup_finish_date AS CreatedAtUtc
+                -- A10: backup_finish_date es hora LOCAL del servidor SQL; time_zone es su offset
+                -- respecto de UTC en intervalos de 15 min (127 = desconocido).
+                CASE WHEN bs.time_zone = 127 THEN bs.backup_finish_date
+                     ELSE DATEADD(MINUTE, -15 * bs.time_zone, bs.backup_finish_date) END AS CreatedAtUtc
             FROM msdb.dbo.backupset bs
             INNER JOIN msdb.dbo.backupmediafamily bmf ON bs.media_set_id = bmf.media_set_id
             WHERE bs.database_name = {dbName} AND bs.backup_finish_date IS NOT NULL

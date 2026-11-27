@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Application.Audit;
@@ -14,8 +15,8 @@ public class AuditController : ControllerBase
 
     [HttpGet]
     public async Task<IActionResult> Search(
-        [FromQuery] string? username,
-        [FromQuery] string? module,
+        [FromQuery, StringLength(40)] string? username,
+        [FromQuery, StringLength(50)] string? module,
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
         [FromQuery] int page = 1,

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using VentaGamer.Application.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +26,7 @@ public class CompatibilityController : ControllerBase
     public async Task<IActionResult> GetRecommendations(
         [FromQuery] int productId,
         [FromQuery] decimal? budget = null,
-        [FromQuery] string? cart = null,
+        [FromQuery, StringLength(400)] string? cart = null,
         CancellationToken ct = default)
     {
         if (productId <= 0) throw new RequestValidationException("Falta el parametro productId");
@@ -71,8 +72,8 @@ public class CompatibilityController : ControllerBase
     /// </summary>
     [HttpGet("candidates")]
     public async Task<IActionResult> GetCandidates(
-        [FromQuery] string type,
-        [FromQuery] string? context = null,
+        [FromQuery, StringLength(30)] string type,
+        [FromQuery, StringLength(400)] string? context = null,
         [FromQuery] decimal? maxPrice = null,
         [FromQuery] int take = 60,
         CancellationToken ct = default)

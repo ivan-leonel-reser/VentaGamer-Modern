@@ -15,7 +15,7 @@ public interface IAdminService
     Task<RoleDto> UpdateRoleAsync(int roleId, UpdateRoleRequest request, AdminRequester requester, CancellationToken ct = default);
     Task DeleteRoleAsync(int roleId, AdminRequester requester, CancellationToken ct = default);
 
-    Task<IReadOnlyList<UserListItemDto>> GetUsersAsync(CancellationToken ct = default);
+    Task<UserPage> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default);
     Task<UserListItemDto> CreateUserAsync(CreateUserRequest request, AdminRequester requester, CancellationToken ct = default);
     Task SetUserBlockedAsync(int userId, bool isBlocked, AdminRequester requester, CancellationToken ct = default);
     Task ChangeUserRoleAsync(int userId, int roleId, AdminRequester requester, CancellationToken ct = default);
@@ -54,6 +54,8 @@ public class SelfModificationNotAllowedException : AppException
     public SelfModificationNotAllowedException()
         : base("auto_modificacion", ProblemKind.Forbidden, "No podes modificar tu propia cuenta ni tu propio rol desde el panel de administracion") { }
 }
+
+public record UserPage(IReadOnlyList<UserListItemDto> Items, int Page, int PageSize, int TotalItems);
 
 public class RoleHasUsersException : AppException
 {

@@ -25,7 +25,7 @@ public class TopProductosTool : IAiTool
 
     public async Task<AiToolResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
-        var top = args.TryGetProperty("top", out var t) && t.TryGetInt32(out var tn) ? Math.Clamp(tn, 1, 50) : 10;
+        var top = ToolArgs.Int(args, "top") is { } tn ? Math.Clamp(tn, 1, 50) : 10;
 
         var ranking = await _db.OrderItems.AsNoTracking()
             .GroupBy(oi => new { oi.ProductId, oi.ProductTitle })

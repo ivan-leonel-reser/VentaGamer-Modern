@@ -159,6 +159,7 @@ public record BuildResultDto(
 
 public record CheckBuildRequest(
     [Required(ErrorMessage = "Hay que mandar al menos un producto")]
+    [MaxLength(40, ErrorMessage = "Un armado puede tener hasta 40 unidades")]
     int[] ProductIds
 );
 
@@ -169,6 +170,7 @@ public record BuildRequest(
     [StringLength(20, ErrorMessage = "El caso de uso no puede superar 20 caracteres")]
     string? UseCase,
 
+    [MaxLength(40, ErrorMessage = "Hasta 40 componentes propios")]
     int[]? OwnedProductIds,
 
     [StringLength(40, ErrorMessage = "La marca no puede superar 40 caracteres")]

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VentaGamer.Api.Auth;
@@ -48,7 +49,21 @@ public class AdminController : ControllerBase
 
     [HttpGet("users")]
     [Authorize(Policy = "users.register")]
-    public async Task<ActionResult<IReadOnlyList<UserListItemDto>>> GetUsers(CancellationToken ct) => Ok(await _service.GetUsersAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<UserListItemDto>>> GetUsers(
+        [FromQuery, StringLength(50)] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 100, CancellationToken ct = default)
+    {
+        var result = await _service.GetUsersAsync(search, page, pageSize, ct);
+        // Mismo contrato que los listados de pedidos: array en el cuerpo, total y navegacion en headers.
+        Response.Headers["X-Total-Count"] = result.TotalItems.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var last = Math.Max(1, (int)Math.Ceiling(result.TotalItems / (double)result.PageSize));
+        var q = string.IsNullOrWhiteSpace(search) ? "" : $"&search={Uri.EscapeDataString(search)}";
+        string Link(int p, string rel) => $"</api/admin/users?page={p}&pageSize={result.PageSize}{q}>; rel=\"{rel}\"";
+        var links = new List<string> { Link(1, "first"), Link(last, "last") };
+        if (result.Page > 1) links.Add(Link(result.Page - 1, "prev"));
+        if (result.Page < last) links.Add(Link(result.Page + 1, "next"));
+        Response.Headers.Link = string.Join(", ", links);
+        return Ok(result.Items);
+    }
 
     /// <summary>
     /// Alta de usuario con rol. Es el reemplazo del <c>roleName</c> que antes aceptaba el

@@ -108,9 +108,13 @@ public static class DependencyInjection
         var ollamaOpts = configuration.GetSection(OllamaOptions.SectionName).Get<OllamaOptions>() ?? new OllamaOptions();
         // Sin BaseAddress fijo: la URL se resuelve dinamicamente desde SystemSettings en cada request.
         services.AddHttpClient<OllamaClient>(c =>
-        {
-            c.Timeout = TimeSpan.FromSeconds(ollamaOpts.TimeoutSeconds);
-        });
+            {
+                c.Timeout = TimeSpan.FromSeconds(ollamaOpts.TimeoutSeconds);
+            })
+            .ConfigurePrimaryHttpMessageHandler(OllamaUrlValidator.CreateGuardedHandler);
+        // Para el "probar conexion" del panel: misma guarda (sin redirecciones, IP al conectar).
+        services.AddHttpClient(OllamaUrlValidator.TestClientName, c => c.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(OllamaUrlValidator.CreateGuardedHandler);
         services.AddScoped<IAiTool, BuscarProductosTool>();
         services.AddScoped<IAiTool, ConsultarStockTool>();
         services.AddScoped<IAiTool, ListarCategoriasTool>();

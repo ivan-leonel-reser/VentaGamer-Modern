@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -60,7 +61,7 @@ public partial class OrdersController : ControllerBase
     [HttpGet]
     [Authorize(Policy = "orders.read.all")]
     public async Task<ActionResult<IReadOnlyList<OrderDto>>> GetAll(
-        [FromQuery] string? username, [FromQuery] OrderStatus? status,
+        [FromQuery, StringLength(40)] string? username, [FromQuery] OrderStatus? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default)
     {
         var result = await _service.GetAllOrdersAsync(Requester(), username, status, page, pageSize, ct);

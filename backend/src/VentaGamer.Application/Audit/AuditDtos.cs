@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace VentaGamer.Application.Audit;
 
 public record AuditLogDto(
@@ -10,8 +11,8 @@ public record AuditLogDto(
 );
 
 public record AuditFilterRequest(
-    string? Username,
-    string? Module,
+    [StringLength(40)] string? Username,
+    [StringLength(50)] string? Module,
     DateTime? From,
     DateTime? To,
     int Page = 1,

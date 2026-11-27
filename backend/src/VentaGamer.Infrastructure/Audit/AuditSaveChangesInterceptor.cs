@@ -9,6 +9,9 @@ namespace VentaGamer.Infrastructure.Audit;
 
 public class AuditSaveChangesInterceptor : SaveChangesInterceptor
 {
+    /// <summary>Altas pendientes de auditar por contexto: su Id real recien existe despues del INSERT.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbContext, List<(EntityEntry Entry, int? UserId)>> PendingCreates = new();
+
     private readonly IHttpContextAccessor _http;
 
     public AuditSaveChangesInterceptor(IHttpContextAccessor http) => _http = http;
@@ -35,23 +38,46 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         foreach (var entry in entries)
         {
-            var module = entry.Entity.GetType().Name;
-            var message = entry.State switch
+            if (entry.State == EntityState.Added)
             {
-                EntityState.Added => $"CREATE {Describe(entry)}",
-                EntityState.Modified => $"UPDATE {Describe(entry)} fields={ChangedFields(entry)}",
-                EntityState.Deleted => $"DELETE {Describe(entry)}",
-                _ => "?"
-            };
+                // A10: antes se registraba el Id temporal de EF (un negativo). Se audita despues
+                // del INSERT, cuando la clave ya es la real (ver SavedChangesAsync).
+                PendingCreates.GetOrCreateValue(eventData.Context).Add((entry, userId));
+                continue;
+            }
 
-            // Truncar a 500 char (limite de la columna)
-            if (message.Length > 500) message = message[..500];
-
-            eventData.Context.Set<AuditLog>().Add(new AuditLog(module, message, userId));
+            var message = entry.State == EntityState.Modified
+                ? $"UPDATE {Describe(entry)} fields={ChangedFields(entry)}"
+                : $"DELETE {Describe(entry)}";
+            eventData.Context.Set<AuditLog>().Add(new AuditLog(entry.Entity.GetType().Name, Truncate(message), userId));
         }
 
         return base.SavingChangesAsync(eventData, result, ct);
     }
+
+    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken ct = default)
+    {
+        if (eventData.Context is { } ctx && PendingCreates.TryGetValue(ctx, out var pending) && pending.Count > 0)
+        {
+            var batch = pending.ToList();
+            pending.Clear();
+            foreach (var (entry, userId) in batch)
+                ctx.Set<AuditLog>().Add(new AuditLog(entry.Entity.GetType().Name, Truncate($"CREATE {Describe(entry)}"), userId));
+            // Segundo SaveChanges solo con las entradas de bitacora (AuditLog no se audita, asi que no
+            // hay recursion). Dentro de una transaccion explicita queda en la misma transaccion.
+            await ctx.SaveChangesAsync(ct);
+        }
+        return await base.SavedChangesAsync(eventData, result, ct);
+    }
+
+    public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken ct = default)
+    {
+        if (eventData.Context is { } ctx && PendingCreates.TryGetValue(ctx, out var pending)) pending.Clear();
+        return base.SaveChangesFailedAsync(eventData, ct);
+    }
+
+    /// <summary>500 caracteres: el limite de la columna.</summary>
+    private static string Truncate(string message) => message.Length > 500 ? message[..500] : message;
 
     private int? TryGetUserId()
     {
