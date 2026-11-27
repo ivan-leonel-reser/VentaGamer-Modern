@@ -8,12 +8,14 @@ namespace VentaGamer.Infrastructure.Compatibility;
 public static class SpecMapper
 {
     /// <summary>Requiere que <c>spec.Product</c> este cargado (Include).</summary>
-    public static ComponentSnapshot ToSnapshot(ProductSpec spec)
+    public static ComponentSnapshot ToSnapshot(ProductSpec spec) => ToSnapshot(spec, spec.Product, spec.ProductId);
+
+    /// <summary>Variante sin navegacion cargada: la usa el catalogo en memoria (tests y benchmarks).</summary>
+    public static ComponentSnapshot ToSnapshot(ProductSpec spec, Product p, int productId)
     {
-        var p = spec.Product;
         return new ComponentSnapshot
         {
-            ProductId = spec.ProductId,
+            ProductId = productId,
             Title = p.Title,
             Category = p.Category,
             Price = p.Price,

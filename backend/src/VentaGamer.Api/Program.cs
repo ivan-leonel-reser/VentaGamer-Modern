@@ -151,12 +151,14 @@ builder.Services.AddRateLimiter(options =>
             new Dictionary<string, object?> { ["retryAfterSeconds"] = retryAfter });
     };
 
+    // Configurable para las pruebas de carga (RateLimit__GlobalPermitPerMinute); 60 en produccion.
+    var globalPermits = Math.Max(1, builder.Configuration.GetValue("RateLimit:GlobalPermitPerMinute", 60));
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ClientKey(ctx),
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 60,
+                PermitLimit = globalPermits,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));
