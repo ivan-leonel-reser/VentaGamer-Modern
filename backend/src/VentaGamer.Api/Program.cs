@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using VentaGamer.Api.Errors;
 using VentaGamer.Api.Hubs;
+using VentaGamer.Api.Integration;
 using VentaGamer.Api.OpenApi;
 using VentaGamer.Application.Auth;
 using VentaGamer.Infrastructure;
@@ -129,7 +130,9 @@ builder.Services
         };
     });
 
-builder.Services.AddSingleton<VentaGamer.Application.Notifications.IRealtimeNotifier, SignalRRealtimeNotifier>();
+// Unidad 3: SOAP B2B + gRPC (puerto h2c propio). Registra tambien el IRealtimeNotifier
+// (SignalR decorado para alimentar el stream gRPC de stock).
+builder.AddB2BIntegration();
 builder.Services.AddSignalR(o =>
 {
     // Mensajes del chat: 2000 caracteres de texto + overhead. 32 KB alcanza y corta abusos.
@@ -258,5 +261,6 @@ app.MapControllers();
 // servidor corta la conexion; el cliente reconecta con un token nuevo (refresh).
 app.MapHub<AiChatHub>("/hubs/ai", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
 app.MapHub<LiveHub>("/hubs/live", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
+app.MapB2BIntegration();
 
 app.Run();

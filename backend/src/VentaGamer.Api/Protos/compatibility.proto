@@ -1,0 +1,93 @@
+// Contrato gRPC del motor de compatibilidad (unidad 3: integracion entre sistemas).
+// Reglas de evolucion: nunca reusar ni renumerar un tag; los campos nuevos van con tags nuevos;
+// un cambio incompatible es un paquete nuevo (ventagamer.compat.v2), no una edicion de este.
+syntax = "proto3";
+
+package ventagamer.compat.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "VentaGamer.Api.Integration.Grpc.V1";
+
+service Compatibility {
+  // Veredicto de un armado. Los ids repetidos cuentan como unidades (2 x RAM).
+  rpc Check (CheckRequest) returns (CheckReply);
+  // Componentes de un tipo que cumplen TODAS las restricciones acumuladas por el contexto.
+  rpc GetCandidates (CandidatesRequest) returns (CandidatesReply);
+  // Stream de cambios de stock (checkout, cancelacion, ajuste). Server streaming: el servidor
+  // empuja un StockLevel por cada producto que cambia hasta que el cliente corta.
+  rpc WatchStock (WatchStockRequest) returns (stream StockLevel);
+}
+
+// Los montos viajan como string decimal invariante ("123456.78"): protobuf no tiene decimal y
+// un double pierde centavos.
+
+message CheckRequest {
+  repeated int32 product_ids = 1;
+}
+
+message Finding {
+  string code = 1;
+  string rule = 2;
+  string severity = 3;
+  string message = 4;
+  repeated int32 product_ids = 5;
+}
+
+message BuildItem {
+  int32 product_id = 1;
+  string component_type = 2;
+  string title = 3;
+  string brand = 4;
+  string price = 5;
+  int32 stock = 6;
+}
+
+message CheckReply {
+  bool is_compatible = 1;
+  repeated Finding violations = 2;
+  repeated Finding warnings = 3;
+  repeated string conflicts = 4;
+  repeated string missing_types = 5;
+  repeated BuildItem items = 6;
+  string total = 7;
+  int32 estimated_watts = 8;
+  int32 recommended_psu_watts = 9;
+  string summary = 10;
+}
+
+message CandidatesRequest {
+  // Cpu, Motherboard, Ram, Gpu, Storage, PowerSupply, Case, Cooler (sin distinguir mayusculas).
+  string component_type = 1;
+  repeated int32 context_product_ids = 2;
+  // Precio maximo como string decimal; vacio = sin tope.
+  string max_price = 3;
+  // 1..60; 0 = 20.
+  int32 take = 4;
+}
+
+message Candidate {
+  int32 product_id = 1;
+  string title = 2;
+  string brand = 3;
+  string model = 4;
+  string price = 5;
+  int32 stock = 6;
+  string reason = 7;
+  repeated string warnings = 8;
+}
+
+message CandidatesReply {
+  repeated Candidate candidates = 1;
+}
+
+message WatchStockRequest {
+  // Vacio = todos los productos.
+  repeated int32 product_ids = 1;
+}
+
+message StockLevel {
+  int32 product_id = 1;
+  int32 stock = 2;
+  google.protobuf.Timestamp changed_at = 3;
+}
