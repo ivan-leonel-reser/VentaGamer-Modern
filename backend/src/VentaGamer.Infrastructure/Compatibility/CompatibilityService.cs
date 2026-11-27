@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VentaGamer.Application.Common;
 using VentaGamer.Application.Compatibility;
 using VentaGamer.Domain.Enums;
 using VentaGamer.Infrastructure.Persistence;
@@ -22,20 +23,30 @@ public class CompatibilityService : ICompatibilityService
     // Carga
     // ------------------------------------------------------------------
 
-    /// <summary>Snapshots de los ids pedidos. Los productos sin spec se ignoran (no restringen).</summary>
+    /// <summary>Tope de unidades por armado: alcanza para cualquier PC y acota el trabajo del motor.</summary>
+    internal const int MaxBuildUnits = 40;
+
+    /// <summary>
+    /// Snapshots de los ids pedidos. Repetir un id es otra UNIDAD (dos kits de RAM, dos NVMe):
+    /// antes se deduplicaba y R4/R5/R12 no veian las cantidades del carrito. Los productos sin
+    /// spec no restringen; los dados de baja no se cargan (A10: el check es anonimo y devolvia su
+    /// precio y stock).
+    /// </summary>
     private async Task<List<ComponentSnapshot>> LoadAsync(IReadOnlyList<int> ids, CancellationToken ct)
     {
         if (ids.Count == 0) return new List<ComponentSnapshot>();
+        if (ids.Count > MaxBuildUnits)
+            throw new RequestValidationException($"Un armado puede tener hasta {MaxBuildUnits} unidades", "armado_muy_grande");
 
         var distinct = ids.Distinct().ToList();
         var specs = await _db.ProductSpecs.AsNoTracking()
             .Include(s => s.Product)
-            .Where(s => distinct.Contains(s.ProductId))
+            .Where(s => distinct.Contains(s.ProductId) && s.Product.IsActive)
             .ToListAsync(ct);
 
         // Se respeta el orden en que el usuario los agrego: importa para el mensaje de conflicto.
-        var byId = specs.ToDictionary(s => s.ProductId);
-        return distinct.Where(byId.ContainsKey).Select(id => SpecMapper.ToSnapshot(byId[id])).ToList();
+        var byId = specs.ToDictionary(s => s.ProductId, SpecMapper.ToSnapshot);
+        return ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
     }
 
     /// <summary>Catalogo comprable de un tipo, con prefiltro SQL sobre los indices del motor.</summary>

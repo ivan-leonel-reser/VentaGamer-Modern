@@ -137,9 +137,11 @@ public static class BuildPlanner
             .Select(kv => kv.Key)
             .ToList();
 
-        return ranked.FirstOrDefault(t => !repaired.Contains(t)) is { } fresh && chosen.ContainsKey(fresh)
-            ? fresh
-            : ranked.Count > 0 ? ranked[0] : null;
+        // Ojo: FirstOrDefault sobre List<ComponentType> devuelve default(ComponentType) == Cpu cuando
+        // ya se rebajaron todos, y "is { }" siempre matchea un enum. Asi se terminaba bajando el CPU
+        // en vez del que mas se pasaba (A8). Con el cast a nullable, "ninguno" es null de verdad.
+        var fresh = ranked.Where(t => !repaired.Contains(t)).Cast<ComponentType?>().FirstOrDefault();
+        return fresh ?? (ranked.Count > 0 ? ranked[0] : null);
     }
 
     /// <summary>Orden de decision con el ancla al frente.</summary>

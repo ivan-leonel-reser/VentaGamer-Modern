@@ -103,8 +103,8 @@ public class CompatibilityController : ControllerBase
         return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => int.TryParse(s, out var id) ? id : 0)
             .Where(id => id > 0)
-            .Distinct()
-            .Take(30)
+            // Sin Distinct: repetir un id es otra unidad (2 kits de RAM, 2 NVMe) y cuenta para R4/R5/R12.
+            .Take(40)
             .ToList();
     }
 
