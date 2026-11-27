@@ -17,6 +17,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "benchmarks", "benchmarks", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VentaGamer.Benchmarks", "benchmarks\VentaGamer.Benchmarks\VentaGamer.Benchmarks.csproj", "{C8B1A53C-70E8-4CD5-ACC9-3D3F7A8D3224}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VentaGamer.UnitTests", "tests\VentaGamer.UnitTests\VentaGamer.UnitTests.csproj", "{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +91,18 @@ Global
 		{C8B1A53C-70E8-4CD5-ACC9-3D3F7A8D3224}.Release|x64.Build.0 = Release|Any CPU
 		{C8B1A53C-70E8-4CD5-ACC9-3D3F7A8D3224}.Release|x86.ActiveCfg = Release|Any CPU
 		{C8B1A53C-70E8-4CD5-ACC9-3D3F7A8D3224}.Release|x86.Build.0 = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|x64.Build.0 = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Debug|x86.Build.0 = Debug|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|x64.ActiveCfg = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|x64.Build.0 = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|x86.ActiveCfg = Release|Any CPU
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +113,6 @@ Global
 		{79D02176-03F7-4051-8E07-886B340CB633} = {0D2EC4B3-DC3A-46A3-89B3-E34B690E0CDA}
 		{ACAC87FD-B8DA-423B-8814-2BBD988A07BD} = {0D2EC4B3-DC3A-46A3-89B3-E34B690E0CDA}
 		{C8B1A53C-70E8-4CD5-ACC9-3D3F7A8D3224} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
+		{8EF2DDA1-557C-4A4B-9AB4-BF980D42D110} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
