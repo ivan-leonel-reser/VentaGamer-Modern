@@ -7,7 +7,9 @@ COPY src/VentaGamer.Application/*.csproj src/VentaGamer.Application/
 COPY src/VentaGamer.Infrastructure/*.csproj src/VentaGamer.Infrastructure/
 COPY src/VentaGamer.Api/*.csproj src/VentaGamer.Api/
 
-RUN dotnet restore VentaGamer.sln
+# Solo la API: la solucion tambien lista tests/ y benchmarks/, que no entran a la imagen,
+# y "dotnet restore VentaGamer.sln" fallaba con MSB3202 (proyecto no encontrado).
+RUN dotnet restore src/VentaGamer.Api/VentaGamer.Api.csproj
 
 COPY src/ src/
 RUN dotnet publish src/VentaGamer.Api/VentaGamer.Api.csproj -c Release -o /app /p:UseAppHost=false
