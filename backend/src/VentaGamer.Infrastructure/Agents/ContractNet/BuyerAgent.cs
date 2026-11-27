@@ -121,8 +121,10 @@ public sealed class BuyerAgent : Agent
                 var deal = await RunContractNetAsync(inbox, $"cn-{iter + 1}-{step.ToString().ToLowerInvariant()}", call, ct);
                 if (deal is null) { failed = step; break; }
 
-                chosen[step] = deal.Value.Product;
-                reasons[step] = $"{profile.Explain(deal.Value.Product)} · lo gano {deal.Value.Seller} ({deal.Value.Tier}) entre {deal.Value.Proposals} propuesta(s)";
+                var d = deal.Value;
+                chosen[step] = d.Product;
+                reasons[step] = $"{profile.Explain(d.Product)} · lo gano {d.Seller} ({d.Tier}) entre {d.Proposals} propuesta(s)"
+                    + (d.Timeouts > 0 ? $"; {d.Timeouts} vendedor(es) no contestaron a tiempo" : "");
             }
 
             if (failed is null) break;
@@ -139,10 +141,13 @@ public sealed class BuyerAgent : Agent
         if (failed is not null)
             notes.Add($"Ningun vendedor ofrecio {SpecMapper.Label(failed.Value)} compatible dentro del presupuesto");
 
+        // Lo que quedo en el buzon al terminar (propuestas tardias) tambien se contesta.
+        while (inbox.TryRead(out var late)) RejectIfProposal(late, "Llego fuera de termino: la negociacion ya termino");
+
         return new BuyerOutcome(chosen, reasons, notes, failed, iterations, rounds);
     }
 
-    private readonly record struct Deal(ComponentSnapshot Product, string Seller, string Tier, int Proposals);
+    private readonly record struct Deal(ComponentSnapshot Product, string Seller, string Tier, int Proposals, int Timeouts);
 
     /// <summary>
     /// Una ronda del protocolo para un paso: CFP → (propose | refuse | timeout) → accept a uno y
@@ -179,13 +184,21 @@ public sealed class BuyerAgent : Agent
         {
             var msg = await ReceiveAsync(inbox, deadline, ct);
             if (msg is null) break; // vencio el reply-by
-            if (msg.ConversationId != conversationId || msg.InReplyTo != cfpId || !answered.Add(msg.Sender)) continue;
+            if (msg.ConversationId != conversationId || msg.InReplyTo != cfpId || !answered.Add(msg.Sender))
+            {
+                RejectIfProposal(msg, "Llego fuera de termino (despues del reply-by) o repetida");
+                continue;
+            }
 
-            if (msg.Performative == Performative.Propose && msg.Decode<ProposeContent>() is { } offer
-                && _specRegistry.ContainsKey(offer.ProductId) && offer.Price <= call.Remaining)
+            if (msg.Performative != Performative.Propose) { refusals++; continue; }
+
+            if (msg.Decode<ProposeContent>() is { } offer && _specRegistry.ContainsKey(offer.ProductId) && offer.Price <= call.Remaining)
                 proposals.Add((msg, offer));
             else
+            {
                 refusals++;
+                RejectIfProposal(msg, "La propuesta no cumple el CFP (producto desconocido o fuera de presupuesto)");
+            }
         }
 
         var timeouts = participants.Count - answered.Count;
@@ -200,7 +213,12 @@ public sealed class BuyerAgent : Agent
 
         var w = winner.Value;
         var acceptId = $"{conversationId}/accept";
-        foreach (var (msg, offer) in proposals.OrderBy(p => p.Msg.Seq))
+        // Primero el accept al ganador y despues los reject por nombre: el orden de esta fase no
+        // depende de quien contesto primero.
+        var ordered = proposals
+            .OrderBy(p => ReferenceEquals(p.Msg, w.Msg) ? 0 : 1)
+            .ThenBy(p => p.Msg.Sender, StringComparer.Ordinal);
+        foreach (var (msg, offer) in ordered)
         {
             var isWinner = ReferenceEquals(msg, w.Msg);
             Platform.Send(new AclMessage
@@ -223,15 +241,30 @@ public sealed class BuyerAgent : Agent
         {
             var msg = await ReceiveAsync(inbox, confirmBy, ct);
             if (msg is null) break;
-            if (msg.ConversationId != conversationId || msg.InReplyTo != acceptId || msg.Sender != w.Msg.Sender) continue;
+            if (msg.ConversationId != conversationId || msg.InReplyTo != acceptId || msg.Sender != w.Msg.Sender)
+            {
+                RejectIfProposal(msg, "Llego fuera de termino (despues del reply-by)");
+                continue;
+            }
             if (msg.Performative != Performative.InformDone) break;
 
-            return new Deal(_specRegistry[w.Offer.ProductId], w.Msg.Sender, w.Offer.Tier, proposals.Count);
+            return new Deal(_specRegistry[w.Offer.ProductId], w.Msg.Sender, w.Offer.Tier, proposals.Count, timeouts);
         }
 
         Platform.Send(Failure(conversationId, acceptId, [w.Msg.Sender], call.ComponentType,
             "El ganador no confirmo la reserva a tiempo", proposals.Count, refusals, timeouts));
         return null;
+    }
+
+    /// <summary>
+    /// Toda propuesta recibe respuesta: las que llegan tarde (otra ronda, vencido el reply-by) o no
+    /// cumplen el CFP se rechazan explicitamente, asi el vendedor no queda con una oferta colgada.
+    /// </summary>
+    private void RejectIfProposal(AclMessage msg, string reason)
+    {
+        if (msg.Performative != Performative.Propose) return;
+        Platform.Send(msg.Reply(Name, Performative.RejectProposal,
+            new RejectContent(msg.Decode<ProposeContent>()?.ProductId ?? 0, reason)));
     }
 
     /// <summary>
