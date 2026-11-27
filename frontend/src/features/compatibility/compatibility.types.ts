@@ -213,6 +213,23 @@ export type FipaPerformative =
 
 export type NegotiateRequest = BuildRequest;
 
+/** Campos que usa el panel; el backend puede mandar mas (se ignoran). */
+export type FipaContent =
+  | string
+  | {
+      componentType?: string;
+      bandMax?: number;
+      affordable?: number;
+      productId?: number;
+      title?: string;
+      brand?: string;
+      price?: number;
+      reason?: string;
+      result?: string;
+      [key: string]: unknown;
+    }
+  | null;
+
 export type FipaMessage = {
   seq: number;
   performative: FipaPerformative | string;
@@ -220,7 +237,8 @@ export type FipaMessage = {
   receivers: string[];
   conversationId: string;
   inReplyTo: string | null;
-  content: string;
+  /** Contenido en la ontologia ventagamer-pc-v1: objeto JSON (cfp, propose, ...) o texto. */
+  content: FipaContent;
   /** Milisegundos desde el inicio de la negociacion. */
   atMs: number;
 };

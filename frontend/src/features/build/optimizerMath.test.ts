@@ -11,6 +11,7 @@ import {
   performativeTone,
   pruneRatio,
   amdahl,
+  describeAclContent,
 } from "./optimizerMath";
 
 function httpError(status: number, data: unknown = ""): AxiosError {
@@ -44,6 +45,23 @@ describe("optimizador exacto (U7): metricas", () => {
     expect(amdahl({ sequentialMs: 10, elapsedMs: 10, workers: 8 })!.maxSpeedup).toBe(1);
     expect(amdahl({ sequentialMs: 1, elapsedMs: 0, workers: 4 })).toBeNull();
     expect(amdahl({ sequentialMs: Number.NaN, elapsedMs: 3, workers: 4 })).toBeNull();
+  });
+
+  it("describe el contenido ACL real del backend (objetos de la ontologia) y tambien texto", () => {
+    // Forma real de /api/compatibility/negotiate: content es un objeto, no un string.
+    expect(describeAclContent("cfp", { componentType: "Gpu", bandMax: 441.6, affordable: 847.06 })).toEqual({
+      key: "cfp",
+      params: { type: "Gpu", bandMax: 441.6, affordable: 847.06 },
+    });
+    expect(describeAclContent("propose", { title: "Intel Arc A750 8GB", brand: "Intel", price: 199.99, reason: "en franja" }).key).toBe("propose");
+    expect(describeAclContent("accept-proposal", { productId: 59, price: 419.99 }).params).toEqual({ id: 59, price: 419.99 });
+    expect(describeAclContent("refuse", { reason: "No tengo Placa madre compatible" })).toEqual({
+      key: "text",
+      params: { text: "No tengo Placa madre compatible" },
+    });
+    expect(describeAclContent("inform-done", { title: "RX 7700 XT", result: "Reservado" }).key).toBe("done");
+    expect(describeAclContent("cfp", "Busco CPU")).toEqual({ key: "text", params: { text: "Busco CPU" } });
+    expect(describeAclContent("failure", null).key).toBe("empty");
   });
 
   it("fraccion podada sobre todo lo tocado", () => {

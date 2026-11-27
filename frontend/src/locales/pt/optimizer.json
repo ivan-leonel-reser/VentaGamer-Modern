@@ -49,7 +49,7 @@
   "negotiation": {
     "eyebrow": "// Agentes FIPA",
     "title": "Negociação entre agentes",
-    "subtitle": "Um agente comprador pede cotações (Contract Net da FIPA) a um agente vendedor para cada tipo de componente, compara as propostas e aceita as que cabem no seu orçamento.",
+    "subtitle": "Um agente comprador pede cotações (Contract Net da FIPA) aos agentes vendedores de cada marca, compara as propostas e aceita as que cabem no seu orçamento.",
     "run": "Negociar entre agentes",
     "running": "Negociando…",
     "rerun": "Negociar de novo",
@@ -77,6 +77,14 @@
       "rejectProposal": "Rejeita a proposta",
       "informDone": "Informa: feito",
       "failure": "Falha"
+    },
+    "content": {
+      "cfp": "{{type}}: faixa até {{bandMax}}, pode pagar até {{affordable}}",
+      "propose": "{{title}} ({{brand}}) por {{price}} · {{reason}}",
+      "accept": "Aceito o produto #{{id}} por {{price}}",
+      "done": "{{title}}: {{result}}",
+      "text": "{{text}}",
+      "empty": "Sem conteúdo"
     }
   }
 }

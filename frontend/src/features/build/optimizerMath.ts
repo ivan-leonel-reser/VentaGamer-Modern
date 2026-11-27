@@ -1,6 +1,6 @@
 import { activeLocale } from "../../lib/locale";
 import { toApiError } from "../../lib/errors";
-import type { BuildResponse, FipaPerformative, OptimizeStats } from "../compatibility/compatibility.types";
+import type { BuildResponse, FipaContent, FipaPerformative, OptimizeStats } from "../compatibility/compatibility.types";
 
 /**
  * Logica pura del optimizador (U7) y de la negociacion FIPA (U6), separada de
@@ -97,4 +97,32 @@ export function changedVersus(
 ): Set<number> {
   const bestIds = new Set(best.items.map((item) => item.productId));
   return new Set(other.items.filter((item) => !bestIds.has(item.productId)).map((item) => item.productId));
+}
+
+/**
+ * Clave i18n y parametros para mostrar el contenido de un mensaje ACL. El backend manda
+ * objetos de la ontologia (cfp: tipo y franja; propose: producto y precio; refuse/reject:
+ * motivo; inform-done: resultado). Si llega texto, se muestra tal cual.
+ */
+export function describeAclContent(
+  performative: FipaPerformative | string,
+  content: FipaContent,
+): { key: string; params: Record<string, string | number> } {
+  if (content === null || content === undefined) return { key: "empty", params: {} };
+  if (typeof content === "string") return { key: "text", params: { text: content } };
+  const c = content;
+  const s = (v: unknown) => (typeof v === "string" ? v : "");
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  switch (performative) {
+    case "cfp":
+      return { key: "cfp", params: { type: s(c.componentType), bandMax: n(c.bandMax), affordable: n(c.affordable) } };
+    case "propose":
+      return { key: "propose", params: { title: s(c.title), brand: s(c.brand), price: n(c.price), reason: s(c.reason) } };
+    case "accept-proposal":
+      return { key: "accept", params: { id: n(c.productId), price: n(c.price) } };
+    case "inform-done":
+      return { key: "done", params: { title: s(c.title), result: s(c.result) } };
+    default:
+      return s(c.reason) ? { key: "text", params: { text: s(c.reason) } } : { key: "empty", params: {} };
+  }
 }

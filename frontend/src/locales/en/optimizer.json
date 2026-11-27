@@ -49,7 +49,7 @@
   "negotiation": {
     "eyebrow": "// FIPA agents",
     "title": "Agent negotiation",
-    "subtitle": "A buyer agent requests quotes (FIPA Contract Net) from a seller agent for each component type, compares the proposals and accepts the ones that fit your budget.",
+    "subtitle": "A buyer agent asks the seller agents of every brand for quotes (FIPA Contract Net), compares the proposals and accepts the ones that fit your budget.",
     "run": "Negotiate between agents",
     "running": "Negotiating…",
     "rerun": "Negotiate again",
@@ -77,6 +77,14 @@
       "rejectProposal": "Rejects the proposal",
       "informDone": "Informs: done",
       "failure": "Failure"
+    },
+    "content": {
+      "cfp": "{{type}}: target up to {{bandMax}}, can afford up to {{affordable}}",
+      "propose": "{{title}} ({{brand}}) at {{price}} · {{reason}}",
+      "accept": "I accept product #{{id}} at {{price}}",
+      "done": "{{title}}: {{result}}",
+      "text": "{{text}}",
+      "empty": "No content"
     }
   }
 }

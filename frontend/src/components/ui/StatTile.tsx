@@ -25,7 +25,7 @@ export function StatTile({ label, value, hint, tone = "cyan" }: Props) {
         {label}
       </div>
       <div
-        className={`font-display font-bold text-2xl md:text-3xl ${accents[tone]}`}
+        className={`font-display font-bold text-lg sm:text-2xl md:text-3xl tabular-nums [overflow-wrap:anywhere] ${accents[tone]}`}
         style={{
           textShadow:
             tone === "cyan"

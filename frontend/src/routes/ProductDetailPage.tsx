@@ -107,7 +107,9 @@ export function ProductDetailPage() {
 
       <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-6 items-start">
         {/* Imagen grande */}
-        <Panel corners padding="none" className="overflow-hidden">
+        <Panel corners padding="none" className="overflow-hidden relative">
+          {/* La categoria y la pista "Ampliar" van FUERA del boton: con texto visible adentro,
+              el nombre accesible ("Ampliar imagen de ...") no lo contenia (axe label-content-name-mismatch). */}
           <button
             type="button"
             onClick={() => setZoom(true)}
@@ -124,16 +126,16 @@ export function ProductDetailPage() {
               }`}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-ink-900/70 via-transparent to-transparent pointer-events-none" />
-            <Chip className="absolute top-3 left-3" tone="cyan" aria-hidden>
-              {product.category}
-            </Chip>
-            <span
-              aria-hidden
-              className="absolute bottom-3 right-3 px-2 py-1 border border-line bg-ink-900/80 font-mono text-[0.65rem] uppercase tracking-widest2 text-fg"
-            >
-              ⤢ {t("product.zoomHint")}
-            </span>
           </button>
+          <Chip className="absolute top-3 left-3 pointer-events-none" tone="cyan" aria-hidden>
+            {product.category}
+          </Chip>
+          <span
+            aria-hidden
+            className="absolute bottom-3 right-3 px-2 py-1 border border-line bg-ink-900/80 font-mono text-[0.65rem] uppercase tracking-widest2 text-fg pointer-events-none"
+          >
+            ⤢ {t("product.zoomHint")}
+          </span>
         </Panel>
 
         {/* Ficha de compra */}

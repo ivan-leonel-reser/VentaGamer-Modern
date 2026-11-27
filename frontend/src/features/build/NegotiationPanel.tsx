@@ -12,7 +12,7 @@ import { negotiateBuild } from "../compatibility/compatibility.api";
 import type { FipaMessage, NegotiateResponse } from "../compatibility/compatibility.types";
 import { componentTypeLabel } from "../compatibility/componentTypes";
 import { BuildItemRow } from "./BuildItemRow";
-import { formatDecimal, isEndpointMissing, performativeKey, performativeTone } from "./optimizerMath";
+import { describeAclContent, formatDecimal, isEndpointMissing, performativeKey, performativeTone } from "./optimizerMath";
 
 type Props = {
   budget: number;
@@ -201,6 +201,14 @@ function NegotiationResult({
 
 function TranscriptEntry({ message }: { message: FipaMessage }) {
   const { t } = useTranslation();
+  const described = describeAclContent(message.performative, message.content);
+  const params = Object.fromEntries(
+    Object.entries(described.params).map(([k, v]) =>
+      // Los montos van con el formato de precio del idioma; el id de producto, tal cual.
+      [k, typeof v === "number" && k !== "id" ? formatPrice(v) : v],
+    ),
+  );
+  const contentText = t(`optimizer.negotiation.content.${described.key}`, params);
   const key = performativeKey(message.performative);
   const label = key ? t(`optimizer.negotiation.performatives.${key}`) : message.performative;
 
@@ -225,7 +233,7 @@ function TranscriptEntry({ message }: { message: FipaMessage }) {
         </span>{" "}
         <span className="font-semibold">{message.receivers.join(", ")}</span>
       </p>
-      <p className="text-sm text-fg-muted leading-snug">{message.content}</p>
+      <p className="text-sm text-fg-muted leading-snug">{contentText}</p>
       {message.inReplyTo && (
         <p className="text-[0.7rem] font-mono text-fg-muted">
           {t("optimizer.negotiation.inReplyTo", { id: message.inReplyTo })}
