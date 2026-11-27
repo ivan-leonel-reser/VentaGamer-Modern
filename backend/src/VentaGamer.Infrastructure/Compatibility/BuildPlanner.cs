@@ -111,7 +111,7 @@ public static class BuildPlanner
             // Reparacion: bajar de gama al que mas se paso de su franja libera presupuesto.
             // Se prefiere uno que todavia no se haya tocado: repetir el mismo no libera nada
             // cuando su precio esta atado a una restriccion dura (ej. watts minimos de fuente).
-            var overspender = PickOverspender(chosen, plan, budget, repaired);
+            var overspender = PickOverspender(catalog, owned, chosen, plan, budget, repaired);
             if (overspender is null) break;
 
             repaired.Add(overspender.Value);
@@ -126,22 +126,42 @@ public static class BuildPlanner
     }
 
     private static ComponentType? PickOverspender(
+        IReadOnlyList<ComponentSnapshot> catalog,
+        IReadOnlyList<ComponentSnapshot> owned,
         IReadOnlyDictionary<ComponentType, ComponentSnapshot> chosen,
         BudgetProfile plan,
         decimal budget,
         IReadOnlySet<ComponentType> repaired)
     {
-        var ranked = chosen
+        var all = chosen
             .Where(kv => plan.Allocation.TryGetValue(kv.Key, out var s) && s > 0)
             .OrderByDescending(kv => kv.Value.Price / (budget * plan.Allocation[kv.Key]))
             .Select(kv => kv.Key)
             .ToList();
+
+        // Bajar de gama a uno que ya esta en su piso (el cooler mas barato, la GPU mas barata, la
+        // fuente minima para esos watts) no libera nada y gasta una iteracion. Con $700 en "edicion"
+        // se gastaban las 3 asi y el gabinete quedaba afuera aunque habia build valida.
+        var ranked = all.Where(t => CanDowngrade(catalog, owned, chosen, t)).ToList();
+        if (ranked.Count == 0) ranked = all;
 
         // Ojo: FirstOrDefault sobre List<ComponentType> devuelve default(ComponentType) == Cpu cuando
         // ya se rebajaron todos, y "is { }" siempre matchea un enum. Asi se terminaba bajando el CPU
         // en vez del que mas se pasaba (A8). Con el cast a nullable, "ninguno" es null de verdad.
         var fresh = ranked.Where(t => !repaired.Contains(t)).Cast<ComponentType?>().FirstOrDefault();
         return fresh ?? (ranked.Count > 0 ? ranked[0] : null);
+    }
+
+    /// <summary>Hay un reemplazo mas barato del mismo tipo compatible con el resto de lo elegido.</summary>
+    private static bool CanDowngrade(
+        IReadOnlyList<ComponentSnapshot> catalog,
+        IReadOnlyList<ComponentSnapshot> owned,
+        IReadOnlyDictionary<ComponentType, ComponentSnapshot> chosen,
+        ComponentType type)
+    {
+        var current = chosen[type];
+        var rest = CompatibilityProfile.From(owned.Concat(chosen.Where(kv => kv.Key != type).Select(kv => kv.Value)));
+        return catalog.Any(p => p.ComponentType == type && p.Price < current.Price && rest.Satisfies(p));
     }
 
     /// <summary>Orden de decision con el ancla al frente.</summary>
