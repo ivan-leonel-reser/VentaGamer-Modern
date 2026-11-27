@@ -10,7 +10,7 @@ import {
   performativeKey,
   performativeTone,
   pruneRatio,
-  speedup,
+  amdahl,
 } from "./optimizerMath";
 
 function httpError(status: number, data: unknown = ""): AxiosError {
@@ -35,12 +35,15 @@ function item(productId: number, alreadyOwned = false): BuildItem {
 }
 
 describe("optimizador exacto (U7): metricas", () => {
-  it("speedup = secuencial / paralelo, y null si algun tiempo no sirve", () => {
-    expect(speedup({ sequentialMs: 40, elapsedMs: 10 })).toBe(4);
-    // Espacio chico: repartir cuesta mas de lo que ahorra (Amdahl), speedup < 1.
-    expect(speedup({ sequentialMs: 0.15, elapsedMs: 11.12 })).toBeLessThan(1);
-    expect(speedup({ sequentialMs: 10, elapsedMs: 0 })).toBeNull();
-    expect(speedup({ sequentialMs: Number.NaN, elapsedMs: 3 })).toBeNull();
+  it("Amdahl: fraccion serial = parte no repartida / total, y techo de speedup con n workers", () => {
+    const r = amdahl({ sequentialMs: 0.15, elapsedMs: 11.12, workers: 14 })!;
+    expect(r.serialFraction).toBeCloseTo(0.0135, 3);
+    expect(r.maxSpeedup).toBeCloseTo(11.9, 1);
+    // Sin parte serial el techo es n; todo serial, 1.
+    expect(amdahl({ sequentialMs: 0, elapsedMs: 10, workers: 8 })!.maxSpeedup).toBe(8);
+    expect(amdahl({ sequentialMs: 10, elapsedMs: 10, workers: 8 })!.maxSpeedup).toBe(1);
+    expect(amdahl({ sequentialMs: 1, elapsedMs: 0, workers: 4 })).toBeNull();
+    expect(amdahl({ sequentialMs: Number.NaN, elapsedMs: 3, workers: 4 })).toBeNull();
   });
 
   it("fraccion podada sobre todo lo tocado", () => {

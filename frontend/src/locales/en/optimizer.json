@@ -36,12 +36,12 @@
     "workItems": "Work items",
     "workersHint": "{{items}} work items distributed",
     "elapsed": "Parallel time",
-    "sequential": "Sequential time",
-    "speedup": "Speedup",
-    "speedupHint": "sequential ÷ parallel",
-    "speedupSlow": "With a small search space, splitting the work costs more than it saves (Amdahl's law).",
+    "sequential": "Sequential part",
     "ms": "{{value}} ms",
-    "times": "{{value}}×"
+    "times": "{{value}}×",
+    "sequentialHint": "{{pct}} of the total time (not split)",
+    "amdahl": "Max speedup (Amdahl)",
+    "amdahlHint": "1 / (s + (1 − s) / n) with n = {{workers}} workers"
   },
   "exhaustive": "Exhaustive search: option 1 is the provable optimum.",
   "partial": "The search was cut short by time: these are the best found, not necessarily optimal.",

@@ -36,12 +36,12 @@
     "workItems": "Paquetes de trabajo",
     "workersHint": "{{items}} paquetes repartidos",
     "elapsed": "Tiempo en paralelo",
-    "sequential": "Tiempo secuencial",
-    "speedup": "Speedup",
-    "speedupHint": "secuencial ÷ paralelo",
-    "speedupSlow": "Con un espacio chico, repartir cuesta más de lo que ahorra (ley de Amdahl).",
+    "sequential": "Parte secuencial",
     "ms": "{{value}} ms",
-    "times": "{{value}}×"
+    "times": "{{value}}×",
+    "sequentialHint": "{{pct}} del tiempo total (no se reparte)",
+    "amdahl": "Speedup máximo (Amdahl)",
+    "amdahlHint": "1 / (s + (1 − s) / n) con n = {{workers}} workers"
   },
   "exhaustive": "Búsqueda exhaustiva: la opción 1 es el óptimo demostrable.",
   "partial": "La búsqueda se cortó por tiempo: son las mejores encontradas, no necesariamente las óptimas.",

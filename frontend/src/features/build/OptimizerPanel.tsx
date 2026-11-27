@@ -13,7 +13,7 @@ import { useAddManyToCart } from "../cart/useAddToCart";
 import { optimizeBuild } from "../compatibility/compatibility.api";
 import type { OptimizeOption, OptimizeResponse } from "../compatibility/compatibility.types";
 import { componentTypeLabel } from "../compatibility/componentTypes";
-import { changedVersus, formatDecimal, formatPercentFraction, itemsToBuy, pruneRatio, speedup } from "./optimizerMath";
+import { amdahl, changedVersus, formatDecimal, formatPercentFraction, itemsToBuy, pruneRatio } from "./optimizerMath";
 
 type Props = {
   budget: number;
@@ -102,7 +102,7 @@ function OptimizerResult({
   const options = [...result.options].sort((a, b) => a.rank - b.rank);
   const best = options[0];
   const { stats } = result;
-  const ratio = speedup(stats);
+  const law = amdahl(stats);
   const improved = result.improvementPct > 0;
 
   return (
@@ -163,14 +163,14 @@ function OptimizerResult({
           <Metric
             label={t("optimizer.stats.sequential")}
             value={t("optimizer.stats.ms", { value: formatDecimal(stats.sequentialMs) })}
+            hint={law ? t("optimizer.stats.sequentialHint", { pct: formatPercentFraction(law.serialFraction, 1) }) : undefined}
           />
           <Metric
-            label={t("optimizer.stats.speedup")}
-            value={ratio === null ? "—" : t("optimizer.stats.times", { value: formatDecimal(ratio) })}
-            hint={t("optimizer.stats.speedupHint")}
+            label={t("optimizer.stats.amdahl")}
+            value={law === null ? "—" : t("optimizer.stats.times", { value: formatDecimal(law.maxSpeedup, 1) })}
+            hint={t("optimizer.stats.amdahlHint", { workers: formatNumber(stats.workers) })}
           />
         </dl>
-        {ratio !== null && ratio < 1 && <p className="text-xs text-fg-muted">{t("optimizer.stats.speedupSlow")}</p>}
         <p className={`text-sm ${stats.exhaustive ? "text-neon-green" : "text-neon-yellow"}`}>
           <span aria-hidden>{stats.exhaustive ? "✓ " : "! "}</span>
           {stats.exhaustive ? t("optimizer.exhaustive") : t("optimizer.partial")}

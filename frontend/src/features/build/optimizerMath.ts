@@ -8,15 +8,19 @@ import type { BuildResponse, FipaPerformative, OptimizeStats } from "../compatib
  */
 
 /**
- * Speedup = tiempo secuencial / tiempo en paralelo. `null` si no se puede
- * calcular (algun tiempo en 0 o invalido). Puede dar < 1: con un espacio de
- * busqueda chico, repartir el trabajo cuesta mas de lo que ahorra (Amdahl).
+ * Lectura de Amdahl con lo que informa la API: `sequentialMs` es la parte que NO se
+ * reparte (armar candidatos y paquetes de trabajo) dentro de `elapsedMs` (todo el
+ * pedido). Con esa fraccion serial `s` y `n` workers, el speedup maximo posible es
+ * `1 / (s + (1 - s) / n)`. `null` si algun valor no sirve.
  */
-export function speedup(stats: Pick<OptimizeStats, "elapsedMs" | "sequentialMs">): number | null {
-  const { elapsedMs, sequentialMs } = stats;
-  if (!Number.isFinite(elapsedMs) || !Number.isFinite(sequentialMs)) return null;
-  if (elapsedMs <= 0 || sequentialMs <= 0) return null;
-  return sequentialMs / elapsedMs;
+export function amdahl(
+  stats: Pick<OptimizeStats, "elapsedMs" | "sequentialMs" | "workers">,
+): { serialFraction: number; maxSpeedup: number } | null {
+  const { elapsedMs, sequentialMs, workers } = stats;
+  if (![elapsedMs, sequentialMs, workers].every(Number.isFinite)) return null;
+  if (elapsedMs <= 0 || sequentialMs < 0 || workers < 1) return null;
+  const s = Math.min(1, sequentialMs / elapsedMs);
+  return { serialFraction: s, maxSpeedup: 1 / (s + (1 - s) / workers) };
 }
 
 /** Fraccion (0..1) de nodos descartados por cota sobre el total tocado. */
