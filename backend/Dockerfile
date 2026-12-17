@@ -14,7 +14,7 @@ RUN dotnet restore src/VentaGamer.Api/VentaGamer.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/VentaGamer.Api/VentaGamer.Api.csproj -c Release -o /app /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 
