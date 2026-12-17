@@ -76,7 +76,7 @@ La primera vez tarda entre 5 y 10 minutos; las siguientes, segundos.
 | Usuario | Contraseña | Rol | Para probar |
 |---|---|---|---|
 | `cliente` | `Cliente123!` | Cliente | Comprar, lista de deseos, armados guardados, chat |
-| `juan` | `Juan123!` | Cliente | Ya tiene un pedido |
+| `juan` | `Juan123!` | Cliente | Segundo cliente: cada uno ve solo sus pedidos |
 | `admin` | `Admin123!` | Administrador | Productos, pedidos (pagar, enviar, entregar), roles y usuarios, configuración de IA |
 | `webmaster` | `WebMaster123!` | WebMaster | Bitácora, backups, verificación de integridad |
 | `tester` | `Tester123!` | Tester | Permisos de solo lectura |
@@ -110,4 +110,5 @@ cd frontend && npm ci && npm test && npm run test:e2e
 | "port is already allocated" | Otro programa usa el puerto. Cerrarlo o cambiar el puerto en `docker-compose.yml`. |
 | El backend reinicia o "Login failed for user 'sa'" | Pasa si se borró `.env` y quedó el volumen viejo de la base. Correr `docker compose down -v` y volver a levantar. |
 | SQL Server no arranca en una Mac M1/M2/M3 | Activar Rosetta en Docker Desktop (ver Requisitos). |
+| El chat "GG" tarda en contestar | El modelo corre en la CPU: cada respuesta puede llevar entre medio minuto y dos minutos. |
 | El chat "GG" figura offline | El modelo de IA no se bajó (`-SinIA`) o todavía está bajando. Se ve con `docker compose logs ollama`. |
