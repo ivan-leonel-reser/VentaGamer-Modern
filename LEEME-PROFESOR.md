@@ -15,7 +15,7 @@ VentaGamer es una tienda web de hardware gamer. Además del catálogo, el carrit
 - avisos en tiempo real;
 - un panel de administración con roles, bitácora, backups e integridad de datos.
 
-La documentación de la entrega está en `docs/entregas/`:
+La documentación de la entrega está en `docs/entregas/` (los PDF vienen en el .zip de la entrega; en el repositorio están sus fuentes):
 
 - el TP grupal respondido: `TP-Grupal-Desarrollo-Web-Agil-VentaGamer.pdf`;
 - la carpeta técnica: `Carpeta-Tecnica-VentaGamer.pdf`.

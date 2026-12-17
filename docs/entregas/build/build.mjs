@@ -38,6 +38,11 @@ const DEFAULTS = {
   toc: true,
 };
 
+// Datos personales (DNI) para la carátula: viven en un archivo local ignorado por git,
+// porque el repo es público. Si no está, la carátula sale solo con los nombres.
+const LOCAL = path.join(ENTREGAS, 'alumnos.local.json');
+const datosLocales = () => (fs.existsSync(LOCAL) ? JSON.parse(fs.readFileSync(LOCAL, 'utf8')) : {});
+
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const dataUri = (rel) => {
   const p = path.join(ENTREGAS, rel);
@@ -54,7 +59,7 @@ function main() {
     process.exit(2);
   }
   const dir = path.resolve(arg);
-  const meta = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(path.join(dir, 'documento.json'), 'utf8')) };
+  const meta = { ...DEFAULTS, ...datosLocales(), ...JSON.parse(fs.readFileSync(path.join(dir, 'documento.json'), 'utf8')) };
   const secDir = path.join(dir, 'secciones');
   const files = fs.readdirSync(secDir).filter((f) => f.endsWith('.html')).sort();
   if (!files.length) throw new Error(`No hay secciones en ${secDir}`);

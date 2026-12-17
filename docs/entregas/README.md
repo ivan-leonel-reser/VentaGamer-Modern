@@ -9,7 +9,13 @@ node docs/entregas/build/build.mjs docs/entregas/tp          # desde la raíz de
 
 Requisitos: Google Chrome instalado (se usa con `channel: 'chrome'`, no se descargan navegadores) y poppler (`pdftotext`, `pdfunite`, `pdfinfo` en `/opt/homebrew/bin`).
 
-El PDF queda en `docs/entregas/<salida>`.
+El PDF queda en `docs/entregas/<salida>` y **no se versiona**: la carátula lleva datos personales y el repo es público. Los DNI se leen de `docs/entregas/alumnos.local.json` (ignorado por git); sin ese archivo, la carátula sale solo con los nombres.
+
+```json
+{ "alumnos": ["Apellido, Nombre — DNI 00.000.000"] }
+```
+
+Para armar la carpeta que se entrega (zip del código + PDF + LEEME): `python3 docs/entregas/build/empaquetar.py <carpeta-destino>`.
 
 ## `documento.json`
 
@@ -67,5 +73,5 @@ docs/entregas/
   build/         package.json + build.mjs
   capturas/      PNG de la app (desktop 1440×900, tablet 820×1180, móvil 390×844)
   tp/            Trabajo práctico grupal (documento.json + secciones/)
-  *.pdf          PDFs generados
+  *.pdf          PDFs generados (ignorados por git)
 ```
