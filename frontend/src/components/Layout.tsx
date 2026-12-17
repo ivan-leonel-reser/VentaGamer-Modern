@@ -103,6 +103,45 @@ export function Layout() {
 
   const badgeLabel = (count: number) => t("nav.cartBadge", { count });
 
+  // Sin sesion son 3 items y entran al lado del logo. Con sesion son de 8 a 12: van en una
+  // segunda fila a todo el ancho (en una sola fila quedaban secciones cortadas, sin pista).
+  const desktopNav = (className: string) => (
+    <nav
+      className={`hidden xl:flex items-center gap-0.5 2xl:gap-1 min-w-0 overflow-x-auto no-scrollbar ${className}`}
+      aria-label={t("layout.mainNav")}
+    >
+      {visible.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) =>
+            `relative shrink-0 whitespace-nowrap px-2 2xl:px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
+              isActive ? "text-neon-cyan" : "text-fg-muted hover:text-fg"
+            }`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              <span className="relative">
+                {item.label}
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[0.6rem] font-mono font-bold bg-neon-magenta text-ink-900 rounded-full">
+                    <span aria-hidden>{item.badge}</span>
+                    <span className="sr-only">{badgeLabel(item.badge)}</span>
+                  </span>
+                )}
+              </span>
+              {isActive && (
+                <span className="absolute left-2 right-2 -bottom-px h-px bg-neon-cyan shadow-[0_0_8px_rgba(0,240,255,0.8)]" />
+              )}
+            </>
+          )}
+        </NavLink>
+      ))}
+    </nav>
+  );
+
   return (
     <div className="min-h-full flex flex-col">
       <a href="#main" className="skip-link">
@@ -134,41 +173,7 @@ export function Layout() {
             </span>
           </Link>
 
-          {/* Desktop nav: con rol Admin son 12 items; si no entran, scrollea. */}
-          <nav
-            className="hidden xl:flex items-center gap-0.5 2xl:gap-1 ml-2 min-w-0 flex-1 overflow-x-auto no-scrollbar"
-            aria-label={t("layout.mainNav")}
-          >
-            {visible.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `relative shrink-0 whitespace-nowrap px-2 2xl:px-2.5 py-2 font-display text-[0.72rem] tracking-widest2 uppercase transition-colors ${
-                    isActive ? "text-neon-cyan" : "text-fg-muted hover:text-fg"
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className="relative">
-                      {item.label}
-                      {item.badge !== undefined && item.badge > 0 && (
-                        <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[0.6rem] font-mono font-bold bg-neon-magenta text-ink-900 rounded-full">
-                          <span aria-hidden>{item.badge}</span>
-                          <span className="sr-only">{badgeLabel(item.badge)}</span>
-                        </span>
-                      )}
-                    </span>
-                    {isActive && (
-                      <span className="absolute left-2 right-2 -bottom-px h-px bg-neon-cyan shadow-[0_0_8px_rgba(0,240,255,0.8)]" />
-                    )}
-                  </>
-                )}
-              </NavLink>
-            ))}
-          </nav>
+          {!user && desktopNav("ml-2 flex-1")}
 
           <div className="ml-auto flex items-center gap-3">
             <NotificationBell />
@@ -206,6 +211,12 @@ export function Layout() {
             </button>
           </div>
         </div>
+
+        {user && (
+          <div className="hidden xl:block border-t border-line/60">
+            <div className="max-w-[1400px] mx-auto px-4">{desktopNav("h-10")}</div>
+          </div>
+        )}
 
         {menuOpen && (
           <div id={MOBILE_NAV_ID} className="xl:hidden border-t border-line bg-ink-900/95 backdrop-blur-md">

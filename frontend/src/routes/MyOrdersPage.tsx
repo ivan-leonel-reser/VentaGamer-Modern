@@ -82,12 +82,6 @@ export function MyOrdersPage() {
                 <Link
                   to={`/orders/${o.id}`}
                   className="group block h-full"
-                  aria-label={t("orders.cardAria", {
-                    id: o.id,
-                    date: formatDate(o.placedAtUtc),
-                    total: formatPrice(o.total),
-                    status: t(`orders.status.${o.status}`),
-                  })}
                 >
                   <Panel corners padding="md" className="h-full hover:panel-glow transition-all relative">
                     <div className="flex items-center justify-between">

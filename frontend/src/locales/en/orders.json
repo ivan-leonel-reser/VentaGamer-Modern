@@ -13,7 +13,6 @@
   "subtitleEmpty": "You haven't bought anything yet.",
   "emptyTitle": "No purchases yet",
   "emptyDescription": "Your first mission: pick something from the catalog and complete your first purchase.",
-  "cardAria": "Order #{{id}} from {{date}}, total {{total}}, {{status}}",
   "orderChip": "Order #{{id}}",
   "view": "View",
   "date": "Date",

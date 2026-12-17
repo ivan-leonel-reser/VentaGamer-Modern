@@ -28,7 +28,7 @@ public static class DbSeeder
             "backup.manage", "integrity.check",
             "profile.read", "chat.use", "ai.manage", "b2b.access",
         }),
-        ("WebMaster", "Mantenimiento tecnico", new[]
+        ("WebMaster", "Mantenimiento técnico", new[]
         {
             "products.read",
             "orders.read.all",       // para diagnostico
@@ -57,7 +57,7 @@ public static class DbSeeder
             "integrity.check",
             "profile.read", "chat.use", "wishlist.use",
         }),
-        ("Partner", "Socio B2B (consume catalogo y stock por SOAP/gRPC)", new[]
+        ("Partner", "Socio B2B (consume catálogo y stock por SOAP/gRPC)", new[]
         {
             "products.read", "b2b.access",
         }),
@@ -240,17 +240,17 @@ public static class DbSeeder
             var byCode = await db.Languages.ToDictionaryAsync(l => l.Code, ct);
             var entries = new (string Key, string Es, string En, string Pt)[]
             {
-                ("nav.catalog",    "Catalogo",        "Catalog",       "Catalogo"),
+                ("nav.catalog",    "Catálogo",        "Catalog",       "Catálogo"),
                 ("nav.cart",       "Carrito",         "Cart",          "Carrinho"),
                 ("nav.myOrders",   "Mis compras",     "My orders",     "Minhas compras"),
-                ("nav.admin",      "Administracion",  "Admin",         "Administracao"),
-                ("nav.audit",      "Bitacora",        "Audit log",     "Auditoria"),
-                ("nav.login",      "Iniciar sesion",  "Sign in",       "Entrar"),
+                ("nav.admin",      "Administración",  "Admin",         "Administração"),
+                ("nav.audit",      "Bitácora",        "Audit log",     "Auditoria"),
+                ("nav.login",      "Iniciar sesión",  "Sign in",       "Entrar"),
                 ("nav.logout",     "Salir",           "Sign out",      "Sair"),
                 ("catalog.search", "Buscar",          "Search",        "Buscar"),
                 ("catalog.empty",  "No hay productos", "No products",   "Sem produtos"),
                 ("cart.confirm",   "Confirmar compra", "Confirm",       "Confirmar"),
-                ("cart.empty",     "Tu carrito esta vacio", "Your cart is empty", "Carrinho vazio"),
+                ("cart.empty",     "Tu carrito está vacío", "Your cart is empty", "Carrinho vazio"),
                 ("cart.total",     "Total",           "Total",         "Total"),
                 ("cart.addToCart", "Agregar al carrito", "Add to cart", "Adicionar"),
                 ("orders.placed",  "Compra confirmada", "Order placed", "Compra confirmada"),
@@ -274,7 +274,7 @@ public static class DbSeeder
                 new Product("PlayStation 5 Slim", "Consolas", 899.99m, 12, "https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=600"),
                 new Product("Xbox Series X", "Consolas", 849.99m, 8, "https://images.unsplash.com/photo-1621259182978-fbf93132d53d?w=600"),
                 new Product("Nintendo Switch OLED", "Consolas", 549.99m, 20, "https://images.unsplash.com/photo-1578303512597-81e6cc155b3e?w=600"),
-                new Product("DualSense PS5", "Mandos", 79.99m, 50, "https://images.unsplash.com/photo-1606318546408-b2eb59f3a30b?w=600"),
+                new Product("DualSense PS5", "Mandos", 79.99m, 50, "https://images.unsplash.com/photo-1606144042614-b2417e99c4e3?w=600"),
                 new Product("Xbox Wireless Controller", "Mandos", 64.99m, 45, "https://images.unsplash.com/photo-1592890288564-76628a30a657?w=600"),
                 new Product("Logitech G Pro X", "Auriculares", 129.99m, 30, "https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600"),
                 new Product("HyperX Cloud II", "Auriculares", 99.99m, 40, "https://images.unsplash.com/photo-1599669454699-248893623440?w=600"),
@@ -290,7 +290,7 @@ public static class DbSeeder
                 new Product("Blue Yeti X", "Streaming", 169.99m, 16, "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=600"),
                 new Product("EA Sports FC 25", "Juegos", 69.99m, 100, "https://images.unsplash.com/photo-1493711662062-fa541adb3fc8?w=600"),
                 new Product("Hogwarts Legacy", "Juegos", 49.99m, 35, "https://images.unsplash.com/photo-1580234811497-9df7fd2f357e?w=600"),
-                new Product("Cyberpunk 2077", "Juegos", 39.99m, 28, "https://images.unsplash.com/photo-1604361948742-6cb3a07c3d4d?w=600"),
+                new Product("Cyberpunk 2077", "Juegos", 39.99m, 28, "https://images.unsplash.com/photo-1542751371-adc38448a05e?w=600"),
             };
 
             db.Products.AddRange(demoProducts);

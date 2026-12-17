@@ -25,7 +25,7 @@ const CATEGORY_FALLBACK: Record<string, string> = {
   // --- componentes de PC (docs/compatibilidad-pc.md) ---
   procesadores: UNSPLASH("photo-1555617981-dac3880eac6e"),
   motherboards: UNSPLASH("photo-1518770660439-4636190af475"),
-  "memorias ram": UNSPLASH("photo-1591799264318-7e3ef8b31a35"),
+  "memorias ram": UNSPLASH("photo-1562976540-1502c2145186"),
   "placas de video": UNSPLASH("photo-1591488320449-011701bb6704"),
   almacenamiento: UNSPLASH("photo-1597872200969-2b65d56bd16b"),
   fuentes: UNSPLASH("photo-1624705002806-5d72df19c3ad"),

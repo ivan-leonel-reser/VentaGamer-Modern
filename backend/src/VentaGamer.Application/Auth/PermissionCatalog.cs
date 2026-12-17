@@ -16,7 +16,7 @@ public static class PermissionCatalog
 
     public static readonly IReadOnlyList<Definition> All =
     [
-        new("products.read", "Ver catalogo de productos", false),
+        new("products.read", "Ver catálogo de productos", false),
         new("products.write", "Crear / editar / eliminar productos", true),
         new("cart.use", "Usar el carrito y comprar", false),
         new("orders.read.own", "Ver pedidos propios", false),
@@ -25,14 +25,14 @@ public static class PermissionCatalog
         new("users.register", "Listar y registrar usuarios", true),
         new("roles.read", "Ver roles y permisos", true),
         new("roles.write", "Crear / editar / eliminar roles y permisos", true),
-        new("audit.read", "Consultar bitacora", true),
+        new("audit.read", "Consultar bitácora", true),
         new("backup.manage", "Crear / restaurar backups", true),
         new("integrity.check", "Validar integridad de datos", true),
         new("profile.read", "Ver perfil propio (idioma, ayuda)", false),
         new("chat.use", "Usar el chat IA (GG)", false),
         new("ai.manage", "Configurar el asistente IA (URL y modelo de Ollama)", true),
         new("wishlist.use", "Lista de deseos, builds guardadas y avisos de precio/stock", false),
-        new("b2b.access", "Integracion B2B: catalogo y stock por SOAP/gRPC para socios", true),
+        new("b2b.access", "Integración B2B: catálogo y stock por SOAP/gRPC para socios", true),
     ];
 
     private static readonly Dictionary<string, Definition> ByCode =

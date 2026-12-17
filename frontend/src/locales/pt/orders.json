@@ -13,7 +13,6 @@
   "subtitleEmpty": "Você ainda não comprou nada.",
   "emptyTitle": "Nenhuma compra ainda",
   "emptyDescription": "Sua primeira missão: escolha algo do catálogo e conclua sua primeira compra.",
-  "cardAria": "Pedido #{{id}} de {{date}}, total {{total}}, {{status}}",
   "orderChip": "Pedido #{{id}}",
   "view": "Ver",
   "date": "Data",
@@ -62,7 +61,7 @@
     "deliver": "Entregue",
     "cancel": "Cancelar",
     "payAria": "Marcar o pedido {{number}} como pago",
-    "shipAria": "Marcar o pedido {{number}} como enviado",
+    "shipAria": "Enviar: marcar o pedido {{number}} como enviado",
     "deliverAria": "Marcar o pedido {{number}} como entregue",
     "cancelAria": "Cancelar o pedido {{number}}"
   }

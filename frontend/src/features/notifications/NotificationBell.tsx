@@ -118,7 +118,7 @@ export function NotificationBell() {
           id={panelId}
           role="region"
           aria-label={t("notifications.title")}
-          className="absolute right-0 mt-2 z-50 w-[min(360px,calc(100vw-2rem))] max-h-[min(480px,70dvh)] overflow-y-auto panel shadow-panel"
+          className="absolute right-0 mt-2 z-50 w-[min(360px,calc(100vw-2rem))] max-h-[min(480px,70dvh)] overflow-y-auto panel bg-none bg-ink-800 shadow-panel"
         >
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line">
             <h2 className="font-display font-bold uppercase tracking-widest2 text-sm">{t("notifications.title")}</h2>
