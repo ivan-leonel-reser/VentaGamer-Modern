@@ -149,7 +149,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Preparar Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # Mismo context que docker-compose.yml (./backend y ./frontend). Solo se
       # verifica que la imagen compile: no se publica en ningun registry.
