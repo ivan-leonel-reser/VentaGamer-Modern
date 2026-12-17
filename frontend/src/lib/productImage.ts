@@ -118,10 +118,30 @@ export function categoryFallbackImage(
   return CATEGORY_FALLBACK[canonical] ?? null;
 }
 
+/**
+ * URL cargada a mano por el admin, lista para usar en `src`. Solo http(s) e imagenes
+ * embebidas: cualquier otro esquema (`javascript:`, `file:`…) o una URL rota da `null`
+ * y la imagen cae en el fallback de la categoria.
+ */
+export function safeImageUrl(imageUrl: string | null | undefined): string | null {
+  const raw = imageUrl?.trim();
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, window.location.origin);
+  } catch {
+    return null;
+  }
+  const allowed = ["http:", "https:"].includes(url.protocol) || /^data:image\//i.test(url.href);
+  // `href` ya viene codificada: encodeURI solo duplicaria los `%`, por eso se restauran.
+  return allowed ? encodeURI(url.href).replace(/%25/g, "%") : null;
+}
+
 export function productImage(
   imageUrl: string | null | undefined,
   category?: string | null
 ): string {
-  if (imageUrl && imageUrl.trim().length > 0) return imageUrl;
+  const own = safeImageUrl(imageUrl);
+  if (own) return own;
   return categoryFallbackImage(category) ?? DEFAULT_FALLBACK;
 }

@@ -157,6 +157,9 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         _log = log;
     }
 
+    private static string SingleLine(string? value) =>
+        (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
+
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken cancellationToken)
     {
         // El cliente corto la conexion: no hay a quien responderle.
@@ -179,10 +182,13 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
             _ => (500, "error_interno", "Ocurrio un error inesperado. Intentalo de nuevo en unos minutos.", NoExtensions),
         };
 
+        // Request.Path llega decodificado: sin esto, un %0A en la URL falsificaria lineas del log.
+        var method = SingleLine(http.Request.Method);
+        var path = SingleLine(http.Request.Path.Value);
         if (status >= 500)
-            _log.LogError(exception, "Error no controlado en {Method} {Path}", http.Request.Method, http.Request.Path);
+            _log.LogError(exception, "Error no controlado en {Method} {Path}", method, path);
         else
-            _log.LogInformation("Error de negocio {Code} ({Status}) en {Method} {Path}", code, status, http.Request.Method, http.Request.Path);
+            _log.LogInformation("Error de negocio {Code} ({Status}) en {Method} {Path}", code, status, method, path);
 
         http.Response.StatusCode = status;
         var pd = new ProblemDetails

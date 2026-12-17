@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { productImage } from "../../lib/productImage";
+import { productImage, safeImageUrl } from "../../lib/productImage";
 
 type Props = {
   imageUrl?: string | null;
@@ -46,7 +46,7 @@ export function ProductImage({
   // Cascada: URL propia -> fallback de categoria -> SVG inline.
   const sources = Array.from(
     new Set(
-      [imageUrl?.trim() || null, productImage(null, category), svgPlaceholder(category ?? "GEAR")].filter(
+      [safeImageUrl(imageUrl), productImage(null, category), svgPlaceholder(category ?? "GEAR")].filter(
         (s): s is string => !!s
       )
     )

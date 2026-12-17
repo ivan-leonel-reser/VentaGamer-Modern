@@ -9,7 +9,7 @@
  *
  * Las claves dinamicas (`t(\`a.${b}\`)`) no se pueden verificar estaticamente.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +40,9 @@ function loadLanguage(lang) {
 
 const variables = (text) => [...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]).sort().join(",");
 
-const languages = readdirSync(localesDir).filter((d) => statSync(join(localesDir, d)).isDirectory());
+const languages = readdirSync(localesDir, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
 const dicts = Object.fromEntries(languages.map((l) => [l, loadLanguage(l)]));
 const base = dicts[BASE];
 const problems = [];
@@ -68,11 +70,11 @@ const baseKeys = new Set(Object.keys(base).flatMap((k) => [k, pluralBase(k)]));
 const keyPattern = /(?:\bt|i18n\.t)\(\s*["']([A-Za-z0-9_.-]+)["']/g;
 
 function walk(dir) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry !== "locales" && entry !== "__tests__") walk(full);
-    } else if (/\.(ts|tsx)$/.test(entry) && !/\.test\.tsx?$/.test(entry)) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== "locales" && entry.name !== "__tests__") walk(full);
+    } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
       const source = readFileSync(full, "utf8");
       for (const match of source.matchAll(keyPattern)) {
         const key = match[1];
