@@ -1,0 +1,102 @@
+name: Historia de usuario
+description: Una necesidad del usuario contada desde su punto de vista, lista para estimar y priorizar.
+title: "[Historia] "
+labels: ["historia"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Escribí la historia desde el punto de vista de quien la usa. Si no entra en un sprint, partila.
+
+  - type: input
+    id: como
+    attributes:
+      label: Como
+      description: Rol o tipo de usuario.
+      placeholder: cliente registrado
+    validations:
+      required: true
+
+  - type: input
+    id: quiero
+    attributes:
+      label: Quiero
+      description: Qué necesita hacer.
+      placeholder: armar una PC dentro de mi presupuesto
+    validations:
+      required: true
+
+  - type: input
+    id: para
+    attributes:
+      label: Para
+      description: Qué valor obtiene.
+      placeholder: comprar todos los componentes sabiendo que son compatibles
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: invest
+    attributes:
+      label: Criterios INVEST
+      description: Marcá los que cumple. Si falta alguno, conviene reescribirla antes de estimar.
+      options:
+        - label: "Independiente: se puede desarrollar sin esperar a otra historia"
+        - label: "Negociable: describe el qué, no fija el cómo"
+        - label: "Valiosa: le aporta algo concreto al usuario o al negocio"
+        - label: "Estimable: el equipo entiende lo suficiente para estimarla"
+        - label: "Pequeña (Small): entra en un sprint"
+        - label: "Testeable: tiene criterios de aceptación verificables"
+
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      description: Uno o más escenarios con el formato Dado / Cuando / Entonces.
+      placeholder: |
+        Escenario 1: presupuesto suficiente
+        Dado que tengo un presupuesto de US$ 1200
+        Cuando pido un armado para gaming
+        Entonces recibo un armado completo, compatible y que no supera US$ 1200
+
+        Escenario 2: presupuesto insuficiente
+        Dado ...
+        Cuando ...
+        Entonces ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: estimacion
+    attributes:
+      label: Estimación (puntos de historia)
+      options:
+        - "1"
+        - "2"
+        - "3"
+        - "5"
+        - "8"
+        - "13"
+        - "Sin estimar"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad (MoSCoW)
+      options:
+        - "Must have (imprescindible)"
+        - "Should have (importante)"
+        - "Could have (deseable)"
+        - "Won't have (esta vez no)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: notas
+    attributes:
+      label: Notas
+      description: Diseños, dependencias, dudas abiertas.
+    validations:
+      required: false

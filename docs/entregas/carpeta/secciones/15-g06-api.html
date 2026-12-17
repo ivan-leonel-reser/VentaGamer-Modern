@@ -1,0 +1,284 @@
+<h2 class="no-num">G06.6 – Capa de API (controladores y hubs)</h2>
+
+<p><code>VentaGamer.Api</code> es la capa de presentación del servidor. Expone quince controladores REST bajo <code>/api</code> y dos hubs de SignalR para tiempo real, y compone en <code>Program.cs</code> los mecanismos transversales: autenticación JWT Bearer con revalidación del sello de seguridad, una política de autorización por cada permiso del catálogo (<code>RequireClaim("permission", código)</code>), limitación de tasa (60 solicitudes por minuto global por IP, una política estricta <code>auth</code> para inicio de sesión y registro, y una <code>heavy</code> para el optimizador), CORS por lista blanca, OpenAPI nativo de .NET 10 en <code>/openapi/v1.json</code> y un manejador global de excepciones que responde siempre con ProblemDetails.</p>
+
+<p>Los controladores son delgados: extraen el usuario del token con <code>ClaimsPrincipalExtensions</code>, delegan en el servicio de aplicación y traducen el resultado. Las reglas de autorización por recurso (por ejemplo, que un cliente solo vea sus propios pedidos) se resuelven en el servicio a partir del <code>OrderRequester</code>, nunca en el controlador. La figura agrupa los controladores por la política que exigen.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ControllerBase {
+  &lt;&lt;abstract&gt;&gt;
+}
+class AuthController {
+  +Login(request) AuthResponse
+  +Register(request) AuthResponse
+  +Refresh() AuthResponse
+  +Logout() void
+  +Me() UserInfo
+}
+class ProductsController {
+  +GetPaginated(page, pageSize, search, category) ProductPage
+  +GetById(id) ProductDto
+  +GetSpec(id) ProductSpecDto
+  +GetCompatibleWith(id, type) CandidateList
+  +GetBoughtTogether(id, take) BoughtTogetherResult
+  +Create(request) ProductDto
+  +Update(id, request) ProductDto
+  +Delete(id) void
+}
+class CartController {
+  +Get() CartDto
+  +Add(request) CartDto
+  +Update(cartItemId, request) CartDto
+  +Patch(cartItemId, request) CartDto
+  +Remove(cartItemId) CartDto
+  +Clear() void
+}
+class OrdersController {
+  +Checkout() OrderDto
+  +GetMine(page, pageSize) OrderList
+  +GetAll(username, status, page, pageSize) OrderList
+  +GetById(id) OrderDto
+  +ChangeStatus(id, request) OrderDto
+  +DownloadPdf(id) FileResult
+}
+ControllerBase &lt;|-- AuthController
+ControllerBase &lt;|-- ProductsController
+ControllerBase &lt;|-- CartController
+ControllerBase &lt;|-- OrdersController
+OrdersController ..> IOrderService
+CartController ..> ICartService
+ProductsController ..> IProductService
+</pre><figcaption>API: controladores de identidad, catálogo, carrito y pedidos</figcaption></figure>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ControllerBase {
+  &lt;&lt;abstract&gt;&gt;
+}
+class CompatibilityController {
+  +Check(request) BuildCheckResultDto
+  +GetCandidates(type, productIds) CandidateList
+  +GetRecommendations(productIds) RecommendationsResultDto
+  +Build(request) BuildResultDto
+  +Optimize(request) OptimizeResultDto
+  +GetRules() RuleList
+  +GetUseCases() UseCaseList
+}
+class WishlistController {
+  +Get() WishlistList
+  +Put(productId, request) WishlistItemDto
+  +Delete(productId) void
+}
+class SavedBuildsController {
+  +List() BuildList
+  +Create(request) SavedBuildDto
+  +Update(id, request) SavedBuildDto
+  +AddToCart(id) BuildToCartResult
+}
+class NotificationsController {
+  +Get(unreadOnly, page, pageSize) NotificationInbox
+  +MarkRead(id) void
+  +MarkAllRead() Count
+}
+ControllerBase &lt;|-- CompatibilityController
+ControllerBase &lt;|-- WishlistController
+ControllerBase &lt;|-- SavedBuildsController
+ControllerBase &lt;|-- NotificationsController
+CompatibilityController ..> ICompatibilityService
+</pre><figcaption>API: controladores de compatibilidad, lista de deseos, armados guardados y avisos</figcaption></figure>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ControllerBase {
+  &lt;&lt;abstract&gt;&gt;
+}
+class AdminController {
+  +GetRoles() RoleList
+  +CreateRole(request) RoleDto
+  +UpdateRole(id, request) RoleDto
+  +DeleteRole(id) void
+  +GetUsers(search, page, pageSize) UserList
+  +CreateUser(request) UserListItemDto
+  +SetBlocked(id, request) void
+  +ChangeRole(id, request) void
+}
+class AuditController {
+  +Search(filter) AuditPage
+}
+class MaintenanceController {
+  +CreateBackup() BackupResult
+  +ListBackups() BackupList
+  +CheckIntegrity() IntegrityReport
+  +Reseal() ResealResult
+}
+ControllerBase &lt;|-- AdminController
+ControllerBase &lt;|-- AuditController
+ControllerBase &lt;|-- MaintenanceController
+AdminController ..> IAdminService
+MaintenanceController ..> IMaintenanceService
+</pre><figcaption>API: controladores de administración, bitácora y mantenimiento</figcaption></figure>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ControllerBase {
+  &lt;&lt;abstract&gt;&gt;
+}
+class AiChatController {
+  +Status() AiStatus
+  +List() ConversationList
+  +Create() ConversationId
+  +Messages(id) MessageList
+  +GetConfig() AiConfig
+  +UpdateConfig(request) AiConfig
+  +TestConnection(request) AiTestResult
+}
+class AiActionsController {
+  +GetPending() ActionList
+  +Confirm(id) AiActionResult
+  +Reject(id) AiActionDto
+}
+class I18nController {
+  +GetLanguages() LanguageList
+  +GetTranslations(langCode) Dictionary
+}
+class HealthController {
+  +Get() HealthStatus
+}
+ControllerBase &lt;|-- AiChatController
+ControllerBase &lt;|-- AiActionsController
+ControllerBase &lt;|-- I18nController
+ControllerBase &lt;|-- HealthController
+AiActionsController ..> IAiActionService
+</pre><figcaption>API: controladores del asistente, idiomas y salud del servicio</figcaption></figure>
+
+<table>
+<caption>Controladores, ruta base y política de autorización</caption>
+<thead><tr><th>Controlador</th><th>Ruta base</th><th>Política exigida</th></tr></thead>
+<tbody>
+<tr><td>AuthController</td><td><code>/api/auth</code></td><td>Pública (limitación <code>auth</code>); <code>me</code> requiere sesión</td></tr>
+<tr><td>ProductsController</td><td><code>/api/products</code></td><td>Lectura pública; alta, modificación y baja con <code>products.write</code></td></tr>
+<tr><td>CartController</td><td><code>/api/cart</code></td><td><code>cart.use</code></td></tr>
+<tr><td>OrdersController</td><td><code>/api/orders</code></td><td>Checkout con <code>cart.use</code>; propios con <code>orders.read.own</code>; todos con <code>orders.read.all</code>; estado según rol y <code>orders.manage</code></td></tr>
+<tr><td>CompatibilityController</td><td><code>/api/compatibility</code></td><td>Pública; el optimizador con limitación <code>heavy</code></td></tr>
+<tr><td>WishlistController / SavedBuildsController</td><td><code>/api/wishlist</code>, <code>/api/builds</code></td><td><code>wishlist.use</code>; pasar el armado al carrito exige además <code>cart.use</code></td></tr>
+<tr><td>NotificationsController</td><td><code>/api/notifications</code></td><td>Sesión iniciada (cada usuario ve su bandeja)</td></tr>
+<tr><td>AdminController</td><td><code>/api/admin</code></td><td><code>roles.read</code>, <code>roles.write</code>, <code>users.register</code></td></tr>
+<tr><td>AuditController</td><td><code>/api/audit</code></td><td><code>audit.read</code></td></tr>
+<tr><td>MaintenanceController</td><td><code>/api/maintenance</code></td><td><code>backup.manage</code>; verificación con <code>integrity.check</code></td></tr>
+<tr><td>AiChatController / AiActionsController</td><td><code>/api/ai</code>, <code>/api/ai/actions</code></td><td><code>chat.use</code>; configuración con <code>ai.manage</code>; confirmar con <code>cart.use</code></td></tr>
+<tr><td>I18nController / HealthController</td><td><code>/api/i18n</code>, <code>/api/health</code></td><td>Públicas</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">Tiempo real, errores y semántica HTTP</h3>
+
+<p>Los dos hubs de SignalR se publican en <code>/hubs/ai</code> y <code>/hubs/live</code> y cierran la conexión cuando vence el token. <code>AiChatHub</code> exige <code>chat.use</code>, revalida la sesión en cada mensaje y transmite la respuesta del modelo token a token. <code>LiveHub</code> no tiene métodos propios: es el canal por el que el servidor empuja eventos —<code>stockChanged</code> a todos los conectados y <code>notification</code>, <code>orderChanged</code> y <code>aiActionProposed</code> solo al usuario dueño, identificado por el <code>NameIdentifier</code> del JWT—; <code>SignalRRealtimeNotifier</code> es la implementación de <code>IRealtimeNotifier</code> que usan los consumidores de la bandeja de salida para empujar avisos, cambios de pedido y propuestas del asistente.</p>
+
+<p>Las piezas HTTP transversales son tres. <code>ApiProblems</code> y <code>GlobalExceptionHandler</code> convierten cada <code>AppException</code> en una respuesta <code>application/problem+json</code> (RFC 9457) con <code>type</code> <code>urn:ventagamer:error:código</code>, el código estable en la extensión <code>error</code> y el identificador de traza, sin exponer detalles internos. <code>ConditionalGetAttribute</code> calcula un ETag débil sobre el JSON de las lecturas del catálogo e idiomas y responde 304 ante un <code>If-None-Match</code> coincidente (RFC 9110). <code>ApiVersioningSetup</code> publica cada ruta también como <code>/api/v1/…</code> e informa <code>api-supported-versions</code>. En pedidos, el controlador agrega el <code>ETag</code> derivado de <code>RowVersion</code>, acepta <code>If-Match</code> al cambiar el estado para no pisar un cambio ajeno (412 si no coincide), acepta <code>Idempotency-Key</code> en el checkout y publica la paginación en la cabecera <code>Link</code> (RFC 8288) con el total en <code>X-Total-Count</code>.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class Hub {
+  &lt;&lt;abstract&gt;&gt;
+}
+class AiChatHub {
+  +SendMessage(conversationId, text) Task
+}
+class LiveHub {
+  &lt;&lt;canal de servidor a cliente&gt;&gt;
+}
+class SignalRRealtimeNotifier {
+  +StockChangedAsync(levels) Task
+  +NotificationCreatedAsync(userId, notification) Task
+  +OrderChangedAsync(userId, orderId, status) Task
+  +AiActionProposedAsync(userId, action) Task
+}
+class ApiProblems {
+  &lt;&lt;static&gt;&gt;
+  +string ErrorCodeKey$
+  +TypeFor(code)$ string
+  +ToStatus(kind)$ int
+  +Customize(context)$ void
+  +WriteAsync(http, status, code, detail)$ Task
+}
+class GlobalExceptionHandler {
+  +TryHandleAsync(http, exception) ValueTask~bool~
+}
+class IExceptionHandler {
+  &lt;&lt;interface&gt;&gt;
+}
+class ConditionalGetAttribute {
+  +OnResultExecutionAsync(context, next) Task
+}
+class IAsyncResultFilter {
+  &lt;&lt;interface&gt;&gt;
+}
+class ApiVersioningSetup {
+  &lt;&lt;static&gt;&gt;
+  +AddVentaGamerApiVersioning(services)$ IServiceCollection
+}
+class VersionedRouteConvention {
+  +Apply(application) void
+}
+class BearerSecuritySchemeTransformer {
+  +TransformAsync(document, context) Task
+}
+Hub &lt;|-- AiChatHub
+Hub &lt;|-- LiveHub
+IRealtimeNotifier &lt;|.. SignalRRealtimeNotifier
+SignalRRealtimeNotifier ..> LiveHub : IHubContext
+AiChatHub ..> IAiChatService
+IExceptionHandler &lt;|.. GlobalExceptionHandler
+GlobalExceptionHandler ..> ApiProblems
+IAsyncResultFilter &lt;|.. ConditionalGetAttribute
+ApiVersioningSetup *-- VersionedRouteConvention
+</pre><figcaption>API: hubs de tiempo real, ProblemDetails, GET condicional y versionado</figcaption></figure>
+
+<h3 class="no-num">Integración B2B: SOAP y gRPC</h3>
+
+<p>Además de la API REST, la capa expone dos contratos de integración para socios, cableados en <code>Integration/IntegrationSetup.cs</code>. <code>CatalogoB2BService</code> implementa el contrato SOAP <code>ICatalogoB2B</code> en <code>/soap/b2b</code> (operaciones protegidas con la política <code>b2b.access</code>, WSDL público), y <code>CompatibilityGrpcService</code> hereda de la base generada por <code>Grpc.Tools</code> a partir de <code>compatibility.proto</code>. El stock en vivo tiene un único notificador compuesto: <code>StockFeedRealtimeNotifier</code> reenvía cada cambio tanto a SignalR (navegadores) como a <code>StockFeed</code>, que mantiene un canal acotado por suscriptor del stream <code>WatchStock</code> (hasta 200 suscriptores y 256 mensajes en espera por cada uno). Ambos servicios reutilizan los mismos servicios de aplicación que los controladores: cambia la representación, no la lógica.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class ICatalogoB2B {
+  &lt;&lt;interface&gt;&gt;
+  +ObtenerCatalogo(pagina, tamanio, categoria) CatalogoPagina
+  +ConsultarStock(productIds) NivelStock[]
+  +CotizarArmado(productIds) CotizacionArmado
+}
+class CatalogoB2BService {
+  +SafeFaultMessage(ex) string
+}
+class CompatibilityBase {
+  &lt;&lt;generada&gt;&gt;
+}
+class CompatibilityGrpcService {
+  +Check(request, context) CheckReply
+  +GetCandidates(request, context) CandidatesReply
+  +WatchStock(request, stream, context)
+}
+class StockFeed {
+  +Publish(levels)
+  +int SubscriberCount
+  +TrySubscribe() Subscription
+}
+class StockFeedRealtimeNotifier {
+  +StockChangedAsync(levels)
+  +NotificationCreatedAsync(userId, notification)
+  +OrderChangedAsync(userId, orderId, status)
+}
+class IRealtimeNotifier {
+  &lt;&lt;interface&gt;&gt;
+}
+ICatalogoB2B &lt;|.. CatalogoB2BService
+CompatibilityBase &lt;|-- CompatibilityGrpcService
+IRealtimeNotifier &lt;|.. StockFeedRealtimeNotifier
+StockFeedRealtimeNotifier --> StockFeed : publica
+StockFeedRealtimeNotifier --> SignalRRealtimeNotifier : reenvía
+CompatibilityGrpcService ..> StockFeed : suscribe
+CompatibilityGrpcService ..> ICompatibilityService
+CatalogoB2BService ..> IProductService
+CatalogoB2BService ..> ICompatibilityService
+CatalogoB2BService ..> IAppDbContext
+</pre><figcaption>API: servicios de integración B2B por SOAP y gRPC</figcaption></figure>

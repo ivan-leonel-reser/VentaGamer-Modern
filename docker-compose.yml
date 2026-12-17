@@ -24,7 +24,8 @@ services:
     image: ollama/ollama:latest
     container_name: ventagamer-ollama
     ports:
-      - "11434:11434"
+      # Solo loopback: Ollama no tiene autenticacion; publicado en 0.0.0.0 lo usaba cualquiera de la red.
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollamadata:/root/.ollama
     healthcheck:
@@ -33,6 +34,27 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  # Broker de mensajeria (U3). Opcional: `docker compose --profile messaging up -d` y
+  # RABBITMQ_ENABLED=true en .env. Sin el, los eventos del outbox igual llegan al sitio en vivo.
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    container_name: ventagamer-rabbitmq
+    profiles: ["messaging"]
+    environment:
+      RABBITMQ_DEFAULT_USER: "ventagamer"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-}"
+    ports:
+      # Consola de administracion solo en loopback: http://localhost:15672
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   backend:
     build:
@@ -54,6 +76,11 @@ services:
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY es requerido - generar con: openssl rand -base64 48}"
       Jwt__AccessTokenMinutes: "30"
       Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD es requerido - password inicial del usuario admin}"
+      # Usuarios demo con passwords conocidas (cliente, juan, webmaster, tester, partner). Solo para
+      # demos locales: levantar.sh / levantar.ps1 lo ponen en true; en un servidor real, false.
+      Seed__DemoUsers: "${SEED_DEMO_USERS:-false}"
+      # Sello HMAC de las filas criticas (pedidos). Sin clave la API no arranca: no hay default.
+      Maintenance__HmacKey: "${MAINTENANCE_HMAC_KEY:?MAINTENANCE_HMAC_KEY es requerido - generar con: openssl rand -base64 48}"
       Cors__AllowedOrigins__0: "${FRONTEND_ORIGIN:-http://localhost:8080}"
       AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
       Ollama__BaseUrl: "${OLLAMA_BASE_URL:-http://ollama:11434}"
@@ -65,18 +92,38 @@ services:
       Ollama__AllowedHosts__1: "ollama"
       # Prender solo cuando haya terminacion TLS delante del frontend.
       Security__EnforceHttps: "${ENFORCE_HTTPS:-false}"
+      # Reenvio de eventos a RabbitMQ (perfil "messaging"). Apagado si no se pide.
+      RabbitMq__Enabled: "${RABBITMQ_ENABLED:-false}"
+      RabbitMq__Uri: "amqp://ventagamer:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/"
+      # gRPC (unidad 3): puerto h2c propio, HTTP/2 solamente. El :8080 sigue igual.
+      Grpc__Port: "5051"
+      Grpc__Host: "0.0.0.0"
     ports:
-      - "5050:8080"
+      # Solo loopback (A2): desde afuera se entra por el nginx del frontend. Publicado en todas las
+      # interfaces, un cliente podia saltearse el proxy y falsear X-Forwarded-For.
+      - "127.0.0.1:5050:8080"
+      # gRPC h2c, tambien solo loopback (nginx no lo proxya: es para clientes B2B locales/tunel).
+      - "127.0.0.1:5051:5051"
+    # Sin esto, `up --wait` daba por lista la API mientras todavia migraba la base.
+    # La imagen aspnet no trae curl: se consulta /api/health con bash.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 120s
 
   frontend:
     build:
       context: ./frontend
     container_name: ventagamer-web
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "8080:80"
 
 volumes:
   sqldata:
   ollamadata:
+  rabbitdata:

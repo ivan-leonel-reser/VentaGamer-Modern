@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import { toApiError } from "../../lib/api";
+import { useTranslation } from "react-i18next";
+import { toApiError } from "../../lib/errors";
 
 type Props = {
   /** Mensaje ya resuelto. Si falta, se deriva de `error`. */
   message?: ReactNode;
   /** Error crudo (axios / Error / unknown) — se formatea con `toApiError`. */
   error?: unknown;
-  /** Prefijo del bloque. Default `ERR`. */
+  /** Prefijo decorativo del bloque. Default `ERR`. */
   tag?: string;
   onDismiss?: () => void;
   onRetry?: () => void;
@@ -14,8 +15,7 @@ type Props = {
 };
 
 /**
- * Banner de error inline (el markup que estaba copiado en Cart, Admin,
- * AdminProducts y Maintenance). Para feedback efimero preferir `useToast()`.
+ * Banner de error inline. Para feedback efimero preferir `useToast()`.
  */
 export function ErrorBanner({
   message,
@@ -25,7 +25,8 @@ export function ErrorBanner({
   onRetry,
   className = "",
 }: Props) {
-  const text = message ?? (error !== undefined ? toApiError(error).message : null);
+  const { t } = useTranslation();
+  const text = message ?? (error !== undefined && error !== null ? toApiError(error).message : null);
   if (!text) return null;
 
   return (
@@ -42,19 +43,19 @@ export function ErrorBanner({
           <button
             type="button"
             onClick={onRetry}
-            className="uppercase tracking-widest2 hover:text-neon-cyan transition-colors"
+            className="min-h-[24px] uppercase tracking-widest2 hover:text-neon-cyan transition-colors"
           >
-            ↻ reintentar
+            ↻ {t("common.retry")}
           </button>
         )}
         {onDismiss && (
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Descartar error"
-            className="hover:text-fg transition-colors"
+            aria-label={t("common.dismissError")}
+            className="inline-flex items-center justify-center min-h-[24px] min-w-[24px] hover:text-fg transition-colors"
           >
-            ✕
+            <span aria-hidden>✕</span>
           </button>
         )}
       </span>

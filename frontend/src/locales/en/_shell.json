@@ -1,0 +1,71 @@
+{
+  "titles": {
+    "catalog": "Catalog",
+    "product": "Product",
+    "build": "Build your PC",
+    "home": "Home",
+    "login": "Sign in",
+    "register": "Create account",
+    "passwordReset": "Recover password",
+    "cart": "Cart",
+    "orders": "My orders",
+    "order": "Order details",
+    "admin": "Admin",
+    "adminProducts": "Products",
+    "adminOrders": "Sales",
+    "adminAi": "AI settings",
+    "audit": "Audit log",
+    "maintenance": "Maintenance",
+    "config": "Settings",
+    "help": "Help",
+    "notFound": "Page not found",
+    "wishlist": "Wishlist",
+    "builds": "My builds",
+    "buildDetail": "Saved build"
+  },
+  "session": {
+    "title": "Session",
+    "expired": "Your session expired. Please sign in again.",
+    "revoked": "Your session was closed: your access is no longer valid.",
+    "restoring": "Restoring session…"
+  },
+  "guard": {
+    "restrictedTitle": "Restricted access",
+    "restrictedDescription": "Your role doesn't have permission for this section.",
+    "requires": "Requires: {{permissions}}",
+    "backToCatalog": "Back to the catalog"
+  },
+  "crash": {
+    "reload": "Reload the app",
+    "home": "Go to the catalog",
+    "crash": {
+      "tag": "[ Error · interface failure ]",
+      "title": "The game crashed",
+      "description": "Something failed while showing this screen. You can retry or go back to the catalog."
+    },
+    "update": {
+      "tag": "[ New version available ]",
+      "title": "There's a new version",
+      "description": "We released an update while you had the page open. Reload to continue."
+    },
+    "offline": {
+      "tag": "[ Offline ]",
+      "title": "You're offline",
+      "description": "This section isn't saved for offline use. Reload the page once you're back online."
+    }
+  },
+  "pwa": {
+    "offlineBanner": "Offline · showing the last saved data",
+    "updateTitle": "New version available",
+    "updateDescription": "Update to use the latest version. If you're in the middle of a purchase, finish it first.",
+    "updateNow": "Update",
+    "later": "Later",
+    "offlineReadyTitle": "Ready to work offline",
+    "offlineReadyDescription": "The catalog pages you visited stay available even without internet."
+  },
+  "notFound": {
+    "title": "Game over · lost route",
+    "description": "The page you're looking for doesn't exist or has moved.",
+    "backToCatalog": "Back to the catalog"
+  }
+}

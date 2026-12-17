@@ -1,0 +1,52 @@
+{
+  "appName": "VentaGamer",
+  "processing": "Procesando…",
+  "loading": "Cargando…",
+  "close": "Cerrar",
+  "cancel": "Cancelar",
+  "save": "Guardar",
+  "delete": "Eliminar",
+  "edit": "Editar",
+  "create": "Crear",
+  "back": "Volver",
+  "retry": "Reintentar",
+  "reload": "Recargar",
+  "search": "Buscar",
+  "clear": "Limpiar",
+  "apply": "Aplicar",
+  "yes": "Sí",
+  "no": "No",
+  "all": "Todos",
+  "none": "Ninguno",
+  "optional": "opcional",
+  "required": "(obligatorio)",
+  "dismissError": "Descartar error",
+  "imageUnavailable": "Imagen no disponible",
+  "lightbox": {
+    "label": "Vista ampliada de la imagen",
+    "close": "Cerrar vista ampliada"
+  },
+  "pagination": {
+    "label": "Paginación",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "previousAria": "Página anterior",
+    "nextAria": "Página siguiente",
+    "status": "Página {{page}} de {{total}}"
+  },
+  "toast": {
+    "success": "Listo",
+    "error": "Error",
+    "info": "Aviso",
+    "dismiss": "Cerrar notificación"
+  },
+  "confirm": {
+    "title": "¿Confirmás la operación?",
+    "confirm": "Confirmar",
+    "tag": "// Confirmación requerida",
+    "dangerTag": "// Acción destructiva",
+    "message": "Revisá los datos antes de continuar.",
+    "dangerMessage": "Esta operación no se puede deshacer."
+  },
+  "closeWithEsc": "Cerrar (Esc)"
+}

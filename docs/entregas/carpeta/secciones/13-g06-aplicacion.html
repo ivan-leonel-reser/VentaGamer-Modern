@@ -1,0 +1,266 @@
+<h2 class="no-num">G06.4 – Capa de aplicación (contratos y DTOs)</h2>
+
+<p><code>VentaGamer.Application</code> define qué puede hacer el sistema sin decir cómo: interfaces de servicio por funcionalidad, objetos de transferencia (DTOs) y las excepciones de negocio. La API depende solo de estas interfaces, y las implementaciones concretas viven en infraestructura; eso permite probar los controladores con dobles de prueba y reemplazar, por ejemplo, el notificador en tiempo real por <code>NullRealtimeNotifier</code> en los procesos que no tienen SignalR. Los DTOs son <code>record</code> posicionales de solo lectura, con los atributos de validación en los parámetros del constructor primario.</p>
+
+<p>Las interfaces reciben siempre un <code>CancellationToken</code> (omitido en las figuras) y, cuando la operación depende de quién la pide, un objeto que describe al solicitante en vez de un simple identificador: <code>OrderRequester</code> lleva si puede gestionar pedidos o leer los de todos, y <code>AdminRequester</code> lleva los permisos efectivos de quien opera el panel para aplicar la regla anti-escalada.</p>
+
+<h3 class="no-num">Servicios del dominio comercial</h3>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class IProductService {
+  &lt;&lt;interface&gt;&gt;
+  +GetPaginatedAsync(page, pageSize, search, category) Task~PaginatedResult~
+  +GetByIdAsync(id, includeInactive) Task~ProductDto~
+  +CreateAsync(request) Task~ProductDto~
+  +UpdateAsync(id, request) Task~ProductDto~
+  +DeleteAsync(id) Task
+  +GetCategoriesAsync() Task~IReadOnlyList~
+  +GetBoughtTogetherAsync(productId, take) Task~BoughtTogetherResult~
+}
+class ICartService {
+  &lt;&lt;interface&gt;&gt;
+  +GetCurrentAsync(userId) Task~CartDto~
+  +AddItemAsync(userId, request) Task~CartDto~
+  +UpdateItemAsync(userId, cartItemId, request) Task~CartDto~
+  +RemoveItemAsync(userId, cartItemId) Task~CartDto~
+  +ClearAsync(userId) Task
+}
+class IOrderService {
+  &lt;&lt;interface&gt;&gt;
+  +CheckoutAsync(userId, idempotencyKey) Task~CheckoutResult~
+  +GetByIdAsync(orderId, requester) Task~OrderDto~
+  +GetMyOrdersAsync(userId, page, pageSize) Task~OrderPage~
+  +GetAllOrdersAsync(requester, username, status, page, pageSize) Task~OrderPage~
+  +ChangeStatusAsync(orderId, next, note, expectedVersion, requester) Task~OrderDto~
+}
+class ICompatibilityService {
+  &lt;&lt;interface&gt;&gt;
+  +CheckAsync(productIds) Task~BuildCheckResultDto~
+  +GetCandidatesAsync(type, productIds) Task~IReadOnlyList~
+  +GetRecommendationsAsync(productIds) Task~RecommendationsResultDto~
+  +BuildAsync(budget, useCase, owned) Task~BuildResultDto~
+  +OptimizeAsync(request) Task~OptimizeResultDto~
+  +GetSpecAsync(productId) Task~ProductSpecDto~
+}
+class IComponentResolver {
+  &lt;&lt;interface&gt;&gt;
+  +ResolveAsync(text) Task~ComponentMatchDto~
+  +ResolveManyAsync(texts) Task~IReadOnlyList~
+}
+class IWishlistService {
+  &lt;&lt;interface&gt;&gt;
+  +GetAsync(userId) Task~IReadOnlyList~
+  +UpsertAsync(userId, productId, request) Task~ItemAndCreated~
+  +RemoveAsync(userId, productId) Task
+}
+class ISavedBuildService {
+  &lt;&lt;interface&gt;&gt;
+  +ListAsync(userId) Task~IReadOnlyList~
+  +GetAsync(userId, buildId) Task~SavedBuildDto~
+  +CreateAsync(userId, request) Task~SavedBuildDto~
+  +UpdateAsync(userId, buildId, request) Task~SavedBuildDto~
+  +DeleteAsync(userId, buildId) Task
+  +AddToCartAsync(userId, buildId) Task~BuildToCartResult~
+}
+class INotificationService {
+  &lt;&lt;interface&gt;&gt;
+  +GetInboxAsync(userId, unreadOnly, page, pageSize) Task~NotificationInbox~
+  +MarkReadAsync(userId, notificationId) Task
+  +MarkAllReadAsync(userId) Task~int~
+}
+class IRealtimeNotifier {
+  &lt;&lt;interface&gt;&gt;
+  +StockChangedAsync(levels) Task
+  +NotificationCreatedAsync(userId, notification) Task
+  +OrderChangedAsync(userId, orderId, status) Task
+  +AiActionProposedAsync(userId, action) Task
+}
+ICompatibilityService ..> IComponentResolver : resuelve texto libre
+ISavedBuildService ..> ICartService : pasa el armado al carrito
+</pre><figcaption>Capa de aplicación: contratos de catálogo, carrito, pedidos, compatibilidad, deseos y avisos</figcaption></figure>
+
+<h3 class="no-num">Servicios de plataforma, seguridad y asistente</h3>
+
+<p>El segundo grupo reúne los contratos que no son del dominio comercial: autenticación con sesión renovable, administración de roles y usuarios, bitácora, mantenimiento (copia de seguridad, verificación y re-sellado de integridad), configuración persistida y el asistente inteligente. <code>IAiTool</code> es el contrato de cada herramienta que el modelo de lenguaje puede invocar: expone nombre, descripción y esquema JSON de parámetros y se ejecuta con un <code>AiToolContext</code> que contiene el usuario y sus permisos, de modo que una herramienta de administración nunca se ofrece ni se ejecuta para un cliente. <code>IAppDbContext</code> abstrae los <code>DbSet</code> que la aplicación necesita sin exponer el tipo concreto del contexto.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class IAuthService {
+  &lt;&lt;interface&gt;&gt;
+  +LoginAsync(request) Task~AuthSession~
+  +RegisterAsync(request) Task~AuthSession~
+  +RefreshAsync(refreshToken) Task~AuthSession~
+  +LogoutAsync(refreshToken) Task
+  +GetCurrentUserAsync(userId) Task~UserInfo~
+}
+class IAdminService {
+  &lt;&lt;interface&gt;&gt;
+  +GetRolesAsync() Task~IReadOnlyList~
+  +GetPermissionsAsync() Task~IReadOnlyList~
+  +CreateRoleAsync(request, requester) Task~RoleDto~
+  +UpdateRoleAsync(roleId, request, requester) Task~RoleDto~
+  +DeleteRoleAsync(roleId, requester) Task
+  +GetUsersAsync(search, page, pageSize) Task~UserPage~
+  +CreateUserAsync(request, requester) Task~UserListItemDto~
+  +SetUserBlockedAsync(userId, isBlocked, requester) Task
+  +ChangeUserRoleAsync(userId, roleId, requester) Task
+}
+class IAuditService {
+  &lt;&lt;interface&gt;&gt;
+  +SearchAsync(filter) Task~PaginatedResult~
+  +LogAsync(module, message, userId) Task
+}
+class IMaintenanceService {
+  &lt;&lt;interface&gt;&gt;
+  +CreateBackupAsync() Task~BackupResult~
+  +ListBackupsAsync() Task~IReadOnlyList~
+  +CheckIntegrityAsync() Task~IntegrityReport~
+  +ResealAsync() Task~ResealResult~
+}
+class ISystemSettingService {
+  &lt;&lt;interface&gt;&gt;
+  +GetAsync(key) Task~string~
+  +GetOrDefaultAsync(key, fallback) Task~string~
+  +SetAsync(key, value, description) Task
+  +GetByPrefixAsync(prefix) Task~IReadOnlyList~
+}
+class IAiChatService {
+  &lt;&lt;interface&gt;&gt;
+  +IsAvailableAsync() Task~bool~
+  +ProcessMessageAsync(userContext, conversationId, userMessage, onToken) Task~AiChatResult~
+  +CreateConversationAsync(userId) Task~int~
+  +GetConversationsAsync(userId) Task~IReadOnlyList~
+  +GetMessagesAsync(conversationId, userId) Task~IReadOnlyList~
+  +DeleteConversationAsync(conversationId, userId) Task
+}
+class IAiActionService {
+  &lt;&lt;interface&gt;&gt;
+  +ProposeAddToCartAsync(userId, productId, quantity) Task~AiActionDto~
+  +GetPendingAsync(userId) Task~IReadOnlyList~
+  +ConfirmAsync(userId, actionId) Task~AiActionResult~
+  +RejectAsync(userId, actionId) Task~AiActionDto~
+}
+class IAiTool {
+  &lt;&lt;interface&gt;&gt;
+  +string Name
+  +string Description
+  +object ParametersSchema
+  +ExecuteAsync(arguments, context) Task~AiToolResult~
+}
+class AiToolContext {
+  &lt;&lt;record&gt;&gt;
+  +int UserId
+  +string Username
+  +string RoleName
+  +IReadOnlySet~string~ Permissions
+}
+class IAppDbContext {
+  &lt;&lt;interface&gt;&gt;
+  +DbSet~AppUser~ Users
+  +DbSet~Product~ Products
+  +DbSet~Order~ Orders
+  +DbSet~AuditLog~ AuditLogs
+  +SaveChangesAsync() Task~int~
+}
+IAiChatService ..> IAiTool : invoca
+IAiTool ..> AiToolContext : recibe
+IAiChatService ..> ISystemSettingService : URL y modelo vigentes
+IAiActionService ..> ICartService : ejecuta lo confirmado
+</pre><figcaption>Capa de aplicación: contratos de autenticación, administración, mantenimiento y asistente</figcaption></figure>
+
+<h3 class="no-num">DTOs principales y jerarquía de excepciones</h3>
+
+<p>Toda falla esperada del negocio es una subclase de <code>AppException</code> con dos datos: un <code>Code</code> estable en español (por ejemplo <code>stock_insuficiente</code> o <code>transicion_invalida</code>) que el frontend traduce, y un <code>ProblemKind</code> que la API convierte en código HTTP al armar la respuesta ProblemDetails (RFC 9457). Así ningún controlador decide códigos de estado a mano y ningún mensaje interno llega al cliente. <code>OrderDto</code> incorpora, además de los datos del pedido, las transiciones que el solicitante puede ejecutar, la versión para concurrencia optimista y los enlaces hipermedia <code>_links</code>.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction LR
+class AppException {
+  &lt;&lt;abstract&gt;&gt;
+  +string Code
+  +ProblemKind Kind
+}
+class ProblemKind {
+  &lt;&lt;enumeration&gt;&gt;
+  Validation
+  Unauthorized
+  Forbidden
+  NotFound
+  Conflict
+  Locked
+  PreconditionFailed
+  PreconditionRequired
+  UnprocessableEntity
+  TooManyRequests
+  ServiceUnavailable
+}
+AppException --> ProblemKind
+class CheckoutStockException
+class InvalidOrderTransitionException
+class OrderVersionMismatchException
+AppException &lt;|-- CheckoutStockException
+AppException &lt;|-- InvalidOrderTransitionException
+AppException &lt;|-- OrderVersionMismatchException
+class OrderDto {
+  &lt;&lt;record&gt;&gt;
+  +int Id
+  +string OrderNumber
+  +DateTime PlacedAtUtc
+  +decimal Total
+  +IReadOnlyList~OrderItemDto~ Items
+  +string CustomerUsername
+  +OrderStatus Status
+  +IReadOnlyList~OrderStatusChangeDto~ StatusHistory
+  +IReadOnlyList~OrderStatus~ AllowedTransitions
+  +string Version
+  +Links _links
+}
+class CheckoutResult {
+  &lt;&lt;record&gt;&gt;
+  +OrderDto Order
+  +bool Replayed
+}
+class AuthResponse {
+  &lt;&lt;record&gt;&gt;
+  +string AccessToken
+  +DateTime ExpiresAtUtc
+  +UserInfo User
+}
+class UserInfo {
+  &lt;&lt;record&gt;&gt;
+  +int Id
+  +string Username
+  +string RoleName
+  +string LanguageCode
+  +IReadOnlyCollection~string~ Permissions
+}
+CheckoutResult *-- OrderDto
+AuthResponse *-- UserInfo
+</pre><figcaption>Capa de aplicación: DTOs de pedido y sesión, y jerarquía de excepciones de negocio</figcaption></figure>
+<p>La figura muestra la raíz de la jerarquía con tres subclases representativas; la capa de aplicación define más de cuarenta excepciones de negocio, todas derivadas de <code>AppException</code>. La tabla siguiente reúne las principales con el código estable que viaja en el ProblemDetails, su <code>ProblemKind</code> y el estado HTTP al que lo traduce <code>ApiProblems</code>.</p>
+<table>
+  <caption>Excepciones de negocio principales y su traducción a HTTP</caption>
+  <thead><tr><th>Excepción</th><th>Código</th><th>ProblemKind</th><th>HTTP</th></tr></thead>
+  <tbody>
+    <tr><td><code>InsufficientStockException</code></td><td><code>stock_insuficiente</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>CheckoutStockException</code></td><td><code>stock_insuficiente</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>EmptyCartException</code></td><td><code>carrito_vacio</code></td><td>Validation</td><td>400</td></tr>
+    <tr><td><code>ProductsUnavailableException</code></td><td><code>productos_no_disponibles</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>CheckoutInProgressException</code></td><td><code>checkout_en_curso</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>InvalidIdempotencyKeyException</code></td><td><code>idempotency_key_invalida</code></td><td>Validation</td><td>400</td></tr>
+    <tr><td><code>InvalidOrderTransitionException</code></td><td><code>transicion_invalida</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>OrderTransitionForbiddenException</code></td><td><code>transicion_no_permitida</code></td><td>Forbidden</td><td>403</td></tr>
+    <tr><td><code>OrderVersionMismatchException</code></td><td><code>version_desactualizada</code></td><td>PreconditionFailed</td><td>412</td></tr>
+    <tr><td><code>OrderNotFoundException</code></td><td><code>pedido_no_encontrado</code></td><td>NotFound</td><td>404</td></tr>
+    <tr><td><code>PrivilegeEscalationException</code></td><td><code>privilegios_insuficientes</code></td><td>Forbidden</td><td>403</td></tr>
+    <tr><td><code>CircularRoleHierarchyException</code></td><td><code>ciclo</code></td><td>Validation</td><td>400</td></tr>
+    <tr><td><code>LastAdministratorException</code></td><td><code>ultimo_administrador</code></td><td>Conflict</td><td>409</td></tr>
+    <tr><td><code>UserBlockedException</code></td><td><code>usuario_bloqueado</code></td><td>Locked</td><td>423</td></tr>
+    <tr><td><code>InvalidCredentialsException</code></td><td><code>credenciales_invalidas</code></td><td>Unauthorized</td><td>401</td></tr>
+    <tr><td><code>RefreshTokenInvalidException</code></td><td><code>refresh_invalido</code></td><td>Unauthorized</td><td>401</td></tr>
+    <tr><td><code>AiUnavailableException</code></td><td><code>ollama_offline</code></td><td>ServiceUnavailable</td><td>503</td></tr>
+    <tr><td><code>AiTimeoutException</code></td><td><code>ia_tiempo_agotado</code></td><td>ServiceUnavailable</td><td>503</td></tr>
+    <tr><td><code>OptimizerBusyException</code></td><td><code>optimizador_ocupado</code></td><td>ServiceUnavailable</td><td>503</td></tr>
+    <tr><td><code>TooManySavedBuildsException</code></td><td><code>demasiados_armados</code></td><td>Conflict</td><td>409</td></tr>
+  </tbody>
+</table>

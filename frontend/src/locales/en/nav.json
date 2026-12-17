@@ -1,0 +1,21 @@
+{
+  "catalog": "Catalog",
+  "build": "Build your PC",
+  "cart": "Cart",
+  "myOrders": "My orders",
+  "products": "Products",
+  "sales": "Sales",
+  "admin": "Admin",
+  "audit": "Audit log",
+  "maintenance": "Maintenance",
+  "ai": "AI",
+  "config": "Settings",
+  "help": "Help",
+  "login": "Sign in",
+  "logout": "Sign out",
+  "logoutAs": "Sign out · {{username}}",
+  "cartBadge_one": "{{count}} unit in the cart",
+  "cartBadge_other": "{{count}} units in the cart",
+  "wishlist": "Wishlist",
+  "builds": "Builds"
+}

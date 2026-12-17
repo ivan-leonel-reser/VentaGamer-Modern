@@ -1,0 +1,75 @@
+{
+  "fecha": "2026-11-27T19:57:22.767Z",
+  "herramienta": "@axe-core/playwright 4.14.0",
+  "etiquetas": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa"
+  ],
+  "viewport": "1440x900",
+  "paginas": [
+    {
+      "pagina": "login",
+      "url": "/login",
+      "violaciones": [],
+      "totalViolaciones": 0,
+      "seriasOCriticas": 0,
+      "reglasAprobadas": 28,
+      "incompletas": 1,
+      "noAplicables": 35
+    },
+    {
+      "pagina": "catálogo",
+      "url": "/",
+      "violaciones": [],
+      "totalViolaciones": 0,
+      "seriasOCriticas": 0,
+      "reglasAprobadas": 29,
+      "incompletas": 2,
+      "noAplicables": 34
+    },
+    {
+      "pagina": "producto 23",
+      "url": "/product/23",
+      "violaciones": [],
+      "totalViolaciones": 0,
+      "seriasOCriticas": 0,
+      "reglasAprobadas": 31,
+      "incompletas": 2,
+      "noAplicables": 32,
+      "violacionesIniciales": [
+        {
+          "id": "label-content-name-mismatch",
+          "impacto": "serious",
+          "ayuda": "Elements must have their visible text as part of their accessible name",
+          "nodos": 1,
+          "ejemplos": [
+            ".block"
+          ]
+        }
+      ],
+      "nota": "Corregido (boton Ampliar imagen sin texto visible adentro); re-corrida 27/11/2026: 0 violaciones."
+    },
+    {
+      "pagina": "carrito",
+      "url": "/cart",
+      "violaciones": [],
+      "totalViolaciones": 0,
+      "seriasOCriticas": 0,
+      "reglasAprobadas": 31,
+      "incompletas": 3,
+      "noAplicables": 32
+    },
+    {
+      "pagina": "armador",
+      "url": "/build?budget=1500&useCase=gaming1080",
+      "violaciones": [],
+      "totalViolaciones": 0,
+      "seriasOCriticas": 0,
+      "reglasAprobadas": 31,
+      "incompletas": 1,
+      "noAplicables": 32
+    }
+  ]
+}

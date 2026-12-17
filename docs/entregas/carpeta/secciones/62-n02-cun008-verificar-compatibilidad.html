@@ -1,0 +1,242 @@
+<h2 class="no-num">N02.3 – CUN008 – Verificar la compatibilidad de un armado</h2>
+
+<h3 class="no-num">N02.3.1 – Especificación de caso de uso “CUN008 – Verificar la compatibilidad de un armado”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN008 – Verificar la compatibilidad de un armado</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente arma una PC paso a paso o revisa un conjunto de componentes (los del carrito, un armado guardado o uno propuesto) y el sistema le dice si es compatible, qué reglas se violan, qué advertencias de holgura hay, qué componentes faltan y cuál es el consumo estimado. En el modo paso a paso, además, el sistema ofrece para cada tipo solo los candidatos que son compatibles con todo lo ya elegido.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente (o visitante: los endpoints son anónimos).</td></tr>
+<tr><th>Actor Secundario</th><td>—</td></tr>
+<tr><th>Precondiciones</th><td>Los componentes a verificar existen, están activos y tienen ficha técnica; un producto sin ficha no restringe y uno dado de baja no se carga.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Es incluido por “CUN007 – Armar una PC por presupuesto” y por “CUN011 – Negociar el armado con agentes vendedores”. Lo invoca “CUN009 – Consultar al asistente IA” mediante las herramientas <code>verificar_compatibilidad</code> y <code>buscar_compatibles</code>.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente ingresa a <code>/build</code> y elige el modo “Paso a paso” (<code>StepMode</code>).</li>
+<li>Para el tipo actual (por ejemplo, placa madre), la SPA pide <code>GET /api/compatibility/candidates?type=Motherboard&amp;context=ids&amp;maxPrice=…</code>, donde <code>context</code> son los ids ya elegidos (un id repetido es otra unidad).</li>
+<li>El sistema carga el contexto, construye el <code>CompatibilityProfile</code> y devuelve solo los candidatos que lo satisfacen, cada uno con su explicación y sus avisos de holgura. Ejemplo de la especificación: con un i5-13600KF (LGA1700) y una RAM DDR5 elegidos, de las cuatro placas LGA1700 del catálogo quedan solo las dos DDR5.</li>
+<li>El cliente elige un candidato y la SPA lo agrega al contexto.</li>
+<li>La SPA envía <code>POST /api/compatibility/check</code> con <code>{ productIds: [...] }</code>.</li>
+<li>El sistema carga los componentes (respetando las unidades repetidas) y construye el perfil acumulado: socket, tipo de memoria, form factor de la placa y los que admite el gabinete, techo y piso de largo de GPU, techo y piso de altura de cooler, watts mínimos de fuente, slots y capacidad de memoria, cantidad de NVMe y sockets y TDP del cooler.</li>
+<li>El sistema evalúa las reglas R1 a R16 (<code>CompatibilityRules.Evaluate</code>) y separa los hallazgos en violaciones (<code>Incompatible</code>) y advertencias (<code>Advertencia</code>); agrega los conflictos del perfil y calcula los tipos faltantes (<code>MissingTypes</code>).</li>
+<li>El sistema responde con un <code>BuildCheckResultDto</code>: <code>IsCompatible</code>, violaciones, advertencias, conflictos, faltantes, ítems con su explicación, total, consumo estimado, fuente recomendada, el perfil y un resumen (“Armado compatible y completo”, “Armado compatible, pero falta: …” o “Hay N problema(s) de compatibilidad”).</li>
+<li>La SPA muestra el veredicto con la lista de reglas (<code>RuleList</code>) y vuelve al paso 2 con el siguiente tipo.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>2.1. El cliente parte de un producto del catálogo: el detalle del producto usa <code>GET /api/products/compatible-with/{id}?type=…</code> con ese único producto como contexto.</p>
+<p>2.2. Desde el carrito, el panel “Completá tu build” (<code>CartBuildPanel</code>) usa <code>GET /api/compatibility/recommendations?productId=…&amp;cart=…&amp;budget=…</code> para sugerir lo que falta.</p>
+<p>3.1. Un candidato entra pero con margen menor que 15 mm (o la fuente con menos de 80 W de margen, o la RAM más rápida que lo que soporta la placa): se ofrece igual con la advertencia R16 (por ejemplo, “la placa de video entra por 2 mm”).</p>
+<p>3.2. El contexto tiene un CPU con soporte de memoria dual (<code>"DDR4,DDR5"</code>): no fija el tipo de memoria; lo define la placa que se elija y la comparación es por pertenencia.</p>
+<p>6.1. Hay dos kits de RAM o dos NVMe (ids repetidos): las unidades cuentan para R4 (módulos contra slots), R5 (capacidad contra máximo) y R12 (un slot M.2 por NVMe).</p>
+<p>6.2. Hay dos componentes “uno por PC” del mismo tipo (por ejemplo, dos placas): el perfil toma el primero y el segundo se informa como conflicto.</p>
+<p>7.1. El CPU tiene gráficos integrados: la GPU deja de ser obligatoria (R14); si el CPU no trae cooler, el cooler pasa a ser obligatorio (R15).</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>5.1. La lista de productos está vacía: 400 (“Hay que mandar al menos un producto”).</p>
+<p>5.2. La lista supera las 40 unidades (tope <code>MaxBuildUnits</code>): 400 en formato ProblemDetails.</p>
+<p>2.3. El tipo de componente no es válido: 400 con la lista de tipos válidos.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El cliente conoce el veredicto completo del armado y, en el modo paso a paso, solo pudo elegir componentes compatibles con lo anterior. El caso de uso no modifica datos.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>R1. El socket del procesador tiene que coincidir con el de la placa madre.</p>
+<p>R2. El tipo de memoria de la RAM tiene que coincidir con el de la placa madre.</p>
+<p>R3. El procesador tiene que soportar el tipo de memoria de la RAM.</p>
+<p>R4. La cantidad de módulos no puede superar los slots de la placa.</p>
+<p>R5. La capacidad de RAM no puede superar el máximo de la placa.</p>
+<p>R6. El gabinete tiene que admitir el form factor de la placa.</p>
+<p>R7. La placa de video tiene que entrar en el gabinete.</p>
+<p>R8. El cooler tiene que entrar en el gabinete.</p>
+<p>R9. El cooler tiene que soportar el socket del procesador.</p>
+<p>R10. El cooler tiene que disipar el TDP del procesador.</p>
+<p>R11. La fuente tiene que cubrir el consumo estimado con margen (con varias GPU se suma el TDP de todas).</p>
+<p>R12. Un disco NVMe necesita un slot M.2 en la placa.</p>
+<p>R13. La placa tiene que soportar la velocidad de la RAM.</p>
+<p>R14. Sin gráficos integrados hace falta una placa de video.</p>
+<p>R15. El procesador necesita un cooler aparte.</p>
+<p>R16. Holgura ajustada (dimensiones o watts): advertencia, no bloquea.</p>
+<p>Además: el perfil es <strong>acumulativo</strong> (las restricciones de todos los componentes se aplican con AND) y <strong>bidireccional</strong> (un gabinete limita el largo de la GPU y una GPU elegida impone un piso al gabinete; lo mismo cooler–gabinete, fuente–GPU y cooler–CPU).</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>La lógica del motor es pura y en memoria (sin acceso a la base durante la evaluación); su especificación ejecutable está en <code>docs/validar_acumulativo.py</code>. El catálogo de reglas se publica en <code>GET /api/compatibility/rules</code> para que la SPA y el asistente usen los mismos textos.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.3.2 – Diagrama de secuencia “CUN008 – Verificar la compatibilidad de un armado”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (StepMode y RuleList)
+    participant CC as CompatibilityController
+    participant CS as CompatibilityService
+    participant CP as CompatibilityProfile
+    participant CR as CompatibilityRules
+    participant DB as AppDbContext / SQL Server
+
+    C-&gt;&gt;SPA: Elige el siguiente tipo de componente
+    SPA-&gt;&gt;CC: GET /api/compatibility/candidates?type=Motherboard&amp;context=ids
+    CC-&gt;&gt;CC: TryParseType(type) y ParseIds(context) sin Distinct
+    CC-&gt;&gt;CS: GetCandidatesAsync(type, contextIds, maxPrice, take, ct)
+    CS-&gt;&gt;DB: LoadAsync(contextIds) y LoadPoolAsync(type)
+    DB--&gt;&gt;CS: ComponentSnapshot
+    CS-&gt;&gt;CP: From(context)
+    CS-&gt;&gt;CP: Satisfies(candidato) y Explain(candidato)
+    CS--&gt;&gt;CC: lista de CandidateDto
+    CC--&gt;&gt;SPA: 200 OK
+    SPA--&gt;&gt;C: Solo candidatos compatibles con avisos de holgura
+    C-&gt;&gt;SPA: Elige un candidato
+    SPA-&gt;&gt;CC: POST /api/compatibility/check con productIds
+    alt Lista vacía o más de 40 unidades
+        CC--&gt;&gt;SPA: 400 ProblemDetails
+    else Lista válida
+        CC-&gt;&gt;CS: CheckAsync(productIds, ct)
+        CS-&gt;&gt;DB: LoadAsync(productIds) respetando unidades
+        DB--&gt;&gt;CS: ComponentSnapshot activos
+        CS-&gt;&gt;CP: From(build)
+        CP--&gt;&gt;CS: perfil acumulado y Conflicts
+        CS-&gt;&gt;CR: Evaluate(build, profile)
+        CR--&gt;&gt;CS: RuleFinding de R1 a R16
+        CS-&gt;&gt;CR: MissingTypes(build)
+        CS-&gt;&gt;CS: BuildCheckResult(build, profile)
+        CS--&gt;&gt;CC: BuildCheckResultDto
+        CC--&gt;&gt;SPA: 200 OK
+        SPA--&gt;&gt;C: Veredicto, violaciones, advertencias y faltantes
+    end
+</pre>
+<figcaption>Diagrama de secuencia del CUN008 – Verificar la compatibilidad de un armado.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.3 – Diagrama de clases “CUN008 – Verificar la compatibilidad de un armado”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction LR
+    class CompatibilityController {
+        +Check(req, ct) Task~IActionResult~
+        +GetCandidates(type, context, maxPrice, take, ct) Task~IActionResult~
+        +GetRules() IActionResult
+        -ParseIds(string raw) IReadOnlyList~int~
+        +TryParseType(string value, ComponentType type) bool
+    }
+    class ICompatibilityService {
+        &lt;&lt;interface&gt;&gt;
+        +CheckAsync(productIds, ct) Task~BuildCheckResultDto~
+        +GetCandidatesAsync(type, contextProductIds, maxPrice, take, ct) Task
+    }
+    class CompatibilityService {
+        +int MaxBuildUnits = 40
+        -LoadAsync(ids, ct) Task
+        -BuildCheckResult(build, profile) BuildCheckResultDto
+    }
+    class CompatibilityProfile {
+        +string Socket
+        +string MemoryType
+        +string MotherboardFormFactor
+        +IReadOnlyList~string~ CaseFormFactors
+        +int MaxGpuLengthMm
+        +int MinGpuLengthMm
+        +int MaxCoolerHeightMm
+        +int MinCoolerHeightMm
+        +int RequiredPsuWatts
+        +int NvmeCount
+        +int RamModules
+        +int RamCapacityGb
+        +IReadOnlyList~string~ Conflicts
+        +From(IEnumerable cart) CompatibilityProfile
+        +Satisfies(ComponentSnapshot p) bool
+        +Clearance(ComponentSnapshot p) IReadOnlyList~string~
+        +Explain(ComponentSnapshot p) string
+        +ToDto() ConstraintProfileDto
+    }
+    class CompatibilityRules {
+        &lt;&lt;static&gt;&gt;
+        +RequiredTypes(IReadOnlyList build) IReadOnlyList
+        +MissingTypes(IReadOnlyList build) IReadOnlyList
+        +Evaluate(build, profile) IReadOnlyList
+    }
+    class RuleFinding {
+        +CompatibilityRuleCode Code
+        +CompatibilitySeverity Severity
+        +string Message
+        +IReadOnlyList~int~ ProductIds
+        +ToDto() RuleFindingDto
+    }
+    class CompatibilitySeverity {
+        &lt;&lt;enumeration&gt;&gt;
+        Compatible
+        Advertencia
+        Incompatible
+    }
+    class ComponentSnapshot {
+        +int ProductId
+        +string Title
+        +decimal Price
+        +int Stock
+        +ComponentType ComponentType
+    }
+    class BuildCheckResultDto {
+        +bool IsCompatible
+        +IReadOnlyList~RuleFindingDto~ Violations
+        +IReadOnlyList~RuleFindingDto~ Warnings
+        +IReadOnlyList~string~ MissingTypes
+        +int EstimatedWatts
+        +int RecommendedPsuWatts
+        +string Summary
+    }
+    CompatibilityController ..&gt; ICompatibilityService : usa
+    CompatibilityService ..|&gt; ICompatibilityService : implementa
+    CompatibilityService ..&gt; CompatibilityProfile : construye
+    CompatibilityService ..&gt; CompatibilityRules : evalúa
+    CompatibilityProfile o-- ComponentSnapshot : Items
+    CompatibilityRules ..&gt; RuleFinding : produce
+    RuleFinding --&gt; CompatibilitySeverity : Severity
+    CompatibilityService ..&gt; BuildCheckResultDto : devuelve
+</pre>
+<figcaption>Diagrama de clases participantes del CUN008.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.4 – Diagrama de entidad-relación “CUN008 – Verificar la compatibilidad de un armado”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    direction LR
+    Products ||--o| ProductSpecs : "tiene ficha"
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    ProductSpecs {
+        int ProductId PK, FK
+        int ComponentType
+        nvarchar Socket "R1 y R9"
+        nvarchar MemoryType "R2 y R3"
+        int MemorySpeedMhz "R13"
+        int MemoryModules "R4"
+        int MemorySlots "R4"
+        int MemoryCapacityGb "R5"
+        int MaxMemoryGb "R5"
+        nvarchar FormFactor "R6"
+        nvarchar SupportedFormFactors "R6"
+        int LengthMm "R7"
+        int HeightMm "R8"
+        int CoolerTdpRating "R10"
+        int TdpWatts "R10 y R11"
+        int PowerWatts "R11"
+        bit HasIntegratedGraphics "R14"
+        bit RequiresCooler "R15"
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN008, con la regla que usa cada columna de la ficha técnica.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.5 – GUI (Verificar la compatibilidad de un armado)</h3>
+
+<figure><img src="capturas/armador-tablet.png" alt="Armador de PC en modo paso a paso en una tablet, con los candidatos compatibles y el veredicto de reglas"><figcaption>Armador en modo “Paso a paso” en una tablet: para el tipo actual solo aparecen candidatos compatibles con lo elegido y, debajo, la lista de reglas con violaciones, advertencias de holgura y componentes faltantes.</figcaption></figure>

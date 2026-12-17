@@ -1,0 +1,73 @@
+<h1 class="no-num">G04. Descripción de las personas participantes en el desarrollo del sistema de información y los usuarios (roles)</h1>
+
+<h2 class="no-num">Equipo de desarrollo</h2>
+
+<p>El proyecto se desarrolló con un marco Scrum de dos personas. Los roles de Scrum se reparten según la Guía 2020: el Product Owner es responsable de maximizar el valor del producto y ordenar el backlog, el Scrum Master facilita el proceso y remueve impedimentos, y ambos integrantes son <i>Developers</i>. El docente de la materia actúa como cliente y principal interesado: valida el alcance en las entregas y revisa el producto funcionando.</p>
+
+<table>
+  <caption>Personas participantes en el desarrollo</caption>
+  <thead><tr><th style="width:22%">Nombre</th><th style="width:28%">Rol</th><th>Responsabilidad</th><th style="width:14%">Alcance</th></tr></thead>
+  <tbody>
+    <tr><td>Reser, Iván Leonel</td><td>Product Owner y Developer</td><td>Ordena el backlog y define los criterios de aceptación. Diseña la arquitectura en capas y el modelo de datos; implementa el backend (.NET 10, EF Core, SQL Server), la infraestructura de despliegue (Docker Compose, nginx, RabbitMQ), la seguridad (autenticación, autorización por permisos, HMAC, bitácora) y la integración con el modelo de IA y los agentes.</td><td>RFN1, RFN2</td></tr>
+    <tr><td>Fazzari, Franco</td><td>Scrum Master y Developer</td><td>Facilita las ceremonias y el seguimiento del tablero. Implementa el frontend (React 19, TypeScript, TanStack Query, i18next), el sistema de diseño y la experiencia de usuario, la accesibilidad (WCAG 2.2 AA) y las pruebas (Vitest, Testing Library, Playwright con axe).</td><td>RFN1, RFN2</td></tr>
+    <tr><td>Gustavo Emanuel Escandell</td><td>Docente; cliente e interesado principal</td><td>Fija el marco de la materia, valida el alcance y evalúa cada entrega sobre el producto en funcionamiento.</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">Usuarios y roles del sistema</h2>
+
+<p>El control de acceso se basa en <b>permisos</b> atómicos agrupados en <b>roles</b>. El catálogo canónico vive en una sola clase, <code>PermissionCatalog</code>, que alimenta a la vez al sembrador de datos, a las políticas de autorización (una política por permiso, que exige el claim <code>permission</code> en el JWT) y a las reglas anti-escalada del panel de administración. Cada permiso se marca como <b>privilegiado</b> o no: nadie puede otorgar un permiso privilegiado que no posee, y un código desconocido se trata como privilegiado (cierre por defecto). Los roles admiten jerarquía: los permisos efectivos de un usuario son los de su rol más los de sus roles padre, calculados con un recorrido en anchura sobre <code>RoleHierarchies</code>, con detección de ciclos al editar.</p>
+
+<table>
+  <caption>Catálogo de permisos</caption>
+  <thead><tr><th style="width:24%">Permiso</th><th>Descripción</th><th style="width:14%">Privilegiado</th></tr></thead>
+  <tbody>
+    <tr><td><code>products.read</code></td><td>Ver el catálogo de productos.</td><td>No</td></tr>
+    <tr><td><code>products.write</code></td><td>Crear, editar y dar de baja productos.</td><td>Sí</td></tr>
+    <tr><td><code>cart.use</code></td><td>Usar el carrito y comprar.</td><td>No</td></tr>
+    <tr><td><code>orders.read.own</code></td><td>Ver los pedidos propios.</td><td>No</td></tr>
+    <tr><td><code>orders.read.all</code></td><td>Ver los pedidos de todos los usuarios.</td><td>Sí</td></tr>
+    <tr><td><code>orders.manage</code></td><td>Cambiar el estado de los pedidos (pagado, enviado, entregado, cancelado).</td><td>Sí</td></tr>
+    <tr><td><code>users.register</code></td><td>Listar y registrar usuarios.</td><td>Sí</td></tr>
+    <tr><td><code>roles.read</code></td><td>Ver roles y permisos.</td><td>Sí</td></tr>
+    <tr><td><code>roles.write</code></td><td>Crear, editar y eliminar roles y permisos.</td><td>Sí</td></tr>
+    <tr><td><code>audit.read</code></td><td>Consultar la bitácora.</td><td>Sí</td></tr>
+    <tr><td><code>backup.manage</code></td><td>Generar y listar backups.</td><td>Sí</td></tr>
+    <tr><td><code>integrity.check</code></td><td>Validar la integridad de los datos.</td><td>Sí</td></tr>
+    <tr><td><code>profile.read</code></td><td>Ver el perfil propio, las preferencias y la ayuda.</td><td>No</td></tr>
+    <tr><td><code>chat.use</code></td><td>Usar el asistente GG.</td><td>No</td></tr>
+    <tr><td><code>ai.manage</code></td><td>Configurar el asistente (URL y modelo de Ollama).</td><td>Sí</td></tr>
+    <tr><td><code>wishlist.use</code></td><td>Lista de deseos, armados guardados y avisos de precio y stock.</td><td>No</td></tr>
+    <tr><td><code>b2b.access</code></td><td>Integración B2B: catálogo y stock para socios.</td><td>Sí</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <caption>Roles del sistema y permisos asignados</caption>
+  <thead><tr><th style="width:14%">Rol</th><th style="width:24%">Descripción</th><th>Permisos</th></tr></thead>
+  <tbody>
+    <tr><td>Admin</td><td>Administrador del sistema: catálogo, pedidos, usuarios, roles y configuración.</td><td><code>products.read</code>, <code>products.write</code>, <code>orders.read.all</code>, <code>orders.manage</code>, <code>users.register</code>, <code>roles.read</code>, <code>roles.write</code>, <code>audit.read</code>, <code>backup.manage</code>, <code>integrity.check</code>, <code>profile.read</code>, <code>chat.use</code>, <code>ai.manage</code>, <code>b2b.access</code>. No tiene <code>cart.use</code>: el administrador no compra con su cuenta de gestión.</td></tr>
+    <tr><td>WebMaster</td><td>Mantenimiento técnico: bitácora, backups e integridad.</td><td><code>products.read</code>, <code>orders.read.all</code> (diagnóstico), <code>users.register</code> (para correlacionar la bitácora con usuarios), <code>audit.read</code>, <code>backup.manage</code>, <code>integrity.check</code>, <code>profile.read</code>, <code>chat.use</code>, <code>ai.manage</code>.</td></tr>
+    <tr><td>User</td><td>Cliente final. Es el rol que asigna el registro público.</td><td><code>products.read</code>, <code>cart.use</code>, <code>orders.read.own</code>, <code>profile.read</code>, <code>chat.use</code>, <code>wishlist.use</code>.</td></tr>
+    <tr><td>Tester</td><td>QA y pruebas, con acceso de solo lectura a la gestión.</td><td><code>products.read</code>, <code>cart.use</code>, <code>orders.read.own</code>, <code>orders.read.all</code>, <code>roles.read</code>, <code>audit.read</code>, <code>integrity.check</code>, <code>profile.read</code>, <code>chat.use</code>, <code>wishlist.use</code>. Se le quitó <code>users.register</code> en la auditoría porque permitía a un rol de solo lectura autopromoverse.</td></tr>
+    <tr><td>Partner</td><td>Socio B2B que consume catálogo y stock por integración.</td><td><code>products.read</code>, <code>b2b.access</code>.</td></tr>
+  </tbody>
+</table>
+
+<aside class="nota"><p>Los cambios a los permisos de los roles base se aplican como <b>migraciones de RBAC numeradas</b> (versión guardada en <code>SystemSettings</code> bajo la clave <code>Seed:RbacVersion</code>) que corren una sola vez. Antes, el sembrador “reconciliaba” los roles en cada arranque y deshacía lo que un administrador cambiaba desde el panel. La versión 2 otorgó <code>orders.manage</code>, <code>ai.manage</code> y <code>b2b.access</code> al Admin, <code>ai.manage</code> al WebMaster y <code>wishlist.use</code> a User y Tester, y creó el rol Partner.</p></aside>
+
+<p>En el entorno de desarrollo el sembrador crea, además del administrador, cuatro usuarios de demostración: <code>cliente</code> y <code>juan</code> (rol User), <code>webmaster</code> (WebMaster) y <code>tester</code> (Tester). Fuera de Development solo se crea el administrador, con la contraseña que se indique en <code>SEED_ADMIN_PASSWORD</code>, y el panel de credenciales de la pantalla de ingreso no se compila en la versión de producción.</p>
+
+<figure>
+<pre class="mermaid">flowchart LR
+    V(["Visitante"]) -->|"registro público"| U["User"]
+    U --- P1["products.read, cart.use, orders.read.own, profile.read, chat.use, wishlist.use"]
+    T["Tester"] --- P2["lectura de gestión: orders.read.all, roles.read, audit.read, integrity.check"]
+    W["WebMaster"] --- P3["audit.read, backup.manage, integrity.check, ai.manage"]
+    A["Admin"] --- P4["products.write, orders.manage, users.register, roles.write, ai.manage, b2b.access"]
+    S["Partner"] --- P5["products.read, b2b.access"]
+    A -->|"alta con rol y cambio de rol"| T
+    A -->|"alta con rol y cambio de rol"| W
+    A -->|"alta con rol"| S</pre>
+<figcaption>Roles del sistema y quién los asigna</figcaption>
+</figure>

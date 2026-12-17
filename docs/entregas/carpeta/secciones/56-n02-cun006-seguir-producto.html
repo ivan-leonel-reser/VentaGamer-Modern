@@ -1,0 +1,256 @@
+<h2 class="no-num">N02.7 – CUN006 – Seguir un producto</h2>
+
+<h3 class="no-num">N02.7.1 – Especificación de caso de uso “CUN006 – Seguir un producto”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN006 – Seguir un producto</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente agrega un producto a su lista de deseos e indica qué quiere vigilar: una baja de precio (opcionalmente hasta un precio objetivo) y la vuelta del stock. A partir de ahí, el agente vigía —un agente reactivo que escucha los eventos del catálogo— recuerda el último precio y stock que percibió para cada seguimiento y, cuando hay un cambio que corresponde avisar, crea una notificación y la empuja en vivo a la campanita del cliente.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>Sistema / Agente vigía (<code>WatcherAgent</code>, invocado por el <code>OutboxDispatcher</code>). Indirectamente, el administrador o el checkout, que generan los eventos <code>price.changed.v1</code> y <code>stock.changed.v1</code>.</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>wishlist.use</code>. El producto existe y está activo. Para recibir avisos en vivo, la SPA mantiene abierta la conexión SignalR con <code>/hubs/live</code>.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Extiende a “CUN001 – Buscar y filtrar el catálogo” (botón de la lista de deseos en el detalle del producto).</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente presiona “Seguir” en el detalle de un producto y elige qué vigilar (baja de precio, vuelta de stock y, si quiere, un precio objetivo).</li>
+<li>La SPA envía <code>PUT /api/wishlist/{productId}</code> con <code>{ notifyPriceDrop, notifyBackInStock, targetPrice }</code>.</li>
+<li>El sistema verifica que el producto exista y esté activo, y que el usuario no supere los 100 productos seguidos.</li>
+<li>El sistema crea el <code>WishlistItem</code> con la memoria inicial del agente: <code>LastSeenPrice</code> = precio actual y <code>WasOutOfStock</code> = stock en cero; guarda la configuración y responde <code>201 Created</code>.</li>
+<li>Más tarde, el administrador baja el precio del producto (<code>PUT /api/products/{id}</code>): <code>ProductService.UpdateAsync</code> detecta el cambio de precio y, en la misma transacción, encola el evento <code>price.changed.v1</code> con el precio anterior y el nuevo.</li>
+<li>El <code>OutboxDispatcher</code> toma el mensaje pendiente y se lo entrega a los manejadores que lo aceptan; el <code>WatcherAgent</code> (<code>CanHandle</code>) lo procesa.</li>
+<li>El agente percibe el evento: carga los seguimientos de ese producto y, para cada uno, llama a <code>ObservePrice(nuevoPrecio)</code>, que actualiza la memoria y decide si corresponde avisar.</li>
+<li>Para cada decisión positiva, el agente crea una <code>Notification</code> de tipo <code>wishlist.price</code> (“Bajó de precio: …”, con el precio anterior, el nuevo y el motivo) vinculada al evento de origen, y guarda.</li>
+<li>El agente actúa: por cada aviso llama a <code>IRealtimeNotifier.NotificationCreatedAsync</code>, que envía el evento <code>notification</code> por <code>/hubs/live</code> solo al usuario dueño.</li>
+<li>La SPA (<code>useLiveUpdates</code>) recibe el evento y la campanita (<code>NotificationBell</code>) incrementa el contador de no leídos y muestra el aviso; el cliente lo abre y lo marca como leído (<code>POST /api/notifications/{id}/read</code>).</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>2.1. El producto ya estaba en la lista: el mismo <code>PUT</code> reconfigura el seguimiento y responde 200 (operación idempotente).</p>
+<p>2.2. Dos <code>PUT</code> simultáneos del mismo producto: el índice único <code>WishlistItems(UserId, ProductId)</code> hace fallar uno, que se toma como reconfiguración.</p>
+<p>2.3. El cliente deja de seguir el producto: <code>DELETE /api/wishlist/{productId}</code>, responde 204.</p>
+<p>5.1. Vuelve el stock de un producto agotado (por un ajuste o por la cancelación de un pedido, CUN004): se encola <code>stock.changed.v1</code>; el agente llama a <code>ObserveStock(stock)</code> y, si el seguimiento estaba “sin stock” y ahora hay unidades, crea un aviso <code>wishlist.stock</code> (“Volvió el stock: …”).</p>
+<p>7.1. El seguimiento tiene precio objetivo: el aviso sale recién cuando el nuevo precio es menor o igual que el objetivo (“Llegó a tu precio objetivo”).</p>
+<p>7.2. El precio no bajó, bajó menos del 1 % o el cliente desactivó ese aviso: no se notifica, pero la memoria (<code>LastSeenPrice</code>) se actualiza y se guarda igual.</p>
+<p>10.1. El cliente no estaba conectado: el aviso queda en la bandeja (<code>GET /api/notifications?unreadOnly=true</code>) y lo ve al volver.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.1. El producto no existe o fue dado de baja: 404 con el código <code>producto_no_encontrado</code> (<code>WishlistProductNotFoundException</code>).</p>
+<p>3.2. La lista ya tiene 100 productos: 400 con el código <code>lista_llena</code>.</p>
+<p>4.1. El precio objetivo es menor o igual que 0: 400 con el código <code>precio_objetivo_invalido</code>.</p>
+<p>6.1. El manejador falla al procesar el evento: el despachador registra el error, incrementa <code>Attempts</code> y programa un reintento con espera creciente (<code>NextAttemptAtUtc</code>), hasta 8 intentos. Un reintento no duplica avisos porque <code>Notifications(SourceEventId, UserId)</code> es único.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El producto queda en la lista de deseos del cliente con su configuración. Ante cada cambio de precio o stock, la memoria del seguimiento refleja lo último percibido y, si correspondía, quedó una notificación persistida (una sola por evento y usuario) y entregada en vivo.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-19. Hasta 100 productos seguidos por usuario y un seguimiento por producto.</p>
+<p>RN-20. Se avisa una baja de precio solo si es de al menos 1 % respecto del último precio percibido, o si alcanza el precio objetivo cuando hay uno.</p>
+<p>RN-21. Se avisa la vuelta de stock solo si el último estado percibido era “sin stock”.</p>
+<p>RN-22. No se avisa sobre productos dados de baja.</p>
+<p>RN-23. Un evento genera como máximo un aviso por usuario (idempotencia del consumidor).</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Entrega “al menos una vez” mediante el outbox transaccional. El agente sigue el ciclo percibir–decidir–actuar con memoria propia (unidad 6, agentes inteligentes). Los avisos en vivo viajan por SignalR dirigidos al usuario (<code>Clients.User</code>), nunca en difusión.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.7.2 – Diagrama de secuencia “CUN006 – Seguir un producto”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React
+    participant WC as WishlistController
+    participant WS as WishlistService
+    participant DB as SQL Server
+
+    C-&gt;&gt;SPA: Presiona Seguir y elige qué vigilar
+    SPA-&gt;&gt;WC: PUT /api/wishlist/{productId}
+    WC-&gt;&gt;WS: UpsertAsync(userId, productId, req, ct)
+    WS-&gt;&gt;DB: Producto activo y COUNT de WishlistItems
+    alt Lista llena o precio objetivo inválido
+        WS--&gt;&gt;WC: RequestValidationException
+        WC--&gt;&gt;SPA: 400 lista_llena o precio_objetivo_invalido
+    else Alta
+        WS-&gt;&gt;DB: INSERT WishlistItems con LastSeenPrice y WasOutOfStock
+        WS--&gt;&gt;WC: item y created = true
+        WC--&gt;&gt;SPA: 201 Created
+        SPA--&gt;&gt;C: El producto queda seguido
+    end
+</pre>
+<figcaption>Diagrama de secuencia del CUN006 (1 de 2): el cliente empieza a seguir un producto.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor A as Administrador
+    participant PS as ProductService
+    participant DB as SQL Server
+    participant OD as OutboxDispatcher
+    participant WA as WatcherAgent
+    participant HUB as LiveHub
+    actor C as Cliente
+
+    A-&gt;&gt;PS: PUT /api/products/{id} con precio menor
+    PS-&gt;&gt;DB: UPDATE Products y OutboxMessages price.changed.v1
+    OD-&gt;&gt;DB: Lee mensajes pendientes
+    OD-&gt;&gt;WA: HandleAsync(message, ct)
+    WA-&gt;&gt;DB: WishlistItems del producto
+    loop Por cada seguimiento
+        WA-&gt;&gt;WA: ObservePrice(newPrice)
+        opt Corresponde avisar
+            WA-&gt;&gt;DB: INSERT Notifications wishlist.price
+        end
+    end
+    WA-&gt;&gt;HUB: NotificationCreatedAsync(userId, dto)
+    HUB--&gt;&gt;C: notification en la campanita
+    OD-&gt;&gt;DB: MarkProcessed
+    C-&gt;&gt;DB: POST /api/notifications/{id}/read
+</pre>
+<figcaption>Diagrama de secuencia del CUN006 (2 de 2): el agente vigía percibe una baja de precio, decide y avisa en vivo. La marca de leído pasa por <code>NotificationsController</code> y <code>NotificationService.MarkReadAsync</code>.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.7.3 – Diagrama de clases “CUN006 – Seguir un producto”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction LR
+    class WishlistController {
+        -IWishlistService _service
+        +Get(CancellationToken ct) Task
+        +Put(productId, req, ct) Task~WishlistItemDto~
+        +Delete(productId, ct) Task~IActionResult~
+    }
+    class WishlistService {
+        +int MaxItems = 100
+        -AppDbContext _db
+        +GetAsync(int userId, CancellationToken ct) Task
+        +UpsertAsync(userId, productId, request, ct) Task
+        +RemoveAsync(userId, productId, ct) Task
+    }
+    class WishlistItem {
+        +int UserId
+        +int ProductId
+        +bool NotifyPriceDrop
+        +bool NotifyBackInStock
+        +decimal TargetPrice
+        +decimal LastSeenPrice
+        +bool WasOutOfStock
+        +Configure(notifyPriceDrop, notifyBackInStock, targetPrice) void
+        +ObservePrice(decimal newPrice) bool
+        +ObserveStock(int stock) bool
+    }
+    class IOutboxHandler {
+        &lt;&lt;interface&gt;&gt;
+        +string Name
+        +CanHandle(string type) bool
+        +HandleAsync(message, ct) Task
+    }
+    class WatcherAgent {
+        -AppDbContext _db
+        -IRealtimeNotifier _realtime
+        +string Name = agente-vigia
+        +CanHandle(string type) bool
+        +HandleAsync(message, ct) Task
+        -OnPriceChangedAsync(message, ct) Task
+        -OnStockChangedAsync(message, ct) Task
+        -Notify(w, eventId, kind, title, body) Notification
+    }
+    class OutboxDispatcher {
+        +ExecuteAsync(CancellationToken stoppingToken) Task
+        +DispatchOnceAsync(CancellationToken ct) Task~int~
+    }
+    class IRealtimeNotifier {
+        &lt;&lt;interface&gt;&gt;
+        +NotificationCreatedAsync(userId, notification, ct) Task
+        +StockChangedAsync(levels, ct) Task
+    }
+    class SignalRRealtimeNotifier {
+        -IHubContext~LiveHub~ _hub
+    }
+    class Notification {
+        +int UserId
+        +string Kind
+        +string Title
+        +string Body
+        +string Link
+        +DateTime ReadAtUtc
+        +Guid SourceEventId
+        +MarkRead(DateTime nowUtc) void
+    }
+    class ProductService {
+        +UpdateAsync(id, req, ct) Task~ProductDto~
+    }
+    WishlistController ..&gt; WishlistService : usa
+    WishlistService ..&gt; WishlistItem : crea y configura
+    WatcherAgent ..|&gt; IOutboxHandler : implementa
+    OutboxDispatcher o-- IOutboxHandler : handlers
+    WatcherAgent ..&gt; WishlistItem : percibe con
+    WatcherAgent ..&gt; Notification : crea
+    WatcherAgent --&gt; IRealtimeNotifier : actúa con
+    SignalRRealtimeNotifier ..|&gt; IRealtimeNotifier : implementa
+    class OutboxMessage
+    ProductService ..&gt; OutboxMessage : encola price.changed.v1
+    OutboxDispatcher ..&gt; OutboxMessage : lee pendientes
+</pre>
+<figcaption>Diagrama de clases participantes del CUN006.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.7.4 – Diagrama de entidad-relación “CUN006 – Seguir un producto”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o{ WishlistItems : "sigue"
+    Products ||--o{ WishlistItems : "es seguido en"
+    Users ||--o{ Notifications : "recibe"
+    OutboxMessages ||--o{ Notifications : "origina"
+    WishlistItems {
+        int Id PK
+        int UserId FK "único con ProductId"
+        int ProductId FK
+        bit NotifyPriceDrop
+        bit NotifyBackInStock
+        decimal TargetPrice
+        decimal LastSeenPrice
+        bit WasOutOfStock
+    }
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    Notifications {
+        int Id PK
+        int UserId FK
+        nvarchar Kind
+        nvarchar Title
+        nvarchar Body
+        nvarchar Link
+        datetime2 CreatedAtUtc
+        datetime2 ReadAtUtc
+        uniqueidentifier SourceEventId "único con UserId"
+    }
+    OutboxMessages {
+        uniqueidentifier Id PK
+        nvarchar Type
+        nvarchar Payload
+        datetime2 ProcessedAtUtc
+        int Attempts
+    }
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN006. La relación entre <code>OutboxMessages</code> y <code>Notifications</code> es lógica (por <code>SourceEventId</code>), sin clave foránea declarada.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.7.5 – GUI (Seguir un producto)</h3>
+
+<figure><img src="capturas/wishlist-desktop.png" alt="Lista de deseos con los productos seguidos, sus opciones de aviso y la campanita con un aviso de baja de precio"><figcaption>Lista de deseos del cliente: cada producto seguido con sus opciones (baja de precio, precio objetivo, vuelta de stock) y la campanita de notificaciones con el aviso que generó el agente vigía.</figcaption></figure>

@@ -25,7 +25,7 @@ public class MisPedidosTool : IAiTool
 
     public async Task<AiToolResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
-        var top = args.TryGetProperty("top", out var t) && t.TryGetInt32(out var tn) ? Math.Clamp(tn, 1, 50) : 20;
+        var top = ToolArgs.Int(args, "top") is { } tn ? Math.Clamp(tn, 1, 50) : 20;
 
         var orders = await _db.Orders.AsNoTracking()
             .Where(o => o.UserId == ctx.UserId)

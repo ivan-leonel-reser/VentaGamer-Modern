@@ -28,8 +28,8 @@ export default {
         fg: {
           DEFAULT: "#e6ecff",
           muted: "#8a96c5",
-          // subido de #5b6794: no llegaba a 4.5:1 sobre #05060a (WCAG AA)
-          dim: "#6e7bab",
+          // #7f8cbd: 5.4:1 sobre los paneles (WCAG AA); ver --fg-dim en index.css
+          dim: "#7f8cbd",
         },
         // Leen las CSS vars de src/index.css (mejora 2.1): una sola fuente de
         // verdad para la paleta, y el switch de tema de /config repinta

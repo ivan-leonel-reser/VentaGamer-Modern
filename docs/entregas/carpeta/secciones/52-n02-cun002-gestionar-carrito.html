@@ -1,0 +1,215 @@
+<h2 class="no-num">N02.3 – CUN002 – Gestionar el carrito</h2>
+
+<h3 class="no-num">N02.3.1 – Especificación de caso de uso “CUN002 – Gestionar el carrito”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN002 – Gestionar el carrito</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente agrega productos a su carrito, cambia la cantidad de un ítem, lo quita o vacía el carrito. El carrito se persiste en la base de datos (uno por usuario) y cada modificación se serializa con un bloqueo por usuario para que dos pestañas no se pisen.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente.</td></tr>
+<tr><th>Actor Secundario</th><td>—</td></tr>
+<tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>cart.use</code> (policy del <code>CartController</code>). El producto a agregar existe y está activo.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Extiende a “CUN001 – Buscar y filtrar el catálogo” (agregar desde la tarjeta o el detalle). Es incluido por “CUN003 – Confirmar la compra”. También lo invocan “CUN009 – Consultar al asistente IA” (al confirmar una propuesta) y “CUN010 – Guardar un armado y pasarlo al carrito”.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente presiona “Agregar al carrito” en una tarjeta del catálogo o en el detalle del producto.</li>
+<li>La SPA envía <code>POST /api/cart/items</code> con <code>{ productId, quantity }</code>.</li>
+<li>El sistema valida que la cantidad esté entre 1 y 1000 (<code>CartItem.MaxQuantity</code>).</li>
+<li>El sistema abre una transacción dentro de la estrategia de reintentos y toma el bloqueo del carrito del usuario con <code>sp_getapplock</code> sobre el recurso <code>vg:cart:{userId}</code>, esperando hasta 5 segundos.</li>
+<li>El sistema verifica que el producto exista y esté activo, obtiene o crea el carrito del usuario y busca si el producto ya está en él.</li>
+<li>El sistema verifica que la cantidad resultante (la que ya había más la nueva) no supere el máximo por producto ni el stock disponible.</li>
+<li>El sistema crea el ítem o le suma la cantidad, guarda, confirma la transacción (lo que libera el bloqueo) y devuelve el <code>CartDto</code> completo con el total.</li>
+<li>El cliente abre <code>/cart</code> (<code>CartPage</code>) y cambia la cantidad de un ítem: la SPA envía <code>PATCH /api/cart/items/{cartItemId}</code> con <code>Content-Type: application/merge-patch+json</code> y el cuerpo <code>{ "quantity": n }</code>.</li>
+<li>El sistema, dentro del mismo bloqueo, verifica que el ítem pertenezca al carrito del usuario y que el stock alcance, fija la nueva cantidad y devuelve el carrito actualizado.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>5.1. El usuario todavía no tiene carrito: el sistema lo crea. Si dos peticiones simultáneas intentan crearlo, el índice único de <code>Carts.UserId</code> hace fallar a una de ellas, que toma el carrito ganador y sigue.</p>
+<p>8.1. El cliente quita un ítem: la SPA envía <code>DELETE /api/cart/items/{cartItemId}</code> y el sistema lo elimina dentro del bloqueo.</p>
+<p>8.2. El cliente vacía el carrito: la SPA envía <code>DELETE /api/cart</code> y el sistema borra todos los ítems con <code>ExecuteDeleteAsync</code>; responde 204.</p>
+<p>8.3. Un cliente que no soporta <code>merge-patch</code> envía <code>PUT /api/cart/items/{cartItemId}</code> con el mismo cuerpo: el resultado es idéntico.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.1. Cantidad menor que 1 o mayor que 1000: el sistema responde 400 con el código <code>cantidad_invalida</code>.</p>
+<p>4.1. Otra pestaña del mismo usuario mantiene el bloqueo más de 5 segundos (o hay un checkout en curso): el sistema responde 409 con el código <code>carrito_ocupado</code> (“El carrito se está modificando desde otra pestaña”) y la SPA invita a reintentar.</p>
+<p>5.2. El producto no existe o fue dado de baja: el sistema responde 404 con el código <code>producto_no_disponible</code>.</p>
+<p>6.1. La suma supera el máximo por producto: 400 con el código <code>cantidad_maxima</code>.</p>
+<p>6.2. La cantidad supera el stock: 409 con el código <code>stock_insuficiente</code> e indicación de cuántas unidades quedan.</p>
+<p>9.1. El ítem no pertenece al carrito del usuario: 404 con el código <code>item_no_encontrado</code> (no se revela si existe en otro carrito).</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El carrito del usuario queda con los ítems y cantidades pedidos, sin superar el stock al momento de la operación, y la SPA actualiza la caché de TanStack Query con el <code>CartDto</code> devuelto. El stock del producto no se reserva: se descuenta recién en el checkout (CUN003).</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-04. Un carrito por usuario (índice único <code>Carts.UserId</code>) y una fila por producto dentro del carrito (índice único <code>CartItems(CartId, ProductId)</code>).</p>
+<p>RN-05. La cantidad por producto va de 1 a 1000 y nunca puede superar el stock disponible.</p>
+<p>RN-06. Las modificaciones del carrito de un mismo usuario se serializan con el bloqueo de aplicación <code>vg:cart:{userId}</code>.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Errores en formato ProblemDetails (RFC 9457) con un código estable en <code>error</code>; nunca se expone el mensaje interno de una excepción. Soporte de <code>application/merge-patch+json</code> (RFC 7396) en el PATCH.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.3.2 – Diagrama de secuencia “CUN002 – Gestionar el carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (useAddToCart / CartPage)
+    participant CC as CartController
+    participant CS as CartService
+    participant DB as AppDbContext / SQL Server
+
+    C-&gt;&gt;SPA: Presiona Agregar al carrito
+    SPA-&gt;&gt;CC: POST /api/cart/items con productId y quantity
+    CC-&gt;&gt;CS: AddItemAsync(userId, req, ct)
+    CS-&gt;&gt;CS: ValidateQuantity(req.Quantity)
+    CS-&gt;&gt;DB: BEGIN TRANSACTION
+    CS-&gt;&gt;DB: EXEC sp_getapplock vg:cart:userId con timeout 5000 ms
+    alt Lock no concedido
+        DB--&gt;&gt;CS: código negativo
+        CS--&gt;&gt;CC: CartBusyException
+        CC--&gt;&gt;SPA: 409 carrito_ocupado
+        SPA--&gt;&gt;C: Avisa que reintente en un momento
+    else Lock concedido
+        DB--&gt;&gt;CS: 0
+        CS-&gt;&gt;DB: SELECT Product WHERE Id = productId AND IsActive = 1
+        CS-&gt;&gt;DB: GetOrCreateCartAsync(userId)
+        CS-&gt;&gt;DB: SELECT CartItem del carrito para ese producto
+        alt Supera el stock o el máximo por producto
+            CS--&gt;&gt;CC: InsufficientStockException
+            CC--&gt;&gt;SPA: 409 stock_insuficiente
+        else Cantidad válida
+            CS-&gt;&gt;DB: INSERT CartItem o UPDATE Quantity
+            CS-&gt;&gt;DB: COMMIT y se libera el lock
+            CS-&gt;&gt;DB: BuildDtoAsync(cartId)
+            CS--&gt;&gt;CC: CartDto
+            CC--&gt;&gt;SPA: 200 OK con el carrito
+            SPA--&gt;&gt;C: Actualiza el contador del carrito
+        end
+    end
+    C-&gt;&gt;SPA: Cambia la cantidad en la pantalla del carrito
+    SPA-&gt;&gt;CC: PATCH /api/cart/items/{cartItemId} merge-patch con quantity
+    CC-&gt;&gt;CS: UpdateItemAsync(userId, cartItemId, req, ct)
+    CS-&gt;&gt;DB: sp_getapplock y SELECT CartItem del carrito del usuario
+    CS-&gt;&gt;DB: UPDATE CartItems SET Quantity
+    CS--&gt;&gt;CC: CartDto
+    CC--&gt;&gt;SPA: 200 OK
+    SPA--&gt;&gt;C: Muestra el nuevo total
+</pre>
+<figcaption>Diagrama de secuencia del CUN002 – Gestionar el carrito.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.3 – Diagrama de clases “CUN002 – Gestionar el carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction LR
+    class CartController {
+        -ICartService _service
+        +Get(CancellationToken ct) Task~CartDto~
+        +Add(AddItemRequest req, CancellationToken ct) Task~CartDto~
+        +Update(cartItemId, req, ct) Task~CartDto~
+        +Patch(cartItemId, req, ct) Task~CartDto~
+        +Remove(int cartItemId, CancellationToken ct) Task~CartDto~
+        +Clear(CancellationToken ct) Task~IActionResult~
+    }
+    class ICartService {
+        &lt;&lt;interface&gt;&gt;
+        +GetCurrentAsync(userId, ct) Task~CartDto~
+        +AddItemAsync(userId, req, ct) Task~CartDto~
+        +UpdateItemAsync(userId, cartItemId, req, ct) Task~CartDto~
+        +RemoveItemAsync(userId, cartItemId, ct) Task~CartDto~
+        +ClearAsync(int userId, CancellationToken ct) Task
+    }
+    class CartService {
+        +int LockWaitMs = 5000
+        -AppDbContext _db
+        -InCartLockAsync(userId, action, ct) Task
+        -ValidateQuantity(int quantity) void
+        -GetOrCreateCartAsync(userId, ct) Task~Cart~
+        -BuildDtoAsync(cartId, ct) Task~CartDto~
+    }
+    class CartLock {
+        &lt;&lt;static&gt;&gt;
+        +TryAcquireAsync(db, userId, timeoutMs, ct) Task~bool~
+    }
+    class Cart {
+        +int UserId
+        +ICollection~CartItem~ Items
+    }
+    class CartItem {
+        +int MaxQuantity = 1000
+        +int CartId
+        +int ProductId
+        +int Quantity
+        +SetQuantity(int quantity) void
+        +IncreaseQuantity(int delta) void
+    }
+    class Product {
+        +string Title
+        +decimal Price
+        +int Stock
+        +bool IsActive
+    }
+    class CartDto {
+        +int Id
+        +IReadOnlyList~CartItemDto~ Items
+        +decimal Total
+    }
+    class CartBusyException {
+        +string Code = carrito_ocupado
+    }
+    class InsufficientStockException {
+        +string Code = stock_insuficiente
+    }
+    CartController ..&gt; ICartService : usa
+    CartService ..|&gt; ICartService : implementa
+    CartService ..&gt; CartLock : serializa con
+    CartService ..&gt; CartDto : devuelve
+    CartService ..&gt; CartBusyException : lanza
+    CartService ..&gt; InsufficientStockException : lanza
+    Cart "1" *-- "0..*" CartItem : Items
+    CartItem "0..*" --&gt; "1" Product : Product
+</pre>
+<figcaption>Diagrama de clases participantes del CUN002.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.4 – Diagrama de entidad-relación “CUN002 – Gestionar el carrito”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    Users ||--o| Carts : "tiene"
+    Carts ||--o{ CartItems : "contiene"
+    Products ||--o{ CartItems : "es elegido en"
+    Users {
+        int Id PK
+        nvarchar Username UK
+    }
+    Carts {
+        int Id PK
+        int UserId FK, UK
+        datetime2 CreatedAtUtc
+    }
+    CartItems {
+        int Id PK
+        int CartId FK "único con ProductId"
+        int ProductId FK
+        int Quantity
+    }
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN002.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.3.5 – GUI (Gestionar el carrito)</h3>
+
+<figure><img src="capturas/carrito-desktop.png" alt="Pantalla del carrito en escritorio con la lista de ítems, controles de cantidad, total y el panel de recomendaciones compatibles"><figcaption>Pantalla del carrito: cada ítem con su control de cantidad y botón para quitarlo, el total, el botón “Confirmar compra” y el panel “Completá tu build” con componentes compatibles.</figcaption></figure>

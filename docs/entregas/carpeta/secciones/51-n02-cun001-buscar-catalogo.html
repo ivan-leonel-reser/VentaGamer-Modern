@@ -1,0 +1,209 @@
+<h2 class="no-num">N02.2 – CUN001 – Buscar y filtrar el catálogo</h2>
+
+<h3 class="no-num">N02.2.1 – Especificación de caso de uso “CUN001 – Buscar y filtrar el catálogo”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN001 – Buscar y filtrar el catálogo</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente recorre el catálogo de productos activos, lo filtra por categoría, busca por texto en el título y pagina los resultados. Desde una tarjeta puede abrir el detalle del producto con su ficha técnica de componente.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente (también un visitante sin sesión: el catálogo es público).</td></tr>
+<tr><th>Actor Secundario</th><td>—</td></tr>
+<tr><th>Precondiciones</th><td>Ninguna: los endpoints <code>GET /api/products</code>, <code>GET /api/products/categories</code> y <code>GET /api/products/{id}</code> admiten acceso anónimo (<code>[AllowAnonymous]</code>).</td></tr>
+<tr><th>Puntos de Extensión</th><td>Se extiende con “CUN002 – Gestionar el carrito” (botón “Agregar al carrito” de la tarjeta, requiere sesión) y con “CUN006 – Seguir un producto” (botón de la lista de deseos en el detalle).</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente ingresa a la ruta <code>/</code> de la SPA (<code>CatalogPage</code>).</li>
+<li>La SPA pide las categorías con <code>GET /api/products/categories</code>; el sistema devuelve las categorías distintas de los productos activos, ordenadas alfabéticamente (por ejemplo, “Motherboards”, “Placas de video”, “Procesadores”).</li>
+<li>La SPA pide la primera página con <code>GET /api/products?page=1&amp;pageSize=16</code>; el sistema devuelve un <code>PaginatedResult&lt;ProductDto&gt;</code> con los ítems ordenados por título, el total de ítems y el total de páginas.</li>
+<li>El cliente elige una categoría: la SPA la escribe en la URL (<code>?category=</code>) y vuelve a consultar desde la página 1.</li>
+<li>El cliente escribe un texto en el buscador: la SPA espera 350 ms sin cambios (debounce) y consulta con <code>?search=</code>; el sistema filtra los productos cuyo título contiene el texto.</li>
+<li>El cliente cambia de página con el paginador; la SPA consulta con <code>?page=</code> manteniendo la búsqueda y la categoría.</li>
+<li>El cliente abre una tarjeta: la SPA navega a <code>/product/:id</code> y pide <code>GET /api/products/{id}</code> y, si es un componente de PC, la ficha técnica con <code>GET /api/products/{id}/spec</code>.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>3.1. El cliente ya había hecho la misma consulta: la SPA envía <code>If-None-Match</code> con el ETag recibido y el filtro <code>[ConditionalGet]</code> responde <code>304 Not Modified</code> sin cuerpo; la SPA reutiliza su caché.</p>
+<p>4.1. El cliente quita la categoría (“Todas”): la SPA borra el parámetro de la URL y el sistema vuelve a listar todo el catálogo activo.</p>
+<p>5.1. La búsqueda no encuentra productos: el sistema devuelve una página vacía con <code>TotalItems = 0</code> y la SPA muestra el estado vacío con la opción “Limpiar”.</p>
+<p>6.1. El cliente pide una página mayor que la última: el sistema devuelve la página sin ítems y la SPA ofrece volver a la primera.</p>
+<p>7.1. El producto no es un componente de PC: <code>GET /api/products/{id}/spec</code> responde 404 con el código <code>sin_ficha</code> y la SPA no muestra el bloque de especificaciones.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>E1. El texto de búsqueda supera 100 caracteres o la categoría supera 50 (<code>[StringLength]</code>): el sistema responde 400 con un <code>ValidationProblemDetails</code>.</p>
+<p>E2. El producto pedido no existe o fue dado de baja (soft-delete) y quien consulta no tiene <code>products.write</code>: el sistema responde 404 con el código <code>producto_no_encontrado</code>.</p>
+<p>E3. Se supera el límite de peticiones del rate limiter: el sistema responde 429 y la SPA reintenta más tarde.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El cliente ve el listado filtrado y paginado, y el estado de la búsqueda (texto, categoría y página) queda en la URL, de modo que se puede compartir o recargar sin perderlo. El caso de uso no modifica datos.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-01. Solo se listan productos activos (<code>Products.IsActive = 1</code>); un producto dado de baja solo es visible para quien tiene <code>products.write</code>.</p>
+<p>RN-02. El tamaño de página se acota entre 1 y 100 (por defecto 16) y una página menor que 1 se toma como 1.</p>
+<p>RN-03. El orden del listado es alfabético por título, para que la paginación sea estable.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Respuestas cacheables con ETag débil (restricción “cacheable” de REST). La interfaz es responsiva (escritorio, tablet y móvil) y el texto se muestra en el idioma elegido (español, inglés o portugués).</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.2.2 – Diagrama de secuencia “CUN001 – Buscar y filtrar el catálogo”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (CatalogPage)
+    participant PC as ProductsController
+    participant PS as ProductService
+    participant DB as AppDbContext / SQL Server
+
+    C-&gt;&gt;SPA: Ingresa a la ruta raíz
+    SPA-&gt;&gt;PC: GET /api/products/categories
+    PC-&gt;&gt;PS: GetCategoriesAsync(ct)
+    PS-&gt;&gt;DB: SELECT DISTINCT Category FROM Products WHERE IsActive = 1
+    DB--&gt;&gt;PS: lista de categorías
+    PS--&gt;&gt;PC: IReadOnlyList de string
+    PC--&gt;&gt;SPA: 200 OK + ETag
+    C-&gt;&gt;SPA: Elige categoría y escribe texto de búsqueda
+    Note over SPA: debounce de 350 ms y parámetros en la URL
+    SPA-&gt;&gt;PC: GET /api/products?page=1&amp;pageSize=16&amp;search=texto&amp;category=cat
+    PC-&gt;&gt;PS: GetPaginatedAsync(page, pageSize, search, category, ct)
+    PS-&gt;&gt;DB: COUNT de Products filtrados
+    DB--&gt;&gt;PS: totalItems
+    PS-&gt;&gt;DB: SELECT Products + ProductSpecs ORDER BY Title OFFSET y FETCH
+    DB--&gt;&gt;PS: filas de la página
+    PS--&gt;&gt;PC: PaginatedResult de ProductDto
+    alt El cliente manda If-None-Match igual al ETag
+        PC--&gt;&gt;SPA: 304 Not Modified
+        SPA--&gt;&gt;C: Reutiliza la página en caché
+    else Contenido nuevo
+        PC--&gt;&gt;SPA: 200 OK + ETag + JSON
+        SPA--&gt;&gt;C: Muestra las tarjetas y el paginador
+    end
+    C-&gt;&gt;SPA: Abre una tarjeta
+    SPA-&gt;&gt;PC: GET /api/products/{id}
+    PC-&gt;&gt;PS: GetByIdAsync(id, CanManageProducts(), ct)
+    PS-&gt;&gt;DB: SELECT Product + Spec WHERE Id = id
+    DB--&gt;&gt;PS: producto
+    PS--&gt;&gt;PC: ProductDto
+    PC--&gt;&gt;SPA: 200 OK
+    SPA--&gt;&gt;C: Detalle con ficha técnica
+</pre>
+<figcaption>Diagrama de secuencia del CUN001 – Buscar y filtrar el catálogo.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.3 – Diagrama de clases “CUN001 – Buscar y filtrar el catálogo”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction LR
+    class ProductsController {
+        -IProductService _service
+        -ICompatibilityService _compatibility
+        +GetPaginated(page, pageSize, search, category, ct) Task~IActionResult~
+        +GetById(int id, CancellationToken ct) Task~IActionResult~
+        +GetCategories(CancellationToken ct) Task~IActionResult~
+        +GetSpec(int id, CancellationToken ct) Task~IActionResult~
+        -CanManageProducts() bool
+    }
+    class IProductService {
+        &lt;&lt;interface&gt;&gt;
+        +GetPaginatedAsync(page, pageSize, search, category, ct) Task~PaginatedResult~
+        +GetByIdAsync(id, includeInactive, ct) Task~ProductDto~
+        +GetCategoriesAsync(ct) Task~IReadOnlyList~
+    }
+    class ProductService {
+        -AppDbContext _db
+        +GetPaginatedAsync(page, pageSize, search, category, ct) Task~PaginatedResult~
+        +GetByIdAsync(id, includeInactive, ct) Task~ProductDto~
+        +GetCategoriesAsync(ct) Task~IReadOnlyList~
+        -Map(Product p) ProductDto
+    }
+    class ConditionalGetAttribute {
+        +OnResultExecutionAsync(context, next) Task
+    }
+    class PaginatedResult~T~ {
+        +IReadOnlyList~T~ Items
+        +int Page
+        +int PageSize
+        +int TotalItems
+        +int TotalPages
+    }
+    class ProductDto {
+        +int Id
+        +string Title
+        +string Category
+        +decimal Price
+        +int Stock
+        +string ImageUrl
+        +bool IsActive
+        +ProductSpecDto Spec
+    }
+    class Product {
+        +string Title
+        +string Category
+        +decimal Price
+        +int Stock
+        +string ImageUrl
+        +bool IsActive
+        +ProductSpec Spec
+        +Update(title, category, price, imageUrl) void
+        +Deactivate() void
+    }
+    class ProductSpec {
+        +int ProductId
+        +ComponentType ComponentType
+        +string Brand
+        +string Model
+        +string Socket
+        +string MemoryType
+    }
+    ProductsController ..&gt; IProductService : usa
+    ProductService ..|&gt; IProductService : implementa
+    ProductsController ..&gt; ConditionalGetAttribute : decorado con
+    ProductService ..&gt; Product : consulta
+    ProductService ..&gt; PaginatedResult~T~ : crea
+    PaginatedResult~T~ o-- ProductDto : Items
+    Product "1" -- "0..1" ProductSpec : Spec
+</pre>
+<figcaption>Diagrama de clases participantes del CUN001.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.4 – Diagrama de entidad-relación “CUN001 – Buscar y filtrar el catálogo”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    direction LR
+    Products ||--o| ProductSpecs : "tiene ficha"
+    Products {
+        int Id PK
+        nvarchar Title
+        nvarchar Category
+        decimal Price
+        int Stock
+        nvarchar ImageUrl
+        bit IsActive
+        datetime2 CreatedAtUtc
+        datetime2 UpdatedAtUtc
+    }
+    ProductSpecs {
+        int ProductId PK, FK
+        int ComponentType
+        nvarchar Brand
+        nvarchar Model
+        nvarchar Socket
+        nvarchar MemoryType
+        nvarchar FormFactor
+        int TdpWatts
+        int LengthMm
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN001: la ficha técnica es 1:1 opcional con el producto (la clave de <code>ProductSpecs</code> es <code>ProductId</code>).</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.5 – GUI (Buscar y filtrar el catálogo)</h3>
+
+<figure><img src="capturas/catalogo-desktop.png" alt="Catálogo de VentaGamer en escritorio con buscador, filtro de categorías, tarjetas de productos y paginador"><figcaption>Pantalla del catálogo en escritorio: buscador con debounce, chips de categoría, grilla de tarjetas con precio y stock, y paginador.</figcaption></figure>
+
+<figure><img src="capturas/catalogo-movil.png" alt="Catálogo de VentaGamer en un teléfono con las tarjetas en una sola columna"><figcaption>El mismo catálogo en un teléfono: las tarjetas pasan a una columna y los filtros quedan arriba del listado.</figcaption></figure>

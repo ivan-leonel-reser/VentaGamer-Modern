@@ -1,3 +1,5 @@
+using VentaGamer.Infrastructure.Compatibility;
+using VentaGamer.Application.Compatibility;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -134,6 +136,27 @@ public static class ComponentCatalogSeeder
 
             // Monitor y Peripheral no tienen campos tipados: solo marca, modelo y descripcion.
         }
+    }
+
+    /// <summary>
+    /// El catalogo del seed como snapshots, sin BD (ids 1..N en el orden del JSON). Pasa por las
+    /// mismas entidades y setters que el seeder, asi la normalizacion es identica a la de la BD.
+    /// Lo usan los tests del motor y los benchmarks.
+    /// </summary>
+    public static IReadOnlyList<ComponentSnapshot> InMemoryCatalog()
+    {
+        var items = ReadCatalog(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var result = new List<ComponentSnapshot>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (!Enum.TryParse<ComponentType>(item.ComponentType, ignoreCase: true, out var type)) continue;
+            var product = new Product(item.Title, item.Category, item.Price, item.Stock);
+            var spec = new ProductSpec(i + 1, type, item.Brand, item.Model, item.Description);
+            Apply(spec, type, item);
+            result.Add(SpecMapper.ToSnapshot(spec, product, i + 1));
+        }
+        return result;
     }
 
     public static IReadOnlyList<ComponentJson> ReadCatalog(ILogger logger)

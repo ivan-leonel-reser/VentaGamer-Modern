@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using VentaGamer.Api.Http;
 using Microsoft.EntityFrameworkCore;
 using VentaGamer.Application.Abstractions;
 
@@ -12,6 +13,7 @@ public class I18nController : ControllerBase
     public I18nController(IAppDbContext db) => _db = db;
 
     [HttpGet("languages")]
+    [ConditionalGet]
     public async Task<IActionResult> GetLanguages(CancellationToken ct)
     {
         var langs = await _db.Languages
@@ -22,10 +24,11 @@ public class I18nController : ControllerBase
     }
 
     [HttpGet("translations/{langCode}")]
+    [ConditionalGet]
     public async Task<IActionResult> GetTranslations(string langCode, CancellationToken ct)
     {
         var lang = await _db.Languages.FirstOrDefaultAsync(l => l.Code == langCode, ct);
-        if (lang is null) return NotFound();
+        if (lang is null) throw new VentaGamer.Application.Auth.LanguageNotFoundException(langCode);
 
         var translations = await _db.Translations
             .Where(t => t.LanguageId == lang.Id)

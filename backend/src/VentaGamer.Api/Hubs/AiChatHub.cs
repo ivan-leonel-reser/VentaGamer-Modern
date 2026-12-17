@@ -1,8 +1,10 @@
+using VentaGamer.Application.Common;
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using VentaGamer.Application.Ai;
+using VentaGamer.Infrastructure.Auth;
 
 namespace VentaGamer.Api.Hubs;
 
@@ -10,6 +12,7 @@ namespace VentaGamer.Api.Hubs;
 public class AiChatHub : Hub
 {
     private readonly IAiChatService _ai;
+    private readonly TokenSecurityValidator _sessions;
     private readonly ILogger<AiChatHub> _log;
 
     // Throttle: 10 mensajes por minuto POR USUARIO (no por conexion: reconectar reseteaba
@@ -18,10 +21,28 @@ public class AiChatHub : Hub
     private const int MaxMessagesPerWindow = 10;
     private static readonly TimeSpan ThrottleWindow = TimeSpan.FromMinutes(1);
 
-    public AiChatHub(IAiChatService ai, ILogger<AiChatHub> log)
+    public AiChatHub(IAiChatService ai, TokenSecurityValidator sessions, ILogger<AiChatHub> log)
     {
         _ai = ai;
+        _sessions = sessions;
         _log = log;
+    }
+
+    /// <summary>
+    /// Etapa 13 (A3): la conexion WebSocket se autentica UNA vez, al conectar. Sin esto, un usuario
+    /// bloqueado o degradado seguia chateando (y usando tools con sus permisos viejos) mientras
+    /// mantuviera el socket abierto. Ademas de <c>CloseOnAuthenticationExpiration</c> (Program.cs),
+    /// cada mensaje revalida el security stamp contra la BD con el mismo validador que la API REST.
+    /// </summary>
+    private async Task EnsureSessionStillValidAsync(int userId)
+    {
+        var stamp = Context.User?.FindFirstValue(JwtTokenService.SecurityStampClaim);
+        if (await _sessions.IsTokenStillValidAsync(userId, stamp, Context.ConnectionAborted))
+            return;
+
+        _log.LogInformation("AiChatHub: sesion revocada para el usuario {UserId}; se cierra la conexion", userId);
+        Context.Abort();
+        throw new HubException("sesion_revocada");
     }
 
     public async Task SendMessage(int conversationId, string text)
@@ -30,6 +51,7 @@ public class AiChatHub : Hub
         if (text.Length > 2000) text = text[..2000];
 
         var (userId, username, roleName, perms) = GetUser();
+        await EnsureSessionStillValidAsync(userId);
 
         if (!CheckThrottle(userId, out var retryAfter))
             throw new HubException($"Rate limit excedido, intenta en {retryAfter}s");
@@ -49,13 +71,14 @@ public class AiChatHub : Hub
 
             await caller.SendAsync("AiStreamEnd", new { conversationId, messageId = msgId });
         }
-        catch (AiUnavailableException ex)
+        catch (AppException ex)
         {
-            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = "ollama_offline", message = ex.Message });
+            // Errores nuestros (IA caida, tiempo agotado, conversacion ajena): el mensaje es propio y seguro.
+            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = ex.Code, message = ex.Message });
         }
-        catch (AiConversationNotFoundException ex)
+        catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
         {
-            await caller.SendAsync("AiStreamError", new { conversationId, messageId = msgId, error = "no_encontrada", message = ex.Message });
+            // El cliente se fue: no hay a quien avisarle.
         }
         catch (Exception ex)
         {

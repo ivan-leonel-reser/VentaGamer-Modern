@@ -1,0 +1,71 @@
+{
+  "titles": {
+    "catalog": "Catálogo",
+    "product": "Producto",
+    "build": "Armá tu PC",
+    "home": "Inicio",
+    "login": "Iniciar sesión",
+    "register": "Crear cuenta",
+    "passwordReset": "Recuperar contraseña",
+    "cart": "Carrito",
+    "orders": "Mis pedidos",
+    "order": "Detalle del pedido",
+    "admin": "Administración",
+    "adminProducts": "Productos",
+    "adminOrders": "Ventas",
+    "adminAi": "Configuración de IA",
+    "audit": "Bitácora",
+    "maintenance": "Mantenimiento",
+    "config": "Configuración",
+    "help": "Ayuda",
+    "notFound": "Página no encontrada",
+    "wishlist": "Lista de deseos",
+    "builds": "Mis armados",
+    "buildDetail": "Armado guardado"
+  },
+  "session": {
+    "title": "Sesión",
+    "expired": "Tu sesión venció. Volvé a iniciar sesión.",
+    "revoked": "Tu sesión se cerró: tu acceso ya no es válido.",
+    "restoring": "Recuperando sesión…"
+  },
+  "guard": {
+    "restrictedTitle": "Acceso restringido",
+    "restrictedDescription": "Tu rol no tiene permisos para esta sección.",
+    "requires": "Requiere: {{permissions}}",
+    "backToCatalog": "Volver al catálogo"
+  },
+  "crash": {
+    "reload": "Recargar la app",
+    "home": "Ir al catálogo",
+    "crash": {
+      "tag": "[ Error · fallo de la interfaz ]",
+      "title": "Se colgó la partida",
+      "description": "Algo falló al mostrar esta pantalla. Podés reintentar o volver al catálogo."
+    },
+    "update": {
+      "tag": "[ Versión nueva disponible ]",
+      "title": "Hay una versión nueva",
+      "description": "Publicamos una actualización mientras tenías la página abierta. Recargá para seguir."
+    },
+    "offline": {
+      "tag": "[ Sin conexión ]",
+      "title": "Estás sin conexión",
+      "description": "Esta sección no está guardada para usar offline. Cuando vuelva internet, recargá la página."
+    }
+  },
+  "pwa": {
+    "offlineBanner": "Sin conexión · mostrando lo último guardado",
+    "updateTitle": "Versión nueva disponible",
+    "updateDescription": "Actualizá para usar la última versión. Si estás en medio de una compra, terminala primero.",
+    "updateNow": "Actualizar",
+    "later": "Más tarde",
+    "offlineReadyTitle": "Lista para usar sin conexión",
+    "offlineReadyDescription": "El catálogo que visitaste queda disponible aunque te quedes sin internet."
+  },
+  "notFound": {
+    "title": "Game over · ruta perdida",
+    "description": "La página que buscás no existe o cambió de lugar.",
+    "backToCatalog": "Volver al catálogo"
+  }
+}

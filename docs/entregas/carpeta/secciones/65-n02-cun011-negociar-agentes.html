@@ -1,0 +1,282 @@
+<h2 class="no-num">N02.6 – CUN011 – Negociar el armado con agentes vendedores</h2>
+
+<h3 class="no-num">N02.6.1 – Especificación de caso de uso “CUN011 – Negociar el armado con agentes vendedores”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN011 – Negociar el armado con agentes vendedores</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente pide que su armado lo resuelva una sociedad de agentes de software que negocian con el protocolo FIPA Contract Net. Un agente comprador (<code>BuyerAgent</code>) actúa en nombre del cliente: con su presupuesto, su caso de uso y lo que ya tiene, licita cada componente entre los agentes vendedores (<code>SellerAgent</code>, uno por marca) que encuentra en el Directory Facilitator. Cada vendedor decide con criterio propio si ofrece algo de su stock compatible con lo ya contratado; el comprador adjudica, rechaza al resto y recibe la confirmación del ganador. El cliente ve el armado resultante y el transcript completo de mensajes FIPA-ACL.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente (o visitante: el endpoint es anónimo).</td></tr>
+<tr><th>Actor Secundario</th><td>Agentes vendedores (<code>SellerAgent</code>), actores de software que representan a cada marca del catálogo.</td></tr>
+<tr><th>Precondiciones</th><td>El catálogo tiene componentes activos con ficha técnica y marca. El presupuesto es mayor que 0.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Incluye a “CUN008 – Verificar la compatibilidad de un armado” (los vendedores filtran con el mismo <code>CompatibilityProfile</code> y el resultado se evalúa con las reglas finales R1–R16). Se extiende con “CUN010 – Guardar un armado y pasarlo al carrito”.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>En el armador, el cliente carga presupuesto, caso de uso, componentes propios y, opcionalmente, una marca preferida, y presiona “Negociar con agentes”.</li>
+<li>La SPA envía <code>POST /api/compatibility/negotiate</code> con <code>{ budget, useCase, ownedProductIds, preferredBrand }</code>.</li>
+<li>El sistema valida el pedido, resuelve el <code>BudgetProfile</code> y carga el catálogo y los componentes propios como <code>ComponentSnapshot</code>.</li>
+<li><code>ContractNetNegotiation.RunAsync</code> crea una <code>AgentPlatform</code> para la sesión, con un buzón (<code>Channel</code>) por agente: agrupa el catálogo por marca, crea un <code>SellerAgent</code> por marca (por ejemplo, <code>vendedor-amd</code>, <code>vendedor-asus</code>) y registra en el Directory Facilitator los servicios que ofrece cada uno (<code>sell:Cpu</code>, <code>sell:Gpu</code>…); luego registra el <code>BuyerAgent</code> (<code>comprador</code>) y arranca el ciclo de cada agente.</li>
+<li>El comprador recorre los pasos en el mismo orden que el planificador voraz (ancla primero). Para cada paso calcula la franja objetivo, la tolerancia, lo que puede gastar dejando la reserva de los pasos que faltan y el contexto (ids ya contratados), y busca en el DF a los vendedores de ese tipo.</li>
+<li>El comprador envía un <code>cfp</code> (<code>CfpContent</code>) a esos vendedores, con un <code>conversationId</code> por paso (por ejemplo, <code>cn-1-gpu</code>) y un plazo de respuesta de 300 ms.</li>
+<li>Cada vendedor construye el perfil de compatibilidad del contexto consultando el registro público de fichas, evalúa solo su stock y responde <code>propose</code> (<code>ProposeContent</code>: producto, precio y franja: <code>en-franja</code>, <code>fuera-de-franja</code> o <code>usa-reserva</code>) o <code>refuse</code> con el motivo.</li>
+<li>Al vencer el plazo o al tener todas las respuestas, el comprador adjudica con el mismo criterio que el planificador (marca preferida primero; dentro de la franja, la más cara; si no, la más barata que respeta la reserva; empates por nombre del vendedor): envía <code>accept-proposal</code> al ganador y <code>reject-proposal</code> al resto.</li>
+<li>El ganador confirma con <code>inform-done</code> (<code>InformDoneContent</code>) y el comprador agrega el componente al armado, con el motivo y el vendedor que lo ganó.</li>
+<li>Se repiten los pasos 5 a 9 hasta completar el armado; la plataforma se cierra al terminar la sesión y no conserva estado.</li>
+<li>El sistema evalúa el armado con las reglas finales (<code>ToBuildResult</code>, las mismas que el voraz y el optimizador) y responde con un <code>NegotiationResultDto</code>: <code>build</code>, <code>transcript</code> (cada mensaje con <code>seq</code>, <code>performative</code>, <code>sender</code>, <code>receivers</code>, <code>conversationId</code>, <code>inReplyTo</code>, <code>content</code> y <code>atMs</code>), cantidad de rondas, agentes participantes y tiempo total.</li>
+<li>La SPA muestra el armado negociado y, al lado, el transcript como una conversación entre agentes.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>7.1. Un vendedor no tiene nada compatible dentro del presupuesto: responde <code>refuse</code> con el motivo y queda fuera de esa ronda.</p>
+<p>7.2. Un vendedor no contesta dentro del plazo: se cuenta como <em>timeout</em> y queda en el motivo del componente adjudicado (“N vendedor(es) no contestaron a tiempo”).</p>
+<p>7.3. Una propuesta llega tarde (de otra ronda o vencido el plazo) o no cumple el CFP: el comprador la rechaza explícitamente con <code>reject-proposal</code>, para que ningún vendedor quede con una oferta colgada; lo mismo con lo que queda en el buzón al terminar.</p>
+<p>8.1. Nadie propone para un paso: el comprador registra un <code>failure</code> (<code>FailureContent</code> con propuestas, rechazos y timeouts) y aplica la reparación del planificador: baja de gama al componente que más se pasó de su franja y renegocia todo el armado (hasta tres veces), dejando la nota “se renegocia todo”.</p>
+<p>3.1. El caso de uso no existe: se negocia para el perfil por defecto y se informa en las notas.</p>
+<p>6.1. Un agente recibe un mensaje en una ontología o lenguaje que no maneja, o una performativa que no espera: responde <code>not-understood</code> (y nunca contesta un <code>not-understood</code>, para evitar bucles).</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.2. Presupuesto menor o igual que 0, caso de uso de más de 20 caracteres, más de 20 componentes propios o marca de más de 40 caracteres: 400 en formato ProblemDetails.</p>
+<p>8.2. Agotadas las reparaciones, un tipo sigue sin oferta: el armado se devuelve incompleto con la nota “Ningún vendedor ofreció … compatible dentro del presupuesto”.</p>
+<p>10.1. La sesión de negociación supera los 30 segundos: se cancela y se responde con error.</p>
+<p>2.1. Se supera el límite de peticiones de la política <code>heavy</code>: 429.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El cliente obtiene un armado compatible (o el mejor posible, con sus faltantes explicados) junto con el transcript auditable de toda la negociación. El caso de uso no modifica datos: los agentes viven lo que dura la petición.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-39. Cada vendedor vende solo productos de su marca y no conoce el inventario de los demás; para entender el contexto solo consulta el registro público de fichas.</p>
+<p>RN-40. Toda propuesta recibe respuesta (<code>accept-proposal</code> o <code>reject-proposal</code>).</p>
+<p>RN-41. El criterio de adjudicación es determinista: no depende del orden de llegada de las propuestas.</p>
+<p>RN-42. El reparto del presupuesto, la reserva y la reparación son los mismos del planificador voraz (CUN007), para que los tres resultados sean comparables.</p>
+<p>RN-43. Solo se licitan los tipos que forman una PC (CPU, placa, RAM, GPU, almacenamiento, fuente, gabinete y cooler).</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Sistema multiagente (unidad 6) con protocolo FIPA Contract Net, mensajes FIPA-ACL con ontología propia de PC y lenguaje JSON, Directory Facilitator para el descubrimiento de servicios y comunicación asincrónica por buzones (<code>System.Threading.Channels</code>), con un agente por tarea en el pool de hilos.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.6.2 – Diagrama de secuencia “CUN011 – Negociar el armado con agentes vendedores”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React
+    participant CC as CompatibilityController
+    participant CS as CompatibilityService
+    participant CN as ContractNetNegotiation
+    participant AP as AgentPlatform
+
+    C-&gt;&gt;SPA: Presiona Negociar con agentes
+    SPA-&gt;&gt;CC: POST /api/compatibility/negotiate
+    CC-&gt;&gt;CS: NegotiateAsync(budget, useCase, ...)
+    CS-&gt;&gt;CS: LoadCatalogAsync y LoadAsync(owned)
+    CS-&gt;&gt;CN: RunAsync(catalog, owned, budget, plan, ...)
+    CN-&gt;&gt;AP: Register(SellerAgent) por marca
+    CN-&gt;&gt;AP: Df.Register(vendedor, sell por tipo)
+    CN-&gt;&gt;AP: Register(BuyerAgent) y Start()
+    Note over AP: Los agentes negocian por buzones, ver la parte 2
+    AP--&gt;&gt;CN: buyer.Outcome
+    CN--&gt;&gt;CS: NegotiationRun con Transcript
+    CS-&gt;&gt;CS: ToBuildResult con reglas R1 a R16
+    CS--&gt;&gt;CC: NegotiationResultDto
+    CC--&gt;&gt;SPA: 200 con build, transcript y agents
+    SPA--&gt;&gt;C: Armado y conversación entre agentes
+</pre>
+<figcaption>Diagrama de secuencia del CUN011 (1 de 2): la petición crea la sociedad de agentes y devuelve el armado con el transcript.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant B as BuyerAgent
+    participant DF as DirectoryFacilitator
+    participant S1 as Vendedor marca A
+    participant S2 as Vendedor marca B
+
+    loop Por cada paso, ancla primero
+        B-&gt;&gt;DF: Search(sell:Gpu)
+        DF--&gt;&gt;B: vendedores del tipo
+        B-&gt;&gt;S1: cfp con franja, reserva y contexto
+        B-&gt;&gt;S2: cfp
+        S1-&gt;&gt;S1: Perfil de compatibilidad sobre su stock
+        S1--&gt;&gt;B: propose en-franja
+        S2--&gt;&gt;B: refuse con el motivo
+        B-&gt;&gt;B: Adjudica al vencer 300 ms
+        B-&gt;&gt;S1: accept-proposal
+        S1--&gt;&gt;B: inform-done
+        opt Nadie propuso
+            B-&gt;&gt;B: failure y reparación, se renegocia
+        end
+    end
+</pre>
+<figcaption>Diagrama de secuencia del CUN011 (2 de 2): una ronda del protocolo FIPA Contract Net para un paso del armado. Todos los mensajes pasan por <code>AgentPlatform.Send</code>, que les asigna <code>seq</code> y <code>atMs</code> y los agrega al transcript.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.3 – Diagrama de clases “CUN011 – Negociar el armado con agentes vendedores”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class CompatibilityController {
+        +Negotiate(req, ct) Task~NegotiationResultDto~
+    }
+    class CompatibilityService {
+        +NegotiateAsync(budget, useCase, ownedProductIds, preferredBrand, ct) Task~NegotiationResultDto~
+    }
+    class ContractNetNegotiation {
+        &lt;&lt;static&gt;&gt;
+        +TimeSpan DefaultReplyBy
+        +RunAsync(catalog, owned, budget, plan, preferredBrand, replyBy, ct) Task~NegotiationRun~
+    }
+    class AgentPlatform {
+        +DirectoryFacilitator Df
+        +IReadOnlyList~Agent~ Agents
+        +TimeSpan Elapsed
+        +Register(Agent agent) void
+        +Start() void
+        +Send(AclMessage message) void
+        +Transcript() IReadOnlyList
+        +DisposeAsync() ValueTask
+    }
+    class DirectoryFacilitator {
+        +Register(string agentName, IEnumerable services) void
+        +Search(string service) IReadOnlyList
+    }
+    class BuyerOutcome {
+        +IReadOnlyDictionary Chosen
+        +IReadOnlyList~string~ Notes
+        +int Iterations
+        +int Rounds
+    }
+    class NegotiationResultDto {
+        +BuildResultDto Build
+        +IReadOnlyList~AclMessageDto~ Transcript
+        +int Rounds
+        +IReadOnlyList~NegotiationAgentDto~ Agents
+        +double ElapsedMs
+    }
+    class Agent
+    CompatibilityController ..&gt; CompatibilityService : usa
+    CompatibilityService ..&gt; ContractNetNegotiation : invoca
+    ContractNetNegotiation ..&gt; AgentPlatform : crea por sesión
+    AgentPlatform *-- DirectoryFacilitator : Df
+    AgentPlatform o-- Agent : Agents
+    ContractNetNegotiation ..&gt; BuyerOutcome : espera
+    CompatibilityService ..&gt; NegotiationResultDto : devuelve
+</pre>
+<figcaption>Diagrama de clases participantes del CUN011 (1 de 2): orquestación de la sesión y plataforma de agentes.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class Agent {
+        &lt;&lt;abstract&gt;&gt;
+        +string Name
+        +string Kind
+        +IReadOnlyList~string~ ComponentTypes
+        #RunAsync(ChannelReader inbox, CancellationToken ct) Task
+    }
+    class BuyerAgent {
+        +string AgentName = comprador
+        +Task~BuyerOutcome~ Outcome
+        -NegotiateAsync(inbox, ct) Task~BuyerOutcome~
+        -RunContractNetAsync(inbox, conversationId, call, ct) Task
+        -RejectIfProposal(AclMessage msg, string reason) void
+    }
+    class SellerAgent {
+        +string Brand
+        +NameFor(string brand) string
+        -OnCfp(AclMessage cfp) void
+        -OnAccept(AclMessage msg) void
+        -Evaluate(call, type) ProposeContent
+    }
+    class AclMessage {
+        +long Seq
+        +Performative Performative
+        +string Sender
+        +IReadOnlyList~string~ Receivers
+        +string ConversationId
+        +string InReplyTo
+        +string ReplyWith
+        +JsonElement Content
+        +double AtMs
+        +Reply(sender, p, content) AclMessage
+    }
+    class Performative {
+        &lt;&lt;enumeration&gt;&gt;
+        Cfp
+        Propose
+        Refuse
+        AcceptProposal
+        RejectProposal
+        InformDone
+        Failure
+        NotUnderstood
+    }
+    class CfpContent {
+        +string ComponentType
+        +decimal TargetPrice
+        +decimal BandMax
+        +decimal Affordable
+        +decimal Remaining
+        +IReadOnlyList~int~ ContextProductIds
+        +string PreferredBrand
+        +int ReplyWithinMs
+    }
+    class ProposeContent {
+        +int ProductId
+        +string Brand
+        +decimal Price
+        +string Tier
+        +string Reason
+    }
+    class AgentPlatform
+    BuyerAgent --|&gt; Agent
+    SellerAgent --|&gt; Agent
+    Agent ..&gt; AgentPlatform : Send
+    AgentPlatform ..&gt; AclMessage : enruta
+    AclMessage --&gt; Performative
+    BuyerAgent ..&gt; CfpContent : envía
+    SellerAgent ..&gt; ProposeContent : responde
+</pre>
+<figcaption>Diagrama de clases participantes del CUN011 (2 de 2): agentes, mensajes FIPA-ACL y contenidos de la ontología de PC.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.4 – Diagrama de entidad-relación “CUN011 – Negociar el armado con agentes vendedores”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    direction LR
+    Products ||--o| ProductSpecs : "tiene ficha"
+    Products {
+        int Id PK
+        nvarchar Title
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    ProductSpecs {
+        int ProductId PK, FK
+        int ComponentType "servicio sell por tipo"
+        nvarchar Brand "un SellerAgent por marca"
+        nvarchar Model
+        nvarchar Socket
+        nvarchar MemoryType
+        nvarchar FormFactor
+        int TdpWatts
+        int PowerWatts
+        int LengthMm
+        int HeightMm
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN011. La negociación solo lee el catálogo: la sociedad de agentes, sus buzones y el transcript viven en memoria durante la petición y no se persisten.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.6.5 – GUI (Negociar el armado con agentes vendedores)</h3>
+
+<figure><img src="capturas/build-negociar-desktop.png" alt="Resultado de la negociación con el armado contratado y el transcript de mensajes entre el comprador y los vendedores"><figcaption>Resultado de “Negociar con agentes”: el armado contratado con el vendedor que ganó cada componente y, al lado, el transcript FIPA-ACL (<code>cfp</code>, <code>propose</code>, <code>refuse</code>, <code>accept-proposal</code>, <code>reject-proposal</code>, <code>inform-done</code>) con su secuencia y su tiempo.</figcaption></figure>

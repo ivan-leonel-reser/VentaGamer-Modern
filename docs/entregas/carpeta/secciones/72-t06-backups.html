@@ -1,0 +1,77 @@
+<h2 class="no-num">T06.7 – Respaldo de la base de datos</h2>
+<p>El respaldo usa el mecanismo nativo de SQL Server: un <code>BACKUP DATABASE</code> completo, comprimido, ejecutado por la propia API sobre la base configurada. El archivo queda en el servidor de base de datos, dentro del volumen persistente <code>sqldata</code>, y el historial se lee de las tablas de sistema <code>msdb.dbo.backupset</code> y <code>msdb.dbo.backupmediafamily</code>, que SQL Server mantiene por su cuenta; la aplicación no lleva una tabla propia de respaldos.</p>
+
+<h3 class="no-num">T06.7.1 – Cómo se genera</h3>
+<ul>
+  <li><strong>Destino configurable</strong>: la carpeta sale de <code>Maintenance:BackupDirectory</code> (por defecto <code>/var/opt/mssql/data/backups</code>, dentro del contenedor de SQL Server) y la base de <code>Maintenance:DatabaseName</code> o, si no está configurada, del catálogo de la cadena de conexión. Antes de respaldar, el sistema crea la carpeta si no existe con <code>xp_create_subdir</code>.</li>
+  <li><strong>Nombre único</strong>: <code>{Base}_{aaaaMMdd_HHmmss_fff}_{6 hex}.bak</code>, con milisegundos y un sufijo aleatorio. Con la precisión de segundos que tenía la primera versión, dos respaldos en el mismo segundo compartían nombre y el segundo pisaba al primero.</li>
+  <li><strong>Sentencia</strong>: <code>BACKUP DATABASE [Base] TO DISK = @file WITH FORMAT, INIT, COMPRESSION, NAME = @name</code>. El archivo y el nombre van parametrizados; el nombre de la base no se puede parametrizar en esa sentencia, por eso se escapa con corchetes (equivalente a <code>QUOTENAME</code>) y proviene de la configuración del servidor, nunca de una entrada del usuario.</li>
+  <li><strong>Tiempo de espera</strong>: el comando se ejecuta con un límite de 10 minutos, en lugar de los 30 segundos por defecto de ADO.NET, y se restaura el valor anterior al terminar.</li>
+  <li><strong>Tamaño</strong>: se consulta en <code>msdb.dbo.backupset</code> por el nombre de <em>ese</em> respaldo, de modo que dos respaldos simultáneos no se confunden.</li>
+</ul>
+
+<h3 class="no-num">T06.7.2 – Historial de respaldos</h3>
+<p><code>GET /api/maintenance/backups</code> devuelve los últimos 50 respaldos de la base con el nombre del archivo, la ruta, el tamaño y la fecha de finalización convertida a UTC: SQL Server guarda <code>backup_finish_date</code> en la hora local del servidor y la columna <code>time_zone</code> con su desfase en intervalos de 15 minutos, que el sistema descuenta. La pantalla de mantenimiento muestra la cantidad de copias, el tamaño total, la última copia y la grilla “Copias de seguridad generadas”.</p>
+
+<h3 class="no-num">T06.7.3 – Restauración</h3>
+<p>La aplicación no ofrece la restauración como función. Es una decisión de diseño: restaurar reemplaza la base completa con la que está trabajando la propia API, requiere cerrar las conexiones activas y no puede ejecutarse de forma segura desde una petición HTTP de esa misma base. La restauración es un procedimiento operativo que hace el responsable técnico sobre el contenedor de SQL Server, con la API detenida:</p>
+<pre><code>docker compose stop backend
+docker exec -it ventagamer-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C \
+  -Q "RESTORE DATABASE [VentaGamer] FROM DISK = '/var/opt/mssql/data/backups/ARCHIVO.bak' WITH REPLACE"
+docker compose start backend</code></pre>
+<p>Al volver a arrancar, la API aplica las migraciones que falten y el seeder idempotente, y la verificación de integridad (CUS002) confirma que los pedidos restaurados conservan sus sellos.</p>
+
+<h3 class="no-num">T06.7.4 – Especificación de caso de uso “CUS003 – Generar backup”</h3>
+<table>
+  <caption>Especificación del caso de uso CUS003 – Generar backup</caption>
+  <tbody>
+    <tr><th>ID y Nombre</th><td>CUS003 – Generar backup</td></tr>
+    <tr><th>Estado</th><td>Implementado</td></tr>
+    <tr><th>Descripción</th><td>Permite generar una copia de seguridad completa y comprimida de la base de datos en el servidor y consultar el historial de copias generadas.</td></tr>
+    <tr><th>Actor Principal</th><td>WebMaster.</td></tr>
+    <tr><th>Actor Secundario</th><td>Administrador (con el permiso <code>backup.manage</code>).</td></tr>
+    <tr><th>Precondiciones</th><td>Sesión iniciada con el permiso <code>backup.manage</code>. El servicio de SQL Server está en línea y el usuario de la conexión tiene permiso de respaldo.</td></tr>
+    <tr><th>Puntos de Extensión</th><td>Incluye “Consultar historial de backups”, que se ejecuta al abrir la pantalla y al terminar cada copia.</td></tr>
+    <tr><th>Escenario Principal</th><td>
+      1. El usuario ingresa a “Mantenimiento”.<br>
+      2. El sistema muestra el historial de copias: cantidad, tamaño total, última copia y la grilla con archivo, tamaño y fecha.<br>
+      3. El usuario presiona “Crear copia”.<br>
+      4. El sistema muestra “Generando la copia…” y deshabilita el botón.<br>
+      5. El sistema arma un nombre de archivo único, asegura la carpeta de destino y ejecuta <code>BACKUP DATABASE … WITH FORMAT, INIT, COMPRESSION</code>.<br>
+      6. El sistema obtiene el tamaño de la copia desde <code>msdb</code> y responde <code>201 Created</code> con el archivo, la ruta, el tamaño y la fecha.<br>
+      7. El sistema informa “Se generó la copia {archivo}” y actualiza el historial.</td></tr>
+    <tr><th>Flujos Alternativos</th><td>
+      1.1. El token no incluye <code>backup.manage</code> pero sí <code>integrity.check</code>: la pantalla se abre solo con la sección de integridad; la API responde 403 a la creación y al historial.<br>
+      2.1. No hay copias generadas: el sistema muestra “Todavía no hay copias generadas.”<br>
+      2.2. No se puede leer el historial: el sistema muestra “No se pudo leer la lista de backups.”<br>
+      5.1. El servidor de base de datos rechaza el respaldo (espacio, permisos) o supera los 10 minutos: el sistema muestra “No se pudo generar el backup.” y la respuesta ProblemDetails no expone la ruta ni el mensaje interno de SQL Server.</td></tr>
+    <tr><th>Postcondiciones</th><td>Queda un archivo <code>.bak</code> nuevo en la carpeta de respaldos del servidor y su registro en el historial de <code>msdb</code>. Los datos de negocio no se modifican.</td></tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">T06.7.5 – Diagrama de secuencia “CUS003 – Generar backup”</h3>
+<figure><pre class="mermaid">sequenceDiagram
+  actor U as WebMaster
+  participant P as MaintenancePage
+  participant C as MaintenanceController
+  participant S as MaintenanceService
+  participant DB as SQL Server
+  U->>P: Ingresa a Mantenimiento
+  P->>C: GET /api/maintenance/backups
+  C->>S: ListBackupsAsync con policy backup.manage
+  S->>DB: SELECT TOP 50 de msdb backupset y backupmediafamily
+  DB-->>S: Historial con fecha local y time_zone
+  S-->>P: Copias con fecha convertida a UTC
+  U->>P: Presiona Crear copia
+  P->>C: POST /api/maintenance/backup
+  C->>S: CreateBackupAsync
+  S->>S: Nombre único con milisegundos y sufijo aleatorio
+  S->>DB: EXEC xp_create_subdir de la carpeta de destino
+  S->>DB: BACKUP DATABASE con FORMAT, INIT y COMPRESSION, timeout de 10 minutos
+  DB-->>S: Respaldo terminado
+  S->>DB: SELECT backup_size por el nombre de esta copia
+  DB-->>S: Tamaño en bytes
+  S-->>C: BackupResult
+  C-->>P: 201 Created
+  P->>C: GET /api/maintenance/backups
+  P-->>U: Se generó la copia y el historial actualizado</pre><figcaption>Diagrama de secuencia del CUS003 – Generar backup</figcaption></figure>

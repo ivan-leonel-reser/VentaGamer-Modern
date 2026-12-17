@@ -1,16 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-  checkIntegrity,
-  createBackup,
-  listBackups,
-  maintenanceKeys,
-  totalBackupBytes,
-} from "../features/maintenance/maintenance.api";
+import { useTranslation } from "react-i18next";
+import { checkIntegrity, createBackup, listBackups, totalBackupBytes } from "../features/maintenance/maintenance.api";
 import type { IntegrityReport } from "../features/maintenance/maintenance.types";
 import { useAuthStore } from "../features/auth/auth.store";
-import { toErrorMessage } from "../lib/api";
-import { formatBytes, formatDate, formatDateTime, formatTime } from "../lib/format";
+import { toErrorMessage } from "../lib/errors";
+import { formatBytes, formatDate, formatDateTime, formatNumber, formatTime } from "../lib/format";
+import { queryKeys } from "../lib/queryKeys";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -18,12 +14,12 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
-import { useToast } from "../components/ui/ToastProvider";
+import { useToast } from "../components/ui/toastContext";
 
 export function MaintenancePage() {
   // El guard (backup.manage | integrity.check) lo hace <RequirePermission>.
-  // Acá los permisos solo deciden QUÉ panel se muestra — nunca un early-return
-  // antes de los hooks (bug M3).
+  // Aca los permisos solo deciden QUE panel se muestra (bug M3).
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -34,7 +30,7 @@ export function MaintenancePage() {
   const canIntegrity = hasPermission("integrity.check");
 
   const backupsQ = useQuery({
-    queryKey: maintenanceKeys.backups,
+    queryKey: queryKeys.maintenance.backups(),
     queryFn: listBackups,
     enabled: canBackup,
   });
@@ -42,9 +38,9 @@ export function MaintenancePage() {
   const createBackupMut = useMutation({
     mutationFn: createBackup,
     onSuccess: (backup) => {
-      qc.invalidateQueries({ queryKey: maintenanceKeys.backups });
+      void qc.invalidateQueries({ queryKey: queryKeys.maintenance.backups() });
       setError(null);
-      toast.success(`Backup ${backup.fileName} generado`, { title: "MANTENIMIENTO" });
+      toast.success(t("maintenance.backup.created", { file: backup.fileName }));
     },
     onError: (err) => setError(toErrorMessage(err)),
   });
@@ -54,15 +50,9 @@ export function MaintenancePage() {
     onSuccess: (report) => {
       setIntegrityReport(report);
       setError(null);
-      if (report.mismatches === 0) {
-        toast.success(`${report.totalRowsChecked} filas verificadas · sin alteraciones`, {
-          title: "INTEGRIDAD",
-        });
-      } else {
-        toast.error(`${report.mismatches} discrepancias detectadas`, {
-          title: "INTEGRIDAD",
-        });
-      }
+      if (report.mismatches === 0)
+        toast.success(t("maintenance.integrity.okToast", { count: report.totalRowsChecked }));
+      else toast.error(t("maintenance.integrity.mismatchToast", { count: report.mismatches }));
     },
     onError: (err) => setError(toErrorMessage(err)),
   });
@@ -73,53 +63,37 @@ export function MaintenancePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="// SYSTEM_MAINTENANCE"
-        title="Mantenimiento"
-        subtitle="Backups · Integridad · Operaciones críticas del sistema"
-      />
+      <PageHeader eyebrow={t("maintenance.eyebrow")} title={t("maintenance.title")} subtitle={t("maintenance.subtitle")} />
 
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       {canBackup && (
-        <Panel padding="lg" className="space-y-4">
+        <Panel padding="lg" className="space-y-4" aria-labelledby="maintenance-backups">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <div>
-              <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-cyan">
-                // BACKUP_CONTROLLER
-              </div>
-              <h2 className="h-display text-2xl">Backups de la BD</h2>
-            </div>
+            <h2 id="maintenance-backups" className="h-display text-2xl">
+              {t("maintenance.backup.title")}
+            </h2>
             <Button
               variant="primary"
               loading={createBackupMut.isPending}
+              loadingLabel={t("maintenance.backup.creating")}
               onClick={() => createBackupMut.mutate()}
             >
-              {createBackupMut.isPending ? "GENERANDO..." : "▶ CREAR BACKUP"}
+              {t("maintenance.backup.create")}
             </Button>
           </div>
 
-          {backupsQ.isLoading && <Spinner label="cargando_backups" />}
+          {backupsQ.isLoading && <Spinner label={t("maintenance.backup.loading")} />}
 
-          {backupsQ.isError && (
-            <ErrorBanner
-              tag="BACKUPS"
-              error={backupsQ.error}
-              onRetry={() => backupsQ.refetch()}
-            />
-          )}
+          {backupsQ.isError && <ErrorBanner error={backupsQ.error} onRetry={() => void backupsQ.refetch()} />}
 
           {backups.length > 0 && (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                <StatTile label="Backups" value={backups.length} />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <StatTile label={t("maintenance.backup.count")} value={formatNumber(backups.length)} />
+                <StatTile label={t("maintenance.backup.totalSize")} value={formatBytes(totalSize)} tone="magenta" />
                 <StatTile
-                  label="Volumen total"
-                  value={formatBytes(totalSize)}
-                  tone="magenta"
-                />
-                <StatTile
-                  label="Último"
+                  label={t("maintenance.backup.last")}
                   value={formatDate(lastBackup?.createdAtUtc)}
                   tone="green"
                   hint={formatTime(lastBackup?.createdAtUtc)}
@@ -129,22 +103,21 @@ export function MaintenancePage() {
               <Panel padding="none" className="overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="table-cyber">
+                    <caption className="sr-only">{t("maintenance.backup.caption")}</caption>
                     <thead>
                       <tr>
-                        <th>Archivo</th>
-                        <th className="text-right">Tamaño</th>
-                        <th>Fecha</th>
+                        <th scope="col">{t("maintenance.backup.colFile")}</th>
+                        <th scope="col" className="text-right">
+                          {t("maintenance.backup.colSize")}
+                        </th>
+                        <th scope="col">{t("orders.date")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {backups.map((b) => (
                         <tr key={b.filePath}>
-                          <td className="font-mono text-xs text-neon-cyan break-all">
-                            {b.fileName}
-                          </td>
-                          <td className="text-right font-mono text-xs">
-                            {formatBytes(b.sizeBytes)}
-                          </td>
+                          <td className="font-mono text-xs text-neon-cyan break-all">{b.fileName}</td>
+                          <td className="text-right font-mono text-xs">{formatBytes(b.sizeBytes)}</td>
                           <td className="font-mono text-xs text-fg-muted whitespace-nowrap">
                             {formatDateTime(b.createdAtUtc)}
                           </td>
@@ -158,94 +131,77 @@ export function MaintenancePage() {
           )}
 
           {backupsQ.data && backups.length === 0 && (
-            <p className="font-mono text-xs text-fg-muted">
-              [empty] No hay backups generados todavía.
-            </p>
+            <p className="text-sm text-fg-muted">{t("maintenance.backup.empty")}</p>
           )}
-
-          <p className="font-mono text-[0.7rem] text-fg-muted border-t border-line pt-3">
-            STORAGE :: <code className="text-neon-cyan">/var/opt/mssql/data/backups</code>{" "}
-            · contenedor SQL Server
-          </p>
         </Panel>
       )}
 
       {canIntegrity && (
-        <Panel padding="lg" className="space-y-4">
+        <Panel padding="lg" className="space-y-4" aria-labelledby="maintenance-integrity">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta">
-                // INTEGRITY_CHECK
-              </div>
-              <h2 className="h-display text-2xl">Integridad HMAC-SHA256</h2>
+              <h2 id="maintenance-integrity" className="h-display text-2xl">
+                {t("maintenance.integrity.title")}
+              </h2>
+              <p className="text-fg-muted text-sm">{t("maintenance.integrity.description")}</p>
             </div>
             <Button
               variant="magenta"
               loading={checkIntegrityMut.isPending}
+              loadingLabel={t("maintenance.integrity.running")}
               onClick={() => checkIntegrityMut.mutate()}
             >
-              {checkIntegrityMut.isPending ? "VERIFICANDO..." : "▶ EJECUTAR CHECK"}
+              {t("maintenance.integrity.run")}
             </Button>
           </div>
 
-          {integrityReport ? (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                <StatTile
-                  label="Filas verificadas"
-                  value={integrityReport.totalRowsChecked}
-                />
-                <StatTile
-                  label="Discrepancias"
-                  value={integrityReport.mismatches}
-                  tone={integrityReport.mismatches === 0 ? "green" : "red"}
-                />
-                <StatTile
-                  label="Calculado"
-                  value={formatTime(integrityReport.computedAtUtc)}
-                  tone="magenta"
-                  hint={formatDate(integrityReport.computedAtUtc)}
-                />
-              </div>
-
-              {integrityReport.mismatches === 0 ? (
-                <div className="border border-neon-green/40 bg-neon-green/5 px-4 py-3 font-mono text-sm text-neon-green flex items-center gap-3">
-                  <span className="text-lg" aria-hidden>
-                    ✓
-                  </span>
-                  <span>SYSTEM INTEGRITY OK · Sin alteraciones detectadas.</span>
+          <div aria-live="polite">
+            {integrityReport ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <StatTile label={t("maintenance.integrity.rows")} value={formatNumber(integrityReport.totalRowsChecked)} />
+                  <StatTile
+                    label={t("maintenance.integrity.mismatches")}
+                    value={formatNumber(integrityReport.mismatches)}
+                    tone={integrityReport.mismatches === 0 ? "green" : "red"}
+                  />
+                  <StatTile
+                    label={t("maintenance.integrity.computed")}
+                    value={formatTime(integrityReport.computedAtUtc)}
+                    tone="magenta"
+                    hint={formatDate(integrityReport.computedAtUtc)}
+                  />
                 </div>
-              ) : (
-                <Panel padding="md">
-                  <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-red mb-2">
-                    [!] HALLAZGOS DETECTADOS
-                  </div>
-                  <ul className="space-y-1 font-mono text-xs">
-                    {integrityReport.findings.map((f, i) => (
-                      <li key={`${f.table}-${f.rowId}-${i}`} className="text-neon-red">
-                        <Chip tone="red" className="mr-2">
-                          {f.table}
-                        </Chip>
-                        row #{f.rowId} — {f.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              )}
-            </>
-          ) : (
-            <p className="font-mono text-xs text-fg-muted">
-              [idle] Ejecutá el check para verificar la firma HMAC-SHA256 de las filas
-              críticas.
-            </p>
-          )}
 
-          {/* Texto de main; tamano y contraste de la pasada de accesibilidad
-              (0.65rem sobre fg-dim no llegaba al minimo de WCAG AA). */}
-          <p className="font-mono text-[0.7rem] text-fg-muted border-t border-line pt-3">
-            ALG :: <code className="text-neon-magenta">HMAC-SHA256</code> ·
-            verificación de integridad de filas críticas
-          </p>
+                {integrityReport.mismatches === 0 ? (
+                  <p className="border border-neon-green/40 bg-neon-green/5 px-4 py-3 text-sm text-neon-green flex items-center gap-3">
+                    <span className="text-lg" aria-hidden>
+                      ✓
+                    </span>
+                    {t("maintenance.integrity.ok")}
+                  </p>
+                ) : (
+                  <Panel padding="md">
+                    <h3 className="font-mono text-xs uppercase tracking-widest2 text-neon-red mb-2">
+                      {t("maintenance.integrity.findings")}
+                    </h3>
+                    <ul className="space-y-1 font-mono text-xs">
+                      {integrityReport.findings.map((f, i) => (
+                        <li key={`${f.table}-${f.rowId}-${i}`} className="text-neon-red">
+                          <Chip tone="red" className="mr-2">
+                            {f.table}
+                          </Chip>
+                          {t("maintenance.integrity.row", { id: f.rowId })} — {f.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </Panel>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-fg-muted">{t("maintenance.integrity.idle")}</p>
+            )}
+          </div>
         </Panel>
       )}
     </div>

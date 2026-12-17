@@ -25,7 +25,7 @@ public class ConsultarStockTool : IAiTool
 
     public async Task<AiToolResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
-        if (!args.TryGetProperty("product_id", out var pid) || !pid.TryGetInt32(out var id))
+        if (ToolArgs.Int(args, "product_id") is not { } id)
             return new AiToolResult(false, "Falta product_id (entero)");
 
         var p = await _db.Products.AsNoTracking()

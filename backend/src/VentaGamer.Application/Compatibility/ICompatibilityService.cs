@@ -1,3 +1,4 @@
+using VentaGamer.Application.Common;
 using VentaGamer.Domain.Enums;
 
 namespace VentaGamer.Application.Compatibility;
@@ -37,6 +38,29 @@ public interface ICompatibilityService
         string? preferredBrand = null,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Optimizador exacto (branch and bound en paralelo): las <paramref name="top"/> mejores builds,
+    /// comparadas con lo que da el greedy de <see cref="BuildAsync"/>.
+    /// </summary>
+    Task<OptimizeResultDto> OptimizeAsync(
+        decimal budget,
+        string useCase,
+        IReadOnlyList<int> ownedProductIds,
+        int top = 3,
+        bool parallel = true,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Sistema multiagente (U6): un comprador licita cada paso del armado entre vendedores por
+    /// marca con FIPA Contract Net. Devuelve el armado y el transcript ACL completo.
+    /// </summary>
+    Task<NegotiationResultDto> NegotiateAsync(
+        decimal budget,
+        string useCase,
+        IReadOnlyList<int> ownedProductIds,
+        string? preferredBrand = null,
+        CancellationToken ct = default);
+
     /// <summary>Ficha tecnica de un producto. null si no existe o no es un componente.</summary>
     Task<ProductSpecDto?> GetSpecAsync(int productId, CancellationToken ct = default);
 
@@ -56,8 +80,14 @@ public interface IComponentResolver
         IEnumerable<string> texts, CancellationToken ct = default);
 }
 
-public class CompatibilityProductNotFoundException : Exception
+public class CompatibilityProductNotFoundException : AppException
 {
     public CompatibilityProductNotFoundException(int id)
-        : base($"No existe un producto con id {id} en el catalogo") { }
+        : base("producto_no_encontrado", ProblemKind.NotFound, $"No existe un producto con id {id} en el catalogo") { }
+}
+
+public class OptimizerBusyException : AppException
+{
+    public OptimizerBusyException()
+        : base("optimizador_ocupado", ProblemKind.ServiceUnavailable, "El optimizador está ocupado: probá de nuevo en unos segundos") { }
 }

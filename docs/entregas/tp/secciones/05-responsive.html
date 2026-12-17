@@ -1,0 +1,94 @@
+<h1>Implementación técnica: diseño adaptable (responsive)</h1>
+<p>La interfaz se diseñó <b>mobile-first</b> con Tailwind CSS: las clases sin prefijo describen la vista de teléfono y los prefijos agregan columnas o muestran elementos a medida que crece la pantalla. Usamos los <i>breakpoints</i> estándar de Tailwind, sin redefinirlos, y el documento declara el viewport para que los móviles no simulen una pantalla de escritorio:</p>
+<pre><code>&lt;meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /&gt;</code></pre>
+
+<table>
+  <caption>Breakpoints de Tailwind usados en el frontend</caption>
+  <thead><tr><th style="width:20mm">Prefijo</th><th style="width:28mm">Ancho mínimo</th><th style="width:32mm">Usos en <code>.tsx</code></th><th>Ejemplo</th></tr></thead>
+  <tbody>
+    <tr><td><code>sm:</code></td><td>640 px</td><td>32</td><td>Catálogo pasa de 1 a 2 columnas; aparece el selector de idioma en la barra.</td></tr>
+    <tr><td><code>md:</code></td><td>768 px</td><td>22</td><td>Se muestran el nombre y el rol del usuario en la barra superior.</td></tr>
+    <tr><td><code>lg:</code></td><td>1024 px</td><td>32</td><td>Detalle de producto y carrito pasan a dos columnas (contenido + resumen).</td></tr>
+    <tr><td><code>xl:</code></td><td>1280 px</td><td>7</td><td>Catálogo a 4 columnas; la navegación completa reemplaza al botón de menú.</td></tr>
+  </tbody>
+</table>
+
+<pre><code>// Catálogo: 1 → 2 → 3 → 4 columnas
+&lt;div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 stagger"
+     aria-busy={productsQuery.isFetching || undefined}&gt;
+
+// Carrito: una columna en móvil; lista + resumen fijo de 360 px desde lg
+&lt;div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start"&gt;
+
+// Barra: menú desplegable por debajo de xl, con estado anunciado
+&lt;button className="xl:hidden btn btn-ghost btn-sm"
+        aria-label={menuOpen ? t("layout.closeMenu") : t("layout.openMenu")}
+        aria-expanded={menuOpen}&gt;</code></pre>
+
+<h2>Evidencia en tres tamaños</h2>
+<p>Las capturas se tomaron con Playwright sobre la aplicación real en tres viewports: escritorio <b>1440×900</b>, tablet <b>820×1180</b> y móvil <b>390×844</b>.</p>
+
+<figure>
+  <img src="capturas/producto-desktop.png" alt="Detalle de producto en escritorio: imagen a la izquierda y ficha con precio y botón de compra a la derecha">
+  <figcaption>Detalle de producto en escritorio (1440×900): dos columnas, imagen y ficha.</figcaption>
+</figure>
+<div class="fila-figuras">
+  <figure>
+    <img src="capturas/producto-tablet.png" alt="Detalle de producto en tablet, en una sola columna">
+    <figcaption>Detalle de producto en tablet (820×1180): una columna.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/catalogo-tablet.png" alt="Catálogo en tablet con dos columnas de productos">
+    <figcaption>Catálogo en tablet: dos columnas.</figcaption>
+  </figure>
+</div>
+
+<div class="fila-figuras">
+  <figure>
+    <img src="capturas/catalogo-movil.png" alt="Catálogo en móvil con una columna y los filtros apilados">
+    <figcaption>Catálogo en móvil (390×844): una columna, filtros apilados.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/producto-movil.png" alt="Detalle de producto en móvil, en una sola columna">
+    <figcaption>Detalle de producto en móvil.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/armador-movil.png" alt="Armador de PC en móvil, con el formulario y las tarjetas de resultado apiladas">
+    <figcaption>Armador en móvil.</figcaption>
+  </figure>
+</div>
+
+<div class="fila-figuras">
+  <figure>
+    <img src="capturas/carrito-movil.png" alt="Carrito en móvil con los productos y el resumen debajo">
+    <figcaption>Carrito en móvil: el resumen pasa debajo de la lista.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/pedido-movil.png" alt="Detalle de un pedido en móvil">
+    <figcaption>Detalle de pedido en móvil.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/chat-movil.png" alt="Asistente GG en móvil ocupando toda la pantalla">
+    <figcaption>Asistente GG en móvil: ocupa toda la pantalla.</figcaption>
+  </figure>
+</div>
+
+<figure>
+  <img src="capturas/armador-desktop.png" alt="Armador de PC en escritorio con el resultado para un presupuesto de 1500 dólares">
+  <figcaption>Armador de PC con un resultado (presupuesto US$ 1.500, Gaming 1080p) en escritorio.</figcaption>
+</figure>
+<figure>
+  <img src="capturas/pedido-desktop.png" alt="Detalle de un pedido en escritorio con cliente, fecha, productos, total, historial de estados y botón para descargar el comprobante PDF">
+  <figcaption>Detalle de pedido en escritorio (usuario demo <code>juan</code>).</figcaption>
+</figure>
+<p>Las capturas en tablet del armador, el carrito, el pedido, el chat y el inicio de sesión también están en <code>docs/entregas/capturas/</code>.</p>
+
+<h2>Pruebas en dispositivos</h2>
+<p>Las 45 pruebas e2e (15 escenarios × 3 dispositivos) se ejecutan en tres proyectos de Playwright: <b>Desktop Chrome</b>, <b>Pixel 7</b> e <b>iPhone 14</b> (viewport, densidad de píxeles y user agent de cada equipo). Así, el flujo de compra y los chequeos de accesibilidad se verifican también con pantalla táctil y ancho de teléfono en cada corrida de la CI.</p>
+<pre><code>// frontend/playwright.config.ts
+projects: [
+  { name: "desktop",   use: { ...devices["Desktop Chrome"], channel } },
+  { name: "pixel-7",   use: { ...devices["Pixel 7"], channel } },
+  { name: "iphone-14", use: { ...devices["iPhone 14"], browserName: "chromium", channel } },
+],</code></pre>
+<aside class="nota"><p>Las capturas detectaron un caso: en el armador a 390 px el importe total quedaba recortado ("US$ 1.484,9"). Lo corregimos en el mismo sprint (tamaño de letra menor en móvil y salto de línea permitido en <code>StatTile</code>); la captura del armador en móvil ya muestra el importe completo.</p></aside>

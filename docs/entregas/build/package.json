@@ -1,0 +1,14 @@
+{
+  "name": "ventagamer-entregas-build",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Genera los PDF de entrega (carátula, historial, índice paginado, Mermaid, encabezado/pie UAI) a partir de fragmentos HTML.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "mermaid": "11.17.2",
+    "playwright-core": "1.65.0"
+  }
+}

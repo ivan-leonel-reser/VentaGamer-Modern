@@ -14,6 +14,8 @@ dist/
 *.env
 *.env.local
 .env*
+# La plantilla SI se versiona: es la documentacion de que variables hacen falta.
+!.env.example
 
 # OS
 .DS_Store
@@ -38,3 +40,10 @@ CLAUDE.md
 # Informes de auditoria de seguridad: detallan vulnerabilidades y donde estan
 # los secretos en el historial. No se publican en el repo publico.
 docs/auditoria-*/
+
+# Entregas de la materia: los PDF y los datos de los alumnos llevan DNI (repo publico).
+docs/entregas/*.pdf
+docs/entregas/alumnos.local.json
+
+# Worktrees y estado local de Claude Code
+.claude/

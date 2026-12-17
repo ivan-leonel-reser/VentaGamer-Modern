@@ -1,0 +1,82 @@
+{
+  "eyebrow": "// Administración",
+  "title": "Administración",
+  "subtitle": "Roles, permisos y usuarios",
+  "loadErrorTitle": "No se pudo cargar",
+  "tabs": {
+    "label": "Secciones de administración",
+    "roles": "Roles y permisos",
+    "users": "Usuarios"
+  },
+  "roles": {
+    "loading": "Cargando roles…",
+    "loadError": "No pudimos traer los roles y permisos.",
+    "count_one": "{{count}} rol configurado",
+    "count_other": "{{count}} roles configurados",
+    "new": "Nuevo rol",
+    "editAria": "Editar el rol {{name}}",
+    "deleteAria": "Eliminar el rol {{name}}",
+    "permissions": "Permisos",
+    "noPermissions": "Sin permisos propios",
+    "inherits": "Hereda de:",
+    "createTitle": "Nuevo rol",
+    "editTitle": "Editar · {{name}}",
+    "parentsHint": "El rol suma todos los permisos de los roles que elijas acá.",
+    "fields": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "permissions": "Permisos ({{selected}} de {{total}})",
+      "parents": "Roles de los que hereda"
+    },
+    "validation": {
+      "name": "Escribí un nombre para el rol."
+    },
+    "delete": {
+      "title": "Eliminar rol",
+      "message": "Los usuarios que lo tengan asignado pierden esos permisos.",
+      "confirm": "Eliminar rol"
+    },
+    "toast": {
+      "created": "Se creó el rol «{{name}}»",
+      "updated": "Se actualizó el rol «{{name}}»",
+      "deleted": "Se eliminó el rol «{{name}}»",
+      "deleteFailed": "No se pudo eliminar el rol «{{name}}»"
+    }
+  },
+  "users": {
+    "loading": "Cargando usuarios…",
+    "loadError": "No pudimos traer la lista de usuarios.",
+    "readOnly": "Solo lectura: para cambiar roles o bloquear usuarios hace falta permiso para administrar roles.",
+    "caption": "Usuarios registrados",
+    "colRole": "Rol",
+    "colLanguage": "Idioma",
+    "colCreated": "Alta",
+    "colStatus": "Estado",
+    "you": "vos",
+    "roleAria": "Rol de {{username}}",
+    "blocked": "Bloqueado",
+    "active": "Activo",
+    "block": "Bloquear",
+    "unblock": "Desbloquear",
+    "blockAria": "Bloquear a {{username}}",
+    "unblockAria": "Desbloquear a {{username}}",
+    "toast": {
+      "blocked": "Se bloqueó a {{username}}",
+      "unblocked": "Se desbloqueó a {{username}}",
+      "roleChanged": "{{username}} ahora tiene el rol {{role}}",
+      "failed": "No se pudo actualizar el usuario"
+    },
+    "searchLabel": "Buscar usuarios",
+    "searchHint": "Por nombre de usuario; se filtra mientras escribís.",
+    "searchPlaceholder": "ej. cliente",
+    "results_one": "{{count}} usuario",
+    "results_other": "{{count}} usuarios",
+    "resultsFor_one": "{{count}} usuario para «{{search}}»",
+    "resultsFor_other": "{{count}} usuarios para «{{search}}»",
+    "refreshing": "actualizando…",
+    "emptyTitle": "Sin usuarios",
+    "emptyDescription": "Todavía no hay usuarios registrados.",
+    "emptySearch": "Ningún usuario coincide con «{{search}}».",
+    "paginationLabel": "Páginas de usuarios"
+  }
+}

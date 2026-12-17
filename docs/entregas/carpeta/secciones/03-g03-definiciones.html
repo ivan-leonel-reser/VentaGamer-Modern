@@ -1,0 +1,77 @@
+<h1 class="no-num">G03. Definiciones</h1>
+
+<p>Los términos siguientes se usan con un significado preciso a lo largo de la carpeta. Se agrupan por dominio: negocio, hardware, arquitectura y protocolos, y seguridad. Cuando un término tiene un nombre en el código distinto del que se usa en la interfaz, se indican ambos.</p>
+
+<table>
+  <caption>Glosario del negocio</caption>
+  <thead><tr><th style="width:26%">Término</th><th>Definición</th></tr></thead>
+  <tbody>
+    <tr><td>Armado (build)</td><td>Conjunto de componentes de PC elegidos para formar un equipo. Puede vivir en el carrito, en el armador o guardarse como <i>armado guardado</i> (<code>SavedBuild</code>).</td></tr>
+    <tr><td>Armador de PC</td><td>Pantalla <code>/build</code> que permite componer un armado paso a paso o por presupuesto, siempre con candidatos compatibles.</td></tr>
+    <tr><td>Asistente GG</td><td>Asistente conversacional de la tienda. Responde en lenguaje natural y ejecuta herramientas del servidor; corre sobre un modelo de Ollama.</td></tr>
+    <tr><td>Acción pendiente</td><td>Propuesta de escritura generada por el asistente (por ejemplo, agregar productos al carrito) que el usuario debe confirmar o rechazar dentro de los 10 minutos (<code>AiPendingAction</code>).</td></tr>
+    <tr><td>Aviso</td><td>Notificación dirigida a un usuario (<code>Notification</code>): cambio de estado de un pedido, baja de precio o vuelta de stock de un producto vigilado. Se muestra en la campanita y llega en vivo.</td></tr>
+    <tr><td>Caso de uso del armado</td><td>Perfil de reparto del presupuesto entre tipos de componente: gaming 1080p, gaming 1440p, gaming 4K, oficina, streaming y edición (<code>BudgetProfiles</code>).</td></tr>
+    <tr><td>Carrito</td><td>Lista de productos y cantidades de un usuario, persistida en el servidor (<code>Cart</code>, <code>CartItem</code>). Hay un carrito por usuario.</td></tr>
+    <tr><td>Checkout</td><td>Confirmación de la compra del carrito completo. Es transaccional e idempotente.</td></tr>
+    <tr><td>Comprobante</td><td>PDF del pedido generado con QuestPDF, con número, fecha, estado, líneas y total.</td></tr>
+    <tr><td>Lista de deseos</td><td>Productos que el usuario vigila con reglas de aviso: baja de precio, vuelta de stock o precio objetivo (<code>WishlistItem</code>).</td></tr>
+    <tr><td>Pedido</td><td>Compra confirmada (<code>Order</code>) con número legible, total, líneas con precio congelado, estado e historial de estados.</td></tr>
+    <tr><td>Socio B2B (Partner)</td><td>Rol de sistema pensado para un comercio asociado que consume catálogo y stock por integración máquina a máquina.</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <caption>Glosario de hardware</caption>
+  <thead><tr><th style="width:26%">Término</th><th>Definición</th></tr></thead>
+  <tbody>
+    <tr><td>Componente</td><td>Producto con ficha técnica (<code>ProductSpec</code>) de uno de ocho tipos: CPU, placa madre, RAM, GPU, almacenamiento, fuente, gabinete o cooler (<code>ComponentType</code>).</td></tr>
+    <tr><td>Socket</td><td>Zócalo físico del procesador en la placa madre (AM4, AM5, LGA1700). CPU y placa deben coincidir (R1).</td></tr>
+    <tr><td>DDR4 / DDR5</td><td>Generaciones de memoria RAM, no intercambiables entre sí. Algunos CPU admiten ambas; la placa fija cuál se usa.</td></tr>
+    <tr><td>Factor de forma</td><td>Tamaño estándar de la placa madre (ATX, Micro-ATX, Mini-ITX) que el gabinete debe admitir (R6).</td></tr>
+    <tr><td>TDP</td><td>Potencia térmica de diseño, en watts. Se usa para estimar el consumo (R11) y para dimensionar el cooler (R10).</td></tr>
+    <tr><td>NVMe / M.2</td><td>Disco de estado sólido que se conecta en una ranura M.2 de la placa (R12).</td></tr>
+    <tr><td>Holgura</td><td>Margen entre una medida y su límite (milímetros o watts). Por debajo de 15 mm o 80 W el sistema advierte (R16).</td></tr>
+    <tr><td>Perfil de compatibilidad</td><td>Conjunto acumulado de restricciones que imponen las piezas ya elegidas (<code>CompatibilityProfile</code>) y que se aplica a cada candidato.</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <caption>Glosario de arquitectura y protocolos</caption>
+  <thead><tr><th style="width:26%">Término</th><th>Definición</th></tr></thead>
+  <tbody>
+    <tr><td>Clean Architecture</td><td>Organización del backend en cuatro proyectos con dependencias hacia adentro: Domain (entidades), Application (contratos y DTO), Infrastructure (implementaciones) y Api (controladores y composición).</td></tr>
+    <tr><td>DTO</td><td>Objeto de transferencia de datos: registro inmutable que viaja por la API, separado de la entidad de dominio.</td></tr>
+    <tr><td>ETag / If-Match / If-None-Match</td><td>Encabezados HTTP (RFC 9110) que identifican la versión de un recurso. <code>If-None-Match</code> evita reenviar un recurso sin cambios (304) y <code>If-Match</code> impide pisar un cambio ajeno (412).</td></tr>
+    <tr><td>Idempotency-Key</td><td>Identificador único que el cliente envía en el checkout para que una repetición de la misma solicitud no cree un segundo pedido.</td></tr>
+    <tr><td>Hipermedia (HATEOAS)</td><td>Enlaces que la respuesta incluye para indicar al cliente qué acciones puede ejecutar a continuación (por ejemplo, las transiciones permitidas del pedido).</td></tr>
+    <tr><td>Outbox transaccional</td><td>Tabla (<code>OutboxMessages</code>) donde se guardan los eventos de integración en la misma transacción que el cambio que los origina; un despachador los publica después, de modo que no se pierden ni se emiten eventos de cambios revertidos.</td></tr>
+    <tr><td>Evento de integración</td><td>Mensaje versionado que describe un hecho ocurrido: <code>order.placed.v1</code>, <code>order.status-changed.v1</code>, <code>stock.changed.v1</code>, <code>price.changed.v1</code>.</td></tr>
+    <tr><td>RabbitMQ / AMQP</td><td>Intermediario de mensajería y su protocolo. El despachador del outbox publica en RabbitMQ cuando está habilitado (perfil <code>messaging</code> de Docker Compose).</td></tr>
+    <tr><td>SignalR</td><td>Biblioteca de comunicación en tiempo real sobre WebSocket. Se usa en <code>/hubs/ai</code> (respuestas del asistente en streaming) y <code>/hubs/live</code> (avisos y stock en vivo).</td></tr>
+    <tr><td>ProblemDetails</td><td>Formato estándar de error HTTP en JSON (RFC 9457) con tipo, título, estado, detalle y un código propio de la aplicación.</td></tr>
+    <tr><td>PWA</td><td>Aplicación web progresiva: se instala en el dispositivo, tiene manifiesto e ícono propios y un service worker que cachea los recursos estáticos.</td></tr>
+    <tr><td>Ollama</td><td>Servidor local de modelos de lenguaje. El asistente lo consume por HTTP con llamado a herramientas (<i>tool calling</i>).</td></tr>
+    <tr><td>Agente vigía</td><td>Agente reactivo (<code>WatcherAgent</code>) que percibe los eventos de precio y stock y actúa en nombre del usuario generando avisos.</td></tr>
+    <tr><td>Contract Net (FIPA)</td><td>Protocolo de interacción entre agentes estandarizado por FIPA en el que un iniciador pide propuestas, los participantes ofertan y se adjudica la tarea a la mejor oferta, con mensajes ACL.</td></tr>
+    <tr><td>Ramificación y poda</td><td>Técnica de búsqueda exacta que recorre el árbol de combinaciones descartando las ramas que no pueden mejorar la mejor solución conocida; la usa el optimizador de armados.</td></tr>
+    <tr><td>Ley de Amdahl</td><td>Cota del aceleramiento alcanzable con <i>n</i> procesadores cuando una fracción del trabajo es serial; junto con la métrica de Karp–Flatt se usa para interpretar las mediciones del optimizador.</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <caption>Glosario de seguridad</caption>
+  <thead><tr><th style="width:26%">Término</th><th>Definición</th></tr></thead>
+  <tbody>
+    <tr><td>Permiso</td><td>Capacidad atómica identificada por un código (<code>products.write</code>, <code>orders.manage</code>). Cada endpoint protegido exige una política con el permiso correspondiente.</td></tr>
+    <tr><td>Rol</td><td>Conjunto de permisos con nombre (Admin, WebMaster, User, Tester, Partner). Un rol puede heredar de otros roles (<code>RoleHierarchies</code>).</td></tr>
+    <tr><td>Permiso privilegiado</td><td>Permiso que da poder sobre datos de otros o sobre el sistema. Nadie puede otorgarlo si no lo tiene (regla anti-escalada).</td></tr>
+    <tr><td>JWT</td><td>Token de acceso firmado (RFC 7519) de 30 minutos con el identificador del usuario, su rol, su sello de seguridad y un claim por permiso efectivo.</td></tr>
+    <tr><td>Refresh token rotativo</td><td>Credencial de 14 días que viaja solo en una cookie HttpOnly y se reemplaza en cada uso; reutilizar uno ya rotado revoca toda la familia de sesiones.</td></tr>
+    <tr><td>Sello de seguridad (security stamp)</td><td>Valor aleatorio del usuario que cambia al bloquearlo o cambiar su rol, e invalida los tokens emitidos antes.</td></tr>
+    <tr><td>Bloqueo temporal (lockout)</td><td>Suspensión del ingreso por 15 minutos tras 5 intentos fallidos.</td></tr>
+    <tr><td>HMAC</td><td>Código de autenticación de mensaje con clave secreta (HMAC-SHA256). El sello de cada pedido permite detectar modificaciones hechas por fuera de la aplicación.</td></tr>
+    <tr><td>Bitácora</td><td>Registro de auditoría (<code>AuditLogs</code>) con fecha, usuario, módulo y descripción de cada cambio y evento de seguridad.</td></tr>
+    <tr><td>SSRF</td><td>Falsificación de solicitudes del lado del servidor. La URL de Ollama configurable se valida contra una lista de hosts permitidos para que no pueda apuntar a servicios internos.</td></tr>
+  </tbody>
+</table>

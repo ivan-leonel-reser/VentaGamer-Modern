@@ -1,3 +1,7 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VentaGamer.Application.Notifications;
+using VentaGamer.Infrastructure.Messaging;
+using VentaGamer.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +28,10 @@ using VentaGamer.Application.Settings;
 using VentaGamer.Infrastructure.Ai;
 using VentaGamer.Infrastructure.Ai.Tools;
 using VentaGamer.Infrastructure.Auth;
+using VentaGamer.Application.Wishlist;
+using VentaGamer.Infrastructure.Agents;
 using VentaGamer.Infrastructure.Persistence;
+using VentaGamer.Infrastructure.Wishlist;
 using VentaGamer.Infrastructure.Settings;
 
 namespace VentaGamer.Infrastructure;
@@ -33,7 +40,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
         // Fail-closed: la connection string (con credenciales) NUNCA vive en el repo.
         // Dev: dotnet user-secrets set "ConnectionStrings:Default" "..."
@@ -43,9 +51,14 @@ public static class DependencyInjection
                 "ConnectionStrings:Default no configurado. Definilo por user-secrets (dev) " +
                 "o por la variable de entorno ConnectionStrings__Default (prod).");
 
+        // Fail-closed (A1): sin Maintenance:HmacKey fuera de Development la app no arranca.
+        services.AddSingleton(RowIntegrityKeyRing.FromConfiguration(configuration, isDevelopment));
+
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddSingleton<AuditSaveChangesInterceptor>();
+        services.AddSingleton<OutboxSignal>();
+        services.AddSingleton<OutboxSignalInterceptor>();
 
         services.AddDbContext<AppDbContext>((sp, opts) =>
         {
@@ -54,7 +67,7 @@ public static class DependencyInjection
                 sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
                 sql.EnableRetryOnFailure(maxRetryCount: 3);
             });
-            opts.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
+            opts.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>(), sp.GetRequiredService<OutboxSignalInterceptor>());
         });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
@@ -77,6 +90,22 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IMaintenanceService, MaintenanceService>();
 
+        // Outbox + avisos + mensajeria (U3/U4/U6)
+        services.AddScoped<INotificationService, NotificationService>();
+        services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
+        services.AddScoped<IOutboxHandler, StockBroadcastHandler>();
+        services.AddScoped<IOutboxHandler, OrderNotificationsHandler>();
+        // U6: lista de deseos + armados guardados + agente vigia (reacciona a precio/stock).
+        services.AddScoped<IWishlistService, WishlistService>();
+        services.AddScoped<ISavedBuildService, SavedBuildService>();
+        services.AddScoped<IOutboxHandler, WatcherAgent>();
+        services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+        services.AddSingleton<RabbitMqPublisher>();
+        // Singleton (no scoped): un scope que lo resolviera por fabrica lo dispondria al terminar
+        // y cerraria la conexion compartida con el broker.
+        services.AddSingleton<IOutboxHandler>(sp => sp.GetRequiredService<RabbitMqPublisher>());
+        services.AddHostedService<OutboxDispatcher>();
+
         services.AddScoped<ISystemSettingService, SystemSettingService>();
 
         // AI chat
@@ -86,9 +115,13 @@ public static class DependencyInjection
         var ollamaOpts = configuration.GetSection(OllamaOptions.SectionName).Get<OllamaOptions>() ?? new OllamaOptions();
         // Sin BaseAddress fijo: la URL se resuelve dinamicamente desde SystemSettings en cada request.
         services.AddHttpClient<OllamaClient>(c =>
-        {
-            c.Timeout = TimeSpan.FromSeconds(ollamaOpts.TimeoutSeconds);
-        });
+            {
+                c.Timeout = TimeSpan.FromSeconds(ollamaOpts.TimeoutSeconds);
+            })
+            .ConfigurePrimaryHttpMessageHandler(OllamaUrlValidator.CreateGuardedHandler);
+        // Para el "probar conexion" del panel: misma guarda (sin redirecciones, IP al conectar).
+        services.AddHttpClient(OllamaUrlValidator.TestClientName, c => c.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(OllamaUrlValidator.CreateGuardedHandler);
         services.AddScoped<IAiTool, BuscarProductosTool>();
         services.AddScoped<IAiTool, ConsultarStockTool>();
         services.AddScoped<IAiTool, ListarCategoriasTool>();
@@ -103,6 +136,9 @@ public static class DependencyInjection
         services.AddScoped<IAiTool, VerificarCompatibilidadTool>();
         services.AddScoped<IAiTool, BuscarCompatiblesTool>();
         services.AddScoped<IAiTool, ExplicarComponenteTool>();
+        // Unica tool de escritura: propone, el usuario confirma (human-in-the-loop).
+        services.AddScoped<IAiActionService, AiActionService>();
+        services.AddScoped<IAiTool, ProponerAgregarCarritoTool>();
         services.AddScoped<AiToolRegistry>();
         services.AddScoped<IAiChatService, AiChatService>();
 

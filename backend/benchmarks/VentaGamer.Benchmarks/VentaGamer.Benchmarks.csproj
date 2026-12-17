@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- BenchmarkDotNet exige Release y optimizaciones; los analizadores de estilo no aplican a mediciones. -->
+    <Optimize>true</Optimize>
+    <!-- Igual que la API (Microsoft.NET.Sdk.Web usa Server GC): con Workstation GC la asignacion
+         de memoria serializa a los workers y el speedup se planchaba en ~3,4x (ver docs). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <AnalysisMode>Default</AnalysisMode>
+    <NoWarn>$(NoWarn);CA1822;CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VentaGamer.Infrastructure\VentaGamer.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

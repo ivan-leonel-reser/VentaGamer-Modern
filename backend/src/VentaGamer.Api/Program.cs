@@ -1,3 +1,4 @@
+using VentaGamer.Api.Http;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -6,8 +7,10 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using VentaGamer.Api.Errors;
 using VentaGamer.Api.Hubs;
+using VentaGamer.Api.Integration;
+using VentaGamer.Api.OpenApi;
 using VentaGamer.Application.Auth;
 using VentaGamer.Infrastructure;
 using VentaGamer.Infrastructure.Auth;
@@ -28,22 +31,34 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(corsOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowCredentials()
+              // Headers de respuesta que el frontend necesita leer (paginacion, ETag, idempotencia).
+              .WithExposedHeaders("ETag", "Link", "X-Total-Count", "Idempotent-Replayed", "Retry-After", "Location");
     });
 });
 
-// Detras del nginx del compose el request llega desde la IP del contenedor proxy: sin esto
-// TODOS los clientes comparten una sola particion de rate limit (A-4). Las listas de proxies
-// conocidos se vacian porque la IP del contenedor de Docker es dinamica; el unico que puede
-// llegar al backend es el proxy de la red interna (el puerto no se publica al exterior).
+// Detras del nginx del compose el request llega desde la IP del contenedor proxy: sin
+// UseForwardedHeaders todos los clientes compartirian una sola particion de rate limit (A-4).
+// Etapa 13 (A2): antes se vaciaban KnownNetworks/KnownProxies y se aceptaba X-Forwarded-For de
+// CUALQUIER origen, asi que un cliente que llegaba directo al :5050 elegia su propia IP y salia
+// del rate limit. Ahora solo se confia en loopback y en redes privadas (la red de Docker), o en
+// las que se configuren en ReverseProxy:KnownNetworks; y el puerto del backend se publica solo
+// en 127.0.0.1 (ver docker-compose.yml).
+var trustedProxyNetworks = builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>()
+                           ?? ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 1; // un solo salto: el nginx propio
+    foreach (var cidr in trustedProxyNetworks)
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
 });
 
-builder.Services.AddInfrastructure(builder.Configuration);
+// C1: errores uniformes en ProblemDetails (RFC 9457) para toda la API.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiProblems.Customize);
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 
 var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
 var jwtOpts = jwtSection.Get<JwtOptions>()
@@ -115,20 +130,40 @@ builder.Services
         };
     });
 
-builder.Services.AddSignalR();
+// Unidad 3: SOAP B2B + gRPC (puerto h2c propio). Registra tambien el IRealtimeNotifier
+// (SignalR decorado para alimentar el stream gRPC de stock).
+builder.AddB2BIntegration();
+builder.Services.AddSignalR(o =>
+{
+    // Mensajes del chat: 2000 caracteres de texto + overhead. 32 KB alcanza y corta abusos.
+    o.MaximumReceiveMessageSize = 32 * 1024;
+    o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+});
 
 // Rate limiting: 60 req/min global + 5/min en endpoints sensibles de auth.
 // Requiere UseForwardedHeaders antes de UseRateLimiter para particionar por IP real (A-4).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (ctx, ct) =>
+    {
+        var retryAfter = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? (int)Math.Ceiling(wait.TotalSeconds) : 60;
+        ctx.HttpContext.Response.Headers.RetryAfter = retryAfter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await ApiProblems.WriteAsync(ctx.HttpContext, StatusCodes.Status429TooManyRequests, "demasiadas_solicitudes",
+            $"Hiciste demasiadas solicitudes. Proba de nuevo en {retryAfter} segundos.",
+            new Dictionary<string, object?> { ["retryAfterSeconds"] = retryAfter });
+    };
 
+    // Configurable (RateLimit__GlobalPermitPerMinute; las pruebas de carga lo relajan). 300 por IP:
+    // la SPA hace varias llamadas por pantalla (sesion, carrito, avisos, datos) y con 60 navegar
+    // rapido o recargar unas veces daba 429 en todo el sitio.
+    var globalPermits = Math.Max(1, builder.Configuration.GetValue("RateLimit:GlobalPermitPerMinute", 300));
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ClientKey(ctx),
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 60,
+                PermitLimit = globalPermits,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));
@@ -145,42 +180,50 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             }));
 
+    // Renovacion de sesion: cada carga de pagina (F5, pestana nueva) la usa una vez. Con el
+    // limite del login (5/min) recargar 5 veces cerraba la sesion. No admite fuerza bruta: el
+    // refresh es una cookie HttpOnly opaca, rotativa y con deteccion de reuso.
+    options.AddPolicy("auth-refresh", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"auth-refresh|{ClientKey(ctx)}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
+    // CPU-bound (optimizador exacto): pocas por IP y, como mucho, 2 corriendo a la vez en todo
+    // el servidor; si no, unos pocos clientes ocupan todos los nucleos (U7).
+    options.AddPolicy("heavy", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"heavy|{ClientKey(ctx)}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
     static string ClientKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 });
 
 builder.Services.AddAuthorization(options =>
 {
-    // Una policy por permiso del catalogo
-    string[] perms = {
-        "products.read","products.write","cart.use","orders.read.own","orders.read.all",
-        "users.register","roles.read","roles.write","audit.read","backup.manage",
-        "integrity.check","profile.read","chat.use"
-    };
-    foreach (var p in perms)
+    // Una policy por permiso del catalogo (fuente unica: PermissionCatalog).
+    foreach (var p in PermissionCatalog.Codes)
         options.AddPolicy(p, b => b.RequireClaim("permission", p));
 });
 
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
+builder.Services.AddRouting(o => o.LowercaseUrls = true);
+builder.Services.AddControllers(o => o.Conventions.Add(new ApiVersioningSetup.VersionedRouteConvention()));
+builder.Services.AddVentaGamerApiVersioning();
+// OpenAPI nativo de .NET 10 (reemplaza a Swashbuckle.SwaggerGen): el documento sale de
+// /openapi/v1.json y alimenta tanto el Swagger UI como la generacion de tipos del frontend.
+builder.Services.AddOpenApi("v1", options =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "VentaGamer API", Version = "v1" });
-
-    var jwtScheme = new OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        Description = "Pegá el JWT (sin 'Bearer ').",
-        Reference = new OpenApiReference { Id = JwtBearerDefaults.AuthenticationScheme, Type = ReferenceType.SecurityScheme }
-    };
-    c.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, jwtScheme);
-    c.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        { jwtScheme, Array.Empty<string>() }
-    });
+    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+    options.AddDocumentTransformer<ApiVersioningSetup.OnlyVersionedPathsTransformer>();
 });
 
 var app = builder.Build();
@@ -191,25 +234,30 @@ using (var scope = app.Services.CreateScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
     var hasher = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.IPasswordHasher<VentaGamer.Domain.Entities.AppUser>>();
 
-    // Los usuarios demo (con passwords conocidas) solo existen en Development (M-6).
+    // Los usuarios demo (con passwords conocidas) solo existen en Development (M-6), salvo que se
+    // pidan explicitamente con Seed:DemoUsers=true (entrega academica / demo local con Docker).
     await DbSeeder.SeedAsync(
         db, logger, hasher,
-        seedDemoUsers: app.Environment.IsDevelopment(),
+        seedDemoUsers: app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Seed:DemoUsers"),
         adminPassword: builder.Configuration["Seed:AdminPassword"]);
 }
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
+    app.MapOpenApi();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "VentaGamer API v1");
+        c.SwaggerEndpoint("/openapi/v1.json", "VentaGamer API v1");
         c.RoutePrefix = "swagger";
     });
 }
 
 // Primero de todo: reescribe RemoteIpAddress/Scheme con lo que informa el proxy.
 app.UseForwardedHeaders();
+
+// C1: excepciones -> ProblemDetails; 401/403/404/405 sin cuerpo -> ProblemDetails.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 // HSTS + redirect a HTTPS solo cuando hay terminacion TLS delante (M-3).
 // Con el compose actual nginx escucha en :80, asi que el flag arranca apagado:
@@ -225,6 +273,13 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<AiChatHub>("/hubs/ai").DisableRateLimiting();
+// CloseOnAuthenticationExpiration (A3): cuando vence el JWT con el que se abrio el socket, el
+// servidor corta la conexion; el cliente reconecta con un token nuevo (refresh).
+app.MapHub<AiChatHub>("/hubs/ai", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
+app.MapHub<LiveHub>("/hubs/live", o => o.CloseOnAuthenticationExpiration = true).DisableRateLimiting();
+app.MapB2BIntegration();
 
 app.Run();
+
+// Expone el punto de entrada a WebApplicationFactory<Program> (tests de integracion).
+public partial class Program;

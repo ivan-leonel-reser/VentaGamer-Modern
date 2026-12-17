@@ -1,0 +1,319 @@
+<h2 class="no-num">N02.2 – CUN007 – Armar una PC por presupuesto</h2>
+
+<h3 class="no-num">N02.2.1 – Especificación de caso de uso “CUN007 – Armar una PC por presupuesto”</h3>
+
+<table>
+<tbody>
+<tr><th>ID y Nombre</th><td>CUN007 – Armar una PC por presupuesto</td></tr>
+<tr><th>Estado</th><td>Implementado</td></tr>
+<tr><th>Descripción</th><td>El cliente indica un presupuesto, un caso de uso (gaming 1080p, 1440p o 4K, oficina, streaming o edición) y, opcionalmente, los componentes que ya tiene. El sistema propone un armado completo y compatible con un algoritmo voraz con reparación (<code>BuildPlanner</code>). A pedido, ejecuta además el optimizador exacto (<code>BuildOptimizer</code>), un <em>branch and bound</em> en paralelo que devuelve las tres mejores combinaciones y la mejora porcentual respecto del voraz.</td></tr>
+<tr><th>Actor Principal</th><td>Cliente (o visitante: el endpoint es anónimo).</td></tr>
+<tr><th>Actor Secundario</th><td>—</td></tr>
+<tr><th>Precondiciones</th><td>El catálogo tiene componentes activos con ficha técnica (<code>ProductSpecs</code>). El presupuesto es mayor que 0.</td></tr>
+<tr><th>Puntos de Extensión</th><td>Incluye a “CUN008 – Verificar la compatibilidad de un armado” (el resultado se evalúa con las mismas reglas finales R1–R16). Se extiende con “CUN010 – Guardar un armado y pasarlo al carrito”. Lo invoca también “CUN009 – Consultar al asistente IA” a través de la herramienta <code>armar_pc</code>.</td></tr>
+<tr><th>Escenario Principal</th><td>
+<ol>
+<li>El cliente ingresa a <code>/build</code> (<code>BuildPage</code>), elige el modo “Por presupuesto” (<code>BudgetMode</code>), carga el presupuesto y el caso de uso (la lista sale de <code>GET /api/compatibility/use-cases</code>) y, si quiere, marca componentes que ya tiene.</li>
+<li>La SPA envía <code>POST /api/compatibility/build</code> con <code>{ budget, useCase, ownedProductIds, preferredBrand }</code>.</li>
+<li>El sistema valida el presupuesto (mayor que 0) y que no haya más de 20 componentes propios.</li>
+<li>El sistema resuelve el perfil de presupuesto del caso de uso (<code>BudgetProfiles.Resolve</code>): el componente ancla (la GPU en gaming y streaming, el CPU en oficina y edición) y el reparto porcentual por tipo (por ejemplo, en gaming 1080p: GPU 32 %, CPU 20 %, placa 12 %, RAM 9 %, almacenamiento 9 %, fuente 8 %, gabinete 6 %, cooler 4 %).</li>
+<li>El sistema carga el catálogo de componentes activos como <code>ComponentSnapshot</code> y los componentes propios.</li>
+<li><code>BuildPlanner.Plan</code> recorre los tipos con el ancla al frente y luego CPU, placa, RAM, GPU, cooler, almacenamiento, fuente y gabinete. En cada paso: construye el <code>CompatibilityProfile</code> con lo propio y lo ya elegido, calcula la franja objetivo (presupuesto × porcentaje), reserva el precio mínimo de los pasos que faltan, filtra los candidatos que satisfacen el perfil (<code>profile.Satisfies</code>) y elige el que mejor se ajusta a la franja sin comerse la reserva, prefiriendo la marca indicada si la hay.</li>
+<li>El sistema arma el <code>BuildResultDto</code>: ítems con el motivo de cada elección (<code>profile.Explain</code>), total, sobrante, tipos faltantes, violaciones y advertencias de las reglas R1–R16, consumo estimado, fuente recomendada, notas e iteraciones de reparación.</li>
+<li>La SPA muestra el armado propuesto con cada componente, su precio, su motivo y el veredicto de compatibilidad.</li>
+<li>El cliente presiona “Optimizar”: la SPA envía <code>POST /api/compatibility/optimize</code> con <code>{ budget, useCase, ownedProductIds, top: 3, parallel: true }</code>.</li>
+<li>El sistema toma un lugar del semáforo global del optimizador (como máximo dos optimizaciones simultáneas en el proceso) y ejecuta <code>BuildOptimizer.Optimize</code> en el pool de hilos: arma las unidades de trabajo con los prefijos válidos de los dos primeros niveles del árbol (ancla × segundo componente) y las reparte con <code>Parallel.ForEach</code>.</li>
+<li>Cada trabajador recorre su subárbol en profundidad maximizando Σ share·ln(precio) con Σ precio ≤ presupuesto, y poda cuando el costo parcial más el piso de lo que falta supera el presupuesto o cuando la cota optimista no alcanza a la k-ésima mejor solución del top compartido.</li>
+<li>El sistema calcula también el armado voraz y su utilidad, y responde con un <code>OptimizeResultDto</code>: las tres opciones (cada una con su armado evaluado por las reglas finales), la utilidad del voraz, la mejora porcentual y las estadísticas (nodos explorados, podados, trabajadores, unidades de trabajo, tiempo total y tiempo secuencial, si la búsqueda fue exhaustiva).</li>
+<li>La SPA muestra las tres alternativas lado a lado (<code>OptionCard</code>) con la mejora respecto del voraz.</li>
+</ol>
+</td></tr>
+<tr><th>Flujos Alternativos</th><td>
+<p>4.1. El caso de uso no existe: el sistema arma para el perfil por defecto (gaming 1080p) y lo informa en las notas (“No conozco el caso de uso…”).</p>
+<p>6.1. Un paso se queda sin candidatos compatibles dentro del presupuesto: el planificador baja de gama al componente que más se pasó de su franja (preferentemente uno que todavía no tocó), recorta su franja al 60 % y reintenta todo el armado; puede repetir hasta tres reparaciones y deja una nota (“Bajé de gama… para que entrara…”).</p>
+<p>6.2. El cliente ya tiene componentes: esos tipos no se eligen y sus restricciones (socket, tipo de memoria, dimensiones, watts) entran al perfil desde el primer paso.</p>
+<p>11.1. La búsqueda supera el presupuesto de nodos (3.000.000): se corta, se devuelve lo mejor encontrado y se agrega la nota “La búsqueda se cortó por tamaño…”.</p>
+<p>9.1. El cliente pide la versión secuencial (<code>parallel: false</code>) para comparar tiempos: el optimizador corre con un único trabajador.</p>
+</td></tr>
+<tr><th>Flujos de Excepción</th><td>
+<p>3.1. Presupuesto menor o igual que 0, más de 20 componentes propios o caso de uso de más de 20 caracteres: 400 en formato ProblemDetails.</p>
+<p>6.3. Agotadas las reparaciones, un tipo sigue sin candidato: el armado se devuelve incompleto, con la nota “No encontré … compatible dentro del presupuesto” y el tipo en <code>MissingTypes</code>.</p>
+<p>10.1. El semáforo del optimizador no se libera en 10 segundos: 503 con el código <code>optimizador_ocupado</code>.</p>
+<p>10.2. Se supera el límite de peticiones de la política <code>heavy</code> del rate limiter: 429.</p>
+</td></tr>
+<tr><th>Postcondiciones</th><td>El cliente obtiene un armado compatible (o el mejor posible con sus faltantes explicados) y, si optimizó, tres alternativas ordenadas por utilidad. El caso de uso no modifica datos: el armado puede guardarse (CUN010) o agregarse al carrito.</td></tr>
+<tr><th>Reglas de Negocio</th><td>
+<p>RN-24. El presupuesto se reparte según el caso de uso y el componente ancla se elige primero.</p>
+<p>RN-25. Cada paso solo ve candidatos compatibles con todo lo ya elegido (perfil acumulativo, ver CUN008).</p>
+<p>RN-26. Antes de gastar se reserva el mínimo que van a costar los pasos que faltan, para no llegar sin presupuesto al gabinete o a la fuente.</p>
+<p>RN-27. El cooler no suma utilidad en el optimizador: es un costo que habilita al CPU.</p>
+<p>RN-28. Las tres alternativas del optimizador difieren entre sí en al menos dos componentes.</p>
+<p>RN-29. Voraz, optimizador y negociación (CUN011) se evalúan con las mismas reglas finales, para que sean comparables.</p>
+</td></tr>
+<tr><th>Requisitos Especiales</th><td>Programación paralela (unidad 7): reparto de unidades de trabajo con <code>Parallel.ForEach</code>, top-k compartido con bloqueo y umbral leído sin bloqueo, medición de la parte secuencial para aplicar la ley de Amdahl (<code>docs/rendimiento-paralelo.md</code>). El cálculo es lógica pura en memoria sobre <code>ComponentSnapshot</code>, sin acceso a la base durante la búsqueda.</td></tr>
+</tbody>
+</table>
+
+<h3 class="no-num">N02.2.2 – Diagrama de secuencia “CUN007 – Armar una PC por presupuesto”</h3>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant SPA as SPA React (BuildPage y BudgetMode)
+    participant CC as CompatibilityController
+    participant CS as CompatibilityService
+    participant BP as BuildPlanner
+    participant BO as BuildOptimizer
+    participant DB as AppDbContext / SQL Server
+
+    C-&gt;&gt;SPA: Carga presupuesto, caso de uso y componentes propios
+    SPA-&gt;&gt;CC: POST /api/compatibility/build
+    CC-&gt;&gt;CS: BuildAsync(budget, useCase, owned, preferredBrand, ct)
+    CS-&gt;&gt;CS: BudgetProfiles.Resolve(useCase)
+    CS-&gt;&gt;DB: LoadCatalogAsync y LoadAsync(owned)
+    DB--&gt;&gt;CS: ComponentSnapshot del catálogo y propios
+    CS-&gt;&gt;BP: Plan(catalog, owned, budget, plan, preferredBrand)
+    loop Por cada tipo con el ancla primero
+        BP-&gt;&gt;BP: CompatibilityProfile.From(propios y elegidos)
+        BP-&gt;&gt;BP: Reserva de los pasos que faltan y filtro Satisfies
+        BP-&gt;&gt;BP: Pick(pool, target, remaining, reserve, preferredBrand)
+    end
+    opt Un paso quedó sin candidatos
+        BP-&gt;&gt;BP: PickOverspender y reintento, hasta 3 veces
+    end
+    BP--&gt;&gt;CS: BuildPlanResult
+    CS-&gt;&gt;CS: ToBuildResult y evaluación R1 a R16
+    CS--&gt;&gt;CC: BuildResultDto
+    CC--&gt;&gt;SPA: 200 OK
+    SPA--&gt;&gt;C: Muestra el armado con motivos y veredicto
+    C-&gt;&gt;SPA: Presiona Optimizar
+    SPA-&gt;&gt;CC: POST /api/compatibility/optimize con top 3 y parallel true
+    CC-&gt;&gt;CS: OptimizeAsync(budget, useCase, owned, top, parallel, ct)
+    CS-&gt;&gt;DB: LoadCatalogAsync y LoadAsync(owned)
+    alt Semáforo ocupado más de 10 s
+        CS--&gt;&gt;CC: OptimizerBusyException
+        CC--&gt;&gt;SPA: 503 optimizador_ocupado
+    else Lugar disponible
+        CS-&gt;&gt;BO: Task.Run de Optimize(catalog, owned, budget, plan, 3, -1)
+        BO-&gt;&gt;BO: Prefixes(depth 2) arma las unidades de trabajo
+        par Trabajadores en Parallel.ForEach
+            BO-&gt;&gt;BO: Run(prefijo) con Dfs y poda por costo y por cota
+        and
+            BO-&gt;&gt;BO: Run(prefijo) comparte TopK y su umbral
+        end
+        BO--&gt;&gt;CS: OptimizerResult con Top y Stats
+        CS-&gt;&gt;BP: Plan(catalog, owned, budget, plan) para comparar
+        CS-&gt;&gt;CS: Score del voraz y mejora porcentual
+        CS--&gt;&gt;CC: OptimizeResultDto
+        CC--&gt;&gt;SPA: 200 OK
+        SPA--&gt;&gt;C: Tres alternativas con la mejora sobre el voraz
+    end
+</pre>
+<figcaption>Diagrama de secuencia del CUN007 – Armar una PC por presupuesto.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.3 – Diagrama de clases “CUN007 – Armar una PC por presupuesto”</h3>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class CompatibilityController {
+        -ICompatibilityService _service
+        +Build(req, ct) Task~IActionResult~
+        +Optimize(req, ct) Task~OptimizeResultDto~
+        +GetUseCases() IActionResult
+    }
+    class CompatibilityService {
+        -AppDbContext _db
+        -SemaphoreSlim OptimizerGate
+        +BuildAsync(budget, useCase, ownedProductIds, preferredBrand, ct) Task~BuildResultDto~
+        +OptimizeAsync(budget, useCase, ownedProductIds, top, parallel, ct) Task~OptimizeResultDto~
+        -LoadCatalogAsync(CancellationToken ct) Task
+        -LoadAsync(ids, ct) Task
+        +ToBuildResult(plan, budget, owned, chosen, reasons, notes, iterations) BuildResultDto
+    }
+    class BudgetProfiles {
+        &lt;&lt;static&gt;&gt;
+        +Resolve(string useCase) BudgetProfile
+        +IsKnown(string useCase) bool
+        +IReadOnlyList~string~ UseCases
+    }
+    class BudgetProfile {
+        +string UseCase
+        +string Label
+        +ComponentType Anchor
+        +IReadOnlyDictionary Allocation
+    }
+    class BuildPlanner {
+        &lt;&lt;static&gt;&gt;
+        +int MaxRepairIterations = 3
+        +Plan(catalog, owned, budget, plan, preferredBrand) BuildPlanResult
+        -Pick(pool, target, remaining, reserve, preferredBrand) ComponentSnapshot
+        -PickOverspender(chosen, plan, budget, repaired) ComponentType
+    }
+    class CompatibilityProfile {
+        +From(IEnumerable cart) CompatibilityProfile
+        +Satisfies(ComponentSnapshot p) bool
+        +Explain(ComponentSnapshot p) string
+    }
+    class BuildPlanResult {
+        +IReadOnlyDictionary Chosen
+        +IReadOnlyDictionary Reasons
+        +IReadOnlyList~string~ Notes
+        +ComponentType Failed
+        +int Iterations
+    }
+    CompatibilityController ..&gt; CompatibilityService : usa
+    CompatibilityService ..&gt; BudgetProfiles : resuelve
+    BudgetProfiles ..&gt; BudgetProfile : crea
+    CompatibilityService ..&gt; BuildPlanner : invoca
+    BuildPlanner ..&gt; CompatibilityProfile : filtra con
+    BuildPlanner ..&gt; BuildPlanResult : devuelve
+</pre>
+<figcaption>Diagrama de clases participantes del CUN007 (1 de 2): controlador, servicio y planificador voraz con reparación.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+classDiagram
+    direction TB
+    class BuildOptimizer {
+        &lt;&lt;static&gt;&gt;
+        +long DefaultNodeBudget = 3000000
+        +Optimize(catalog, owned, budget, plan, top, maxDegreeOfParallelism, nodeBudget, ct) OptimizerResult
+        +Score(BudgetProfile plan, IEnumerable chosen) double
+    }
+    class Search {
+        +TopK TopK
+        +long Nodes
+        +long Pruned
+        +Prefixes(int depth) IEnumerable
+        +Run(ComponentSnapshot prefix) void
+        -Dfs(chosen, level, cost, score) void
+        -BoundAfter(chosen, fromLevel, remaining) double
+    }
+    class TopK {
+        +double Threshold
+        +Offer(OptimizedBuild candidate) void
+        +Snapshot() IReadOnlyList
+    }
+    class OptimizerResult {
+        +IReadOnlyList~OptimizedBuild~ Top
+        +OptimizerStats Stats
+    }
+    class OptimizeResultDto {
+        +IReadOnlyList~OptimizedOptionDto~ Options
+        +double GreedyScore
+        +double ImprovementPct
+        +OptimizerStatsDto Stats
+    }
+    class CompatibilityService
+    CompatibilityService ..&gt; BuildOptimizer : Task.Run de Optimize
+    BuildOptimizer *-- Search : crea
+    Search *-- TopK : comparte
+    BuildOptimizer ..&gt; OptimizerResult : devuelve
+    CompatibilityService ..&gt; OptimizeResultDto : devuelve
+</pre>
+<figcaption>Diagrama de clases participantes del CUN007 (2 de 2): optimizador exacto en paralelo. <code>Search</code> y <code>TopK</code> son clases anidadas de <code>BuildOptimizer</code>; <code>CompatibilityService</code> es el del diagrama anterior.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.4 – Diagrama de actividad “CUN007 – Armar una PC por presupuesto”</h3>
+
+<p>El planificador voraz combina tres mecanismos —el perfil acumulativo, la reserva de presupuesto y la reparación por bajada de gama— cuyo orden define el resultado; el optimizador exacto agrega una rama paralela con poda. El diagrama de actividad muestra ambos recorridos y las decisiones de cada uno.</p>
+
+<figure>
+<pre class="mermaid">
+%%{init: {"flowchart": {"rankSpacing": 8, "nodeSpacing": 24, "diagramPadding": 4}}}%%
+flowchart TD
+    ini(("Inicio")) --&gt; d0{"¿Datos válidos?"}
+    d0 -- "No" --&gt; e0["400 ProblemDetails"]
+    d0 -- "Sí" --&gt; a2["Resolver BudgetProfile (RN-24) y cargar catálogo y propios"]
+    a2 --&gt; a4["Siguiente tipo, ancla primero: perfil acumulado y reserva (RN-25, RN-26)"]
+    a4 --&gt; d1{"¿Hay candidato?"}
+    d1 -- "Sí" --&gt; a7["Elegir candidato y registrar el motivo"]
+    a7 --&gt; d2{"¿Faltan tipos?"}
+    d2 -- "Sí" --&gt; a4
+    d2 -- "No" --&gt; a9["Evaluar R1 a R16 y mostrar el armado"]
+    d1 -- "No" --&gt; d3{"¿Menos de 3 reparaciones?"}
+    d3 -- "Sí" --&gt; a8["Bajar de gama al que más se pasó y reiniciar"]
+    a8 --&gt; a4
+    d3 -- "No" --&gt; a8b["Nota de faltante en MissingTypes"]
+    a8b --&gt; a9
+    a9 --&gt; d4{"¿Optimizar?"}
+    d4 -- "Sí" --&gt; conB(("B"))
+    d4 -- "No" --&gt; fin(("Fin"))
+    e0 --&gt; fin
+</pre>
+<figcaption>Diagrama de actividad del CUN007 (1 de 2): planificador voraz con perfil acumulativo, reserva y reparación. El conector B continúa en la parte 2.</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+%%{init: {"flowchart": {"rankSpacing": 18, "nodeSpacing": 30, "diagramPadding": 4}}}%%
+flowchart LR
+    subgraph c1[" "]
+        direction TB
+        conB(("B")) --&gt; d5{"¿Semáforo libre?"}
+        d5 -- "No" --&gt; e1["503 optimizador_ocupado"]
+        e1 --&gt; fin1(("Fin"))
+        d5 -- "Sí" --&gt; b1["Armar unidades de trabajo: prefijos de 2 niveles"]
+        b1 --&gt; b2["Parallel.ForEach: DFS por unidad"]
+        b2 --&gt; d6{"¿Se poda?"}
+        d6 -- "Sí" --&gt; b3["Podar: costo más piso supera el presupuesto o la cota no alcanza al top-k"]
+        d6 -- "No" --&gt; b4["Ofrecer solución completa al TopK compartido"]
+        b3 --&gt; d7{"¿Quedan nodos?"}
+        b4 --&gt; d7
+        d7 -- "Sí" --&gt; b2
+    end
+    subgraph c2[" "]
+        direction TB
+        b5["Top 3 distintas, voraz para comparar y mejora porcentual (RN-28)"] --&gt; b6["Mostrar tres alternativas"]
+        b6 --&gt; fin(("Fin"))
+    end
+    c1 -- "No quedan nodos" --&gt; c2
+</pre>
+<figcaption>Diagrama de actividad del CUN007 (2 de 2): optimizador exacto con branch and bound en paralelo. La segunda columna continúa la primera.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.5 – Diagrama de entidad-relación “CUN007 – Armar una PC por presupuesto”</h3>
+
+<figure>
+<pre class="mermaid">
+erDiagram
+    direction LR
+    Products ||--o| ProductSpecs : "tiene ficha"
+    Products {
+        int Id PK
+        nvarchar Title
+        nvarchar Category
+        decimal Price
+        int Stock
+        bit IsActive
+    }
+    ProductSpecs {
+        int ProductId PK, FK
+        int ComponentType "indexado"
+        nvarchar Brand
+        nvarchar Model
+        nvarchar Socket
+        nvarchar MemoryType
+        nvarchar FormFactor
+        int TdpWatts
+        int PowerWatts
+        bit HasIntegratedGraphics
+        bit RequiresCooler
+        int LengthMm
+        int HeightMm
+    }
+</pre>
+<figcaption>Diagrama de entidad-relación parcial del CUN007. El caso de uso solo lee: carga los productos activos con ficha técnica y los convierte en <code>ComponentSnapshot</code>; los índices <code>(ComponentType, Socket)</code> y <code>(ComponentType, MemoryType)</code> aceleran la carga por tipo. Se muestran las columnas principales de la ficha; el detalle completo está en el CUN008.</figcaption>
+</figure>
+
+<h3 class="no-num">N02.2.6 – GUI (Armar una PC por presupuesto)</h3>
+
+<figure><img src="capturas/armador-desktop.png" alt="Armador de PC en modo por presupuesto con el presupuesto, el caso de uso y el armado propuesto con sus componentes"><figcaption>Armador de PC en modo “Por presupuesto”: presupuesto, caso de uso, componentes propios y el armado voraz con el motivo de cada elección, el consumo estimado y el veredicto de compatibilidad.</figcaption></figure>
+
+<figure><img src="capturas/build-optimizar-desktop.png" alt="Resultado del optimizador con tres alternativas de armado y la mejora porcentual respecto del voraz"><figcaption>Resultado de “Optimizar”: las tres mejores alternativas del <em>branch and bound</em> paralelo, la mejora de utilidad respecto del voraz y las estadísticas de la búsqueda (nodos explorados, podados, trabajadores y tiempo).</figcaption></figure>

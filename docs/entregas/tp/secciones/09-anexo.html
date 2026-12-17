@@ -1,0 +1,61 @@
+<h1>Anexo: cómo levantar el proyecto</h1>
+
+<h2>Opción 1: todo en Docker (recomendada)</h2>
+<p>Requisitos: Docker Desktop. En Mac con chip Apple, SQL Server corre emulado con Rosetta (no hay imagen ARM nativa), así que el primer arranque tarda más.</p>
+<pre><code>cd modernizacion
+cp .env.example .env        # completar MSSQL_SA_PASSWORD, JWT_SIGNING_KEY, MAINTENANCE_HMAC_KEY…
+./levantar.sh               # BD + Ollama + backend + frontend (baja el modelo de IA, ~2 GB, una vez)
+./levantar.sh --sin-ia      # igual, sin el modelo: el chat queda offline y el resto funciona</code></pre>
+<p>En Windows existen <code>levantar.cmd</code> y <code>levantar.ps1</code> con el mismo comportamiento. Al terminar:</p>
+<table>
+  <caption>Direcciones del entorno levantado con Docker</caption>
+  <thead><tr><th>Servicio</th><th>URL</th></tr></thead>
+  <tbody>
+    <tr><td>Frontend</td><td><code>http://localhost:8080</code></td></tr>
+    <tr><td>API</td><td><code>http://localhost:5050/api</code> (salud: <code>/api/health</code>)</td></tr>
+    <tr><td>Ollama</td><td><code>http://localhost:11434</code></td></tr>
+  </tbody>
+</table>
+<p>Los secretos no tienen valores por defecto: si falta <code>JWT_SIGNING_KEY</code> o <code>MSSQL_SA_PASSWORD</code>, Compose y la aplicación se niegan a arrancar a propósito.</p>
+
+<h2>Opción 2: desarrollo local</h2>
+<pre><code># 1. Base de datos (puerto 1434 en el host)
+docker compose up -d sqlserver
+
+# 2. Backend (.NET 10)
+cd backend
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/VentaGamer.Api \
+  --no-launch-profile --urls "http://localhost:5050"
+
+# 3. Frontend (Vite; el proxy envía /api y /hubs a :5050)
+cd frontend
+npm install
+npm run dev                  # http://localhost:5173</code></pre>
+
+<h2>Pruebas</h2>
+<pre><code>cd frontend
+npm run lint                 # ESLint
+npm test                     # Vitest (unitarias)
+npm run test:e2e             # Playwright + axe en desktop, Pixel 7 e iPhone 14
+npm run check:i18n           # claves de traducción es/en/pt
+
+cd backend
+dotnet test                  # xUnit (unitarias e integración con Testcontainers)</code></pre>
+
+<h2>Usuarios de demostración</h2>
+<table>
+  <caption>Usuarios creados por el seed en desarrollo</caption>
+  <thead><tr><th>Usuario</th><th>Contraseña</th><th>Rol</th><th>Para probar</th></tr></thead>
+  <tbody>
+    <tr><td><code>cliente</code></td><td><code>Cliente123!</code></td><td>User</td><td>Catálogo, carrito, checkout, asistente</td></tr>
+    <tr><td><code>juan</code></td><td><code>Juan123!</code></td><td>User</td><td>Tiene un pedido previo</td></tr>
+    <tr><td><code>admin</code></td><td><code>Admin123!</code></td><td>Admin</td><td>Productos, roles, gestión de pedidos</td></tr>
+    <tr><td><code>webmaster</code></td><td><code>WebMaster123!</code></td><td>WebMaster</td><td>Bitácora, backups, integridad</td></tr>
+    <tr><td><code>tester</code></td><td><code>Tester123!</code></td><td>Tester</td><td>Permisos mixtos de QA</td></tr>
+  </tbody>
+</table>
+<aside class="nota"><p>Estos usuarios y contraseñas se crean en desarrollo o cuando se levanta con los scripts de entrega (variable <code>SEED_DEMO_USERS</code>). El inicio de sesión tiene un límite de 5 intentos por minuto por IP.</p></aside>
+
+<h2>Regenerar este documento</h2>
+<pre><code>cd docs/entregas/build &amp;&amp; npm install     # una vez
+node docs/entregas/build/build.mjs docs/entregas/tp</code></pre>

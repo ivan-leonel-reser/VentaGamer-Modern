@@ -1,0 +1,29 @@
+{
+  "loading": "Carregando ficha…",
+  "notFoundTitle": "Produto não encontrado",
+  "notFoundDescription": "O produto não existe ou foi retirado do catálogo.",
+  "breadcrumb": "Localização",
+  "zoom": "Ampliar imagem de {{title}}",
+  "zoomHint": "Ampliar",
+  "eyebrow": "// Ficha do produto",
+  "lastUnits_one": "Última unidade",
+  "lastUnits_other": "Últimas {{count}} unidades",
+  "inStock_one": "Em estoque · {{count}} unidade",
+  "inStock_other": "Em estoque · {{count}} unidades",
+  "inactive": "Fora do catálogo",
+  "sku": "SKU",
+  "stock": "Estoque",
+  "shippingTime": "24/48 h",
+  "goToCart": "Ir ao carrinho",
+  "boughtTogether": {
+    "eyebrow": "// Comprados juntos",
+    "title": "Quem comprou também levou",
+    "subtitle_one": "Com base em {{count}} pedido com este produto",
+    "subtitle_other": "Com base em {{count}} pedidos com este produto",
+    "confidence": "{{percent}}% dos pedidos",
+    "shared_one": "Juntos em {{count}} pedido",
+    "shared_other": "Juntos em {{count}} pedidos",
+    "addShort": "Adicionar",
+    "add": "Adicionar {{title}} ao carrinho"
+  }
+}

@@ -1,0 +1,117 @@
+<h1>Metodología ágil aplicada</h1>
+
+<h2>Elección: Scrum adaptado a dos integrantes con tablero Kanban (Scrumban)</h2>
+<p>Elegimos <b>Scrumban</b>: tomamos de Scrum el ritmo de iteraciones cortas con un objetivo, los roles y los artefactos, y de Kanban el tablero visual con límite de trabajo en curso y el flujo continuo de tarjetas. Lo justificamos así:</p>
+<ul>
+  <li><b>Somos dos personas.</b> Scrum "de libro" prevé un equipo de desarrollo de 3 a 9 personas más un Product Owner y un Scrum Master dedicados. Con dos integrantes, cada uno tiene que sumar un rol de Scrum a su trabajo de desarrollo, y las ceremonias tienen que ser livianas para no comerse el tiempo de construir.</li>
+  <li><b>El producto se construyó por etapas con entregables claros</b> (base de datos, autenticación, catálogo, carrito, roles, bitácora…). Cada etapa encaja naturalmente como objetivo de sprint, y la demostración al docente funciona como revisión con el cliente.</li>
+  <li><b>El trabajo real no llega en bloques parejos.</b> Las auditorías de seguridad y de errores generaron tareas urgentes a mitad de una iteración (por ejemplo, cerrar una escalada de privilegios en el panel de roles, <code>e6023e0</code>). Un tablero Kanban con límite de trabajo en curso nos deja meter esas tarjetas sin romper el sprint ni dejar cosas a medio hacer.</li>
+  <li><b>Visibilidad sin reuniones largas.</b> Con un tablero compartido cada uno ve en qué está el otro sin tener que preguntar, lo que reemplaza buena parte de la daily presencial.</li>
+</ul>
+<p>Descartamos Scrum puro por el costo de sus ceremonias para dos personas, y Kanban puro porque necesitábamos fechas de corte para mostrar avances al docente y priorizar por iteración.</p>
+
+<h2>Organización del tiempo</h2>
+<p>Planificamos <b>sprints de dos semanas</b>, cada uno con un objetivo y un incremento demostrable. La tabla siguiente reconstruye los sprints a partir del historial real de git (101 commits en la rama de trabajo): agrupamos las etapas del proyecto en sprints según su objetivo y mostramos la fecha que git registra para sus commits.</p>
+
+<table>
+  <caption>Sprints reconstruidos desde el historial de git</caption>
+  <thead><tr><th style="width:15mm">Sprint</th><th style="width:24mm">Etapas</th><th style="width:24mm">Fecha en git</th><th>Objetivo e incremento entregado</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>0, 1, 2</td><td>07/05/2026</td><td>Fundación: monorepo, SQL Server en Docker, 9 entidades con EF Core y seed inicial, autenticación con PBKDF2 + JWT. Incremento: API que permite iniciar sesión (13 commits).</td></tr>
+    <tr><td>2</td><td>3, 4</td><td>07/05/2026</td><td>Venta online: API de productos, catálogo y login en React, carrito, checkout transaccional y comprobante PDF con QuestPDF. Incremento: compra de punta a punta (14 commits).</td></tr>
+    <tr><td>3</td><td>5, 5.5, 6, 7</td><td>07/05/2026</td><td>Administración: roles y permisos con jerarquía, ABM de productos y listado de pedidos, bitácora automática con un interceptor de EF, multi-idioma es/en/pt (8 commits).</td></tr>
+    <tr><td>4</td><td>8, 9</td><td>07/05/2026</td><td>Operación: backup con integridad HMAC-SHA256, <i>rate limiting</i>, Dockerfiles y compose completo (3 commits).</td></tr>
+    <tr><td>5</td><td>10, 10.1, 10.2</td><td>07–08/05/2026</td><td>Experiencia: sistema de diseño "cyber-arcade", rediseño de todas las pantallas y asistente GG con IA (SignalR + herramientas sobre la BD) (16 commits más correcciones).</td></tr>
+    <tr><td>6</td><td>Entrega TP integrador</td><td>09/07/2026</td><td>Documentación técnica, PDFs de entrega y despliegue Docker/Ollama (4 commits de documentación).</td></tr>
+    <tr><td>7</td><td>11, 12</td><td>30/07/2026</td><td>Multiauditoría (seguridad, errores, frontend) y su remediación; catálogo de 85 componentes reales y motor de compatibilidad acumulativo. Integrado por el pull request #1.</td></tr>
+    <tr><td>8</td><td>13</td><td>27/11/2026</td><td>Metodologías y Desarrollos Web: .NET 10, ProblemDetails, ciclo de vida del pedido, checkout idempotente, outbox y tiempo real, PWA, i18n completa, accesibilidad, pruebas unitarias y e2e, agentes y optimizador paralelo (37 commits).</td></tr>
+  </tbody>
+</table>
+
+<aside class="nota"><p><b>Sobre las fechas.</b> La fecha de un commit es la de su integración al repositorio, no la del inicio del trabajo. Git registra el 07–08/05/2026 para todas las etapas 0 a 10, de modo que no podemos reconstruir desde el historial cuándo empezó cada uno de los sprints 1 a 5. Por eso mostramos solo la fecha que git registra y no inventamos fechas de inicio, velocidades ni reuniones con fecha.</p></aside>
+
+<h2>Roles</h2>
+<table>
+  <caption>Roles de Scrum en un equipo de dos personas</caption>
+  <thead><tr><th style="width:38mm">Integrante</th><th style="width:40mm">Rol</th><th>Responsabilidades</th></tr></thead>
+  <tbody>
+    <tr><td>Iván Leonel Reser</td><td>Product Owner + Developer</td><td>Mantiene y prioriza el Product Backlog, escribe las historias con sus criterios de aceptación y acepta o rechaza el incremento en la revisión. Como developer: backend, infraestructura (Docker, CI), seguridad (JWT, refresh rotativo, permisos) e integración de IA.</td></tr>
+    <tr><td>Franco Fazzari</td><td>Scrum Master + Developer</td><td>Cuida el proceso: facilita planning y retro, mantiene el tablero ordenado y el límite de trabajo en curso, detecta bloqueos. Como developer: frontend, UX y accesibilidad, y QA (Vitest, Playwright, axe).</td></tr>
+  </tbody>
+</table>
+<p>El <b>cliente</b> es el docente: en cada revisión le mostramos el incremento funcionando y sus observaciones vuelven al backlog. Para que acumular roles no genere conflicto de intereses, acordamos que el Product Owner no acepta solo su propio trabajo: todo pull request lo revisa el otro integrante (ver la Definition of Done).</p>
+
+<h2>Ceremonias adaptadas</h2>
+<table>
+  <caption>Ceremonias de Scrum y cómo las adaptamos</caption>
+  <thead><tr><th style="width:32mm">Ceremonia</th><th>Adaptación</th></tr></thead>
+  <tbody>
+    <tr><td>Sprint Planning</td><td>Al inicio de cada sprint, el Product Owner propone el objetivo (normalmente una etapa) y entre los dos elegimos las historias del tope del backlog, las partimos en tareas y estimamos con puntos (Fibonacci, por consenso entre los dos). Duración acotada a una hora.</td></tr>
+    <tr><td>Daily (asincrónica)</td><td>En lugar de una reunión diaria, cada uno deja un mensaje corto en el canal del equipo con las tres preguntas (qué hice, qué voy a hacer, qué me bloquea) y mueve sus tarjetas del tablero. Si aparece un bloqueo, se resuelve con una llamada corta en el día.</td></tr>
+    <tr><td>Sprint Review</td><td>Demostración del incremento al docente como cliente, con la aplicación corriendo. Lo que pide o corrige se transforma en historias o en tareas nuevas del backlog.</td></tr>
+    <tr><td>Retrospectiva</td><td>Al cierre del sprint, 30 minutos con el formato "qué sostener / qué cambiar / qué probar". Las acciones concretas se anotan como tarjetas del tablero para que no queden en palabras.</td></tr>
+    <tr><td>Refinamiento</td><td>Continuo: cuando una auditoría o una revisión deja hallazgos, el Product Owner los convierte en historias o tareas con criterios de aceptación antes de la siguiente planning.</td></tr>
+  </tbody>
+</table>
+
+<h2>Artefactos</h2>
+<h3>Product Backlog</h3>
+<p>El backlog está formado por historias de usuario reales del producto, escritas con el formato <i>Como / Quiero / Para</i>, con criterios de aceptación en forma <i>Dado / Cuando / Entonces</i> y una estimación en puntos. Estas son ocho historias representativas:</p>
+
+<table>
+  <caption>Product Backlog: historias de usuario de VentaGamer</caption>
+  <thead><tr><th style="width:9mm">ID</th><th style="width:62mm">Historia</th><th>Criterios de aceptación</th><th style="width:10mm">Pts</th></tr></thead>
+  <tbody>
+    <tr><td>HU1</td><td>Como <b>visitante</b> quiero buscar productos por nombre y filtrar por tipo de componente para encontrar rápido lo que necesito.</td><td>Dado el catálogo abierto, cuando escribo "ryzen", entonces la lista se actualiza sola sin recargar la página y sin una petición por cada tecla.<br>Dado un filtro "CPU", cuando cambio de página, entonces el filtro se mantiene y queda en la URL.</td><td>5</td></tr>
+    <tr><td>HU2</td><td>Como <b>cliente</b> quiero agregar productos al carrito y cambiar cantidades para preparar mi compra.</td><td>Dado que inicié sesión, cuando toco "Agregar", entonces el contador del carrito se actualiza sin recargar.<br>Dado que pido más unidades que el stock, cuando confirmo, entonces veo un mensaje claro y la cantidad no cambia.</td><td>5</td></tr>
+    <tr><td>HU3</td><td>Como <b>cliente</b> quiero confirmar la compra una sola vez aunque se corte la red, para que no me cobren dos veces.</td><td>Dado un carrito confirmado, cuando reintento después de un error de red, entonces recibo el mismo pedido y no uno nuevo.<br>Dado que hago doble clic en "Confirmar", entonces se crea un único pedido.</td><td>8</td></tr>
+    <tr><td>HU4</td><td>Como <b>cliente</b> quiero ver el estado de mis pedidos y descargar el comprobante en PDF para tener constancia.</td><td>Dado un pedido propio, cuando abro su detalle, entonces veo productos, total, historial de estados y el botón de descarga.<br>Dado un pedido ajeno, cuando intento abrirlo, entonces recibo "no encontrado".</td><td>3</td></tr>
+    <tr><td>HU5</td><td>Como <b>gamer</b> quiero que la tienda me arme una PC según mi presupuesto y uso para no tener que saber de compatibilidad.</td><td>Dado un presupuesto de US$ 1.500 y uso "Gaming 1080p", cuando pido el armado, entonces recibo componentes compatibles entre sí (socket, memoria, largo de GPU, potencia) que no superan el presupuesto.<br>Dado que falta una categoría, entonces el armado se muestra como parcial con el motivo.</td><td>13</td></tr>
+    <tr><td>HU6</td><td>Como <b>cliente</b> quiero consultarle al asistente GG en lenguaje natural para resolver dudas sobre componentes.</td><td>Dado el chat abierto, cuando envío una pregunta, entonces la respuesta aparece a medida que se genera.<br>Dado que el asistente propone agregar algo al carrito, entonces no lo agrega hasta que yo confirme.</td><td>8</td></tr>
+    <tr><td>HU7</td><td>Como <b>administrador</b> quiero cambiar el estado de los pedidos (pagado, enviado, entregado, cancelado) para gestionar las ventas.</td><td>Dado un pedido "Confirmado", cuando lo marco "Pagado", entonces el cliente recibe un aviso en vivo.<br>Dado que otro administrador ya lo cambió, cuando guardo con una versión vieja, entonces recibo un conflicto y no piso su cambio.</td><td>5</td></tr>
+    <tr><td>HU8</td><td>Como <b>webmaster</b> quiero ver la bitácora y generar backups verificables para auditar y proteger los datos.</td><td>Dado un filtro por usuario y fechas, cuando consulto la bitácora, entonces veo solo esos eventos paginados.<br>Dado un backup generado, cuando verifico la integridad, entonces el sistema confirma que las filas críticas no fueron alteradas.</td><td>5</td></tr>
+  </tbody>
+</table>
+
+<h3>Sprint Backlog</h3>
+<p>El Sprint Backlog es el subconjunto de historias elegidas en la planning, partidas en tareas técnicas visibles en el tablero. Como ejemplo, este fue parte del backlog del sprint 8 (etapa 13), con el commit que cerró cada tarea:</p>
+<table>
+  <caption>Extracto del Sprint Backlog del sprint 8</caption>
+  <thead><tr><th style="width:12mm">HU</th><th>Tarea</th><th style="width:20mm">Commit</th></tr></thead>
+  <tbody>
+    <tr><td>HU2</td><td>Carrito sin carreras, versionado <code>/api/v1</code>, GET condicional y PATCH de ítems</td><td><code>60fa2b1</code></td></tr>
+    <tr><td>HU3</td><td>Ciclo de vida del pedido, checkout idempotente, refresh rotativo y outbox</td><td><code>6edbe89</code></td></tr>
+    <tr><td>HU3</td><td>Checkout idempotente y carrito/catálogo traducidos (frontend)</td><td><code>ab34a0c</code></td></tr>
+    <tr><td>HU5</td><td>Armador de PC dividido en componentes y con éxito parcial</td><td><code>e8495da</code></td></tr>
+    <tr><td>HU6</td><td>El chat con Ollama ya no se cuelga ni termina en silencio</td><td><code>e85c548</code></td></tr>
+    <tr><td>HU6</td><td>El asistente propone escribir y el usuario confirma</td><td><code>a987970</code></td></tr>
+    <tr><td>HU7</td><td>Estados de pedido con hipermedia, <code>If-Match</code> y paginación</td><td><code>40d1328</code></td></tr>
+    <tr><td>HU7</td><td>Campanita de avisos y tiempo real con <code>/hubs/live</code></td><td><code>df123dd</code></td></tr>
+    <tr><td>—</td><td>Tests unitarios con Vitest y Testing Library; e2e con Playwright y axe</td><td><code>6606f3f</code>, <code>67af89e</code></td></tr>
+  </tbody>
+</table>
+
+<h3>Incremento</h3>
+<p>Cada sprint terminó con un incremento integrado a la rama principal y demostrable: la aplicación levanta con un solo comando (<code>levantar.sh</code> o Docker Compose) y las funcionalidades nuevas se pueden recorrer de punta a punta. El incremento del sprint 8 es el que se ve en las capturas de este documento.</p>
+
+<h3>Definition of Done</h3>
+<p>Una historia está "Hecha" cuando cumple todos estos puntos. La lista está alineada con la plantilla de pull request del repositorio (<code>.github/pull_request_template.md</code>), que la repite como casillas a tildar en cada PR:</p>
+<ul>
+  <li>Cumple todos sus criterios de aceptación y el Product Owner la aceptó.</li>
+  <li>El código compila sin errores ni advertencias nuevas de los analizadores (.NET en modo <i>Recommended</i>, nulabilidad como error) y pasa ESLint y el chequeo de tipos de TypeScript.</li>
+  <li>Tiene pruebas automatizadas acordes (unitarias o de integración en el backend; Vitest o e2e en el frontend) y toda la batería pasa en CI.</li>
+  <li>Los textos nuevos están traducidos en es/en/pt (el script <code>check:i18n</code> no reporta claves faltantes).</li>
+  <li>No introduce violaciones serias o críticas de accesibilidad (axe en los e2e) y se probó con teclado.</li>
+  <li>Los errores llegan al usuario como ProblemDetails traducidos; nunca se expone el mensaje interno de una excepción.</li>
+  <li>No agrega secretos al repositorio y, si cambia la base, incluye su migración.</li>
+  <li>Fue revisada y aprobada por el otro integrante en un pull request con la CI en verde.</li>
+</ul>
+
+<h2>Trabajo colaborativo y seguimiento</h2>
+<p>Usamos GitHub como única fuente de verdad del proceso:</p>
+<ul>
+  <li><b>Issues con plantilla de historia de usuario</b>: cada historia o tarea es un issue con los campos <i>Como / Quiero / Para</i>, criterios de aceptación y puntos.</li>
+  <li><b>Tablero en GitHub Projects</b> con las columnas <b>Por hacer → En curso → En revisión → Hecho</b>. La columna "En curso" tiene un límite de dos tarjetas por persona: si está llena, primero se termina o se revisa antes de empezar algo nuevo.</li>
+  <li><b>Ramas por etapa o funcionalidad</b> (por ejemplo, <code>etapa13-mdw</code>) y <b>pull requests</b> con revisión del par; la etapa 11–12 entró a la rama principal por el PR #1. Los mensajes de commit siguen la convención <code>etapa{N}({ámbito}): descripción</code>, lo que permite reconstruir qué entró en cada sprint.</li>
+  <li><b>Integración continua</b> en GitHub Actions que corre compilación, pruebas, lint, e2e y análisis de seguridad en cada PR (detalle en la sección siguiente). Un PR con la CI en rojo no se mergea.</li>
+</ul>

@@ -25,7 +25,7 @@ public class DetallePedidoTool : IAiTool
 
     public async Task<AiToolResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
-        if (!args.TryGetProperty("order_id", out var oid) || !oid.TryGetInt32(out var id))
+        if (ToolArgs.Int(args, "order_id") is not { } id)
             return new AiToolResult(false, "Falta order_id");
 
         var canReadAll = ctx.Permissions.Contains("orders.read.all");

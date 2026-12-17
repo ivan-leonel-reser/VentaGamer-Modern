@@ -1,0 +1,21 @@
+{
+  "catalog": "Catálogo",
+  "build": "Armá tu PC",
+  "cart": "Carrito",
+  "myOrders": "Mis pedidos",
+  "products": "Productos",
+  "sales": "Ventas",
+  "admin": "Administración",
+  "audit": "Bitácora",
+  "maintenance": "Mantenimiento",
+  "ai": "IA",
+  "config": "Configuración",
+  "help": "Ayuda",
+  "login": "Ingresar",
+  "logout": "Salir",
+  "logoutAs": "Salir · {{username}}",
+  "cartBadge_one": "{{count}} unidad en el carrito",
+  "cartBadge_other": "{{count}} unidades en el carrito",
+  "wishlist": "Deseos",
+  "builds": "Armados"
+}

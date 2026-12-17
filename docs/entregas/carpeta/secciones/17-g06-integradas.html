@@ -1,0 +1,86 @@
+<h2 class="no-num">G06.8 – Todas las capas integradas</h2>
+
+<p>La figura siguiente reúne en una sola vista resumida las clases más representativas de cada capa y el sentido de sus dependencias, tomando como hilo conductor los dos requisitos funcionales de negocio: la venta en línea (RFN1) y el armado de PC compatible con asistencia inteligente (RFN2). Las flechas punteadas indican uso o dependencia y las de realización indican qué clase de infraestructura implementa cada contrato. Se ve con claridad la regla de dependencia de Clean Architecture: la presentación del cliente habla con la API solo por HTTP y WebSocket; la API depende de las interfaces de aplicación; la infraestructura las implementa y es la única que conoce Entity Framework, SQL Server, Ollama, QuestPDF y RabbitMQ; y todas convergen sobre el dominio, que no depende de nadie.</p>
+
+<p>Dos recorridos sirven de lectura guiada. En el RFN1, <code>CartPage</code> llama a <code>OrdersController.Checkout</code> con una clave de idempotencia, el controlador delega en <code>IOrderService</code>, cuya implementación crea la entidad <code>Order</code>, la sella con <code>RowIntegrityKeyRing</code> y deja en <code>OutboxMessage</code> los eventos que luego el <code>OutboxDispatcher</code> reparte entre los avisos al usuario, el stock en vivo y RabbitMQ. En el RFN2, <code>BuildPage</code> invoca a <code>CompatibilityController</code>, que usa <code>ICompatibilityService</code>; su implementación arma instantáneas de componentes y las somete al perfil de compatibilidad, al planificador voraz o al optimizador exacto. El asistente recorre ese mismo motor a través de sus herramientas.</p>
+
+<figure><pre class="mermaid">classDiagram
+direction TB
+namespace Presentacion {
+  class CatalogPage
+  class CartPage
+  class BuildPage
+  class AiChatWidget
+  class ApiClient
+}
+namespace API {
+  class OrdersController
+  class CompatibilityController
+  class AiChatHub
+  class LiveHub
+  class GlobalExceptionHandler
+}
+namespace Aplicacion {
+  class IOrderService
+  class ICompatibilityService
+  class IAiChatService
+  class IRealtimeNotifier
+  class AppException
+}
+namespace Infraestructura {
+  class OrderService
+  class CompatibilityService
+  class BuildOptimizer
+  class AiChatService
+  class OutboxDispatcher
+  class WatcherAgent
+  class AppDbContext
+  class RowIntegrityKeyRing
+}
+namespace Dominio {
+  class Order
+  class Product
+  class ProductSpec
+  class WishlistItem
+  class OutboxMessage
+}
+CatalogPage ..> ApiClient
+CartPage ..> ApiClient
+BuildPage ..> ApiClient
+AiChatWidget ..> AiChatHub : WebSocket
+ApiClient ..> OrdersController : HTTP JSON
+ApiClient ..> CompatibilityController : HTTP JSON
+OrdersController ..> IOrderService
+CompatibilityController ..> ICompatibilityService
+AiChatHub ..> IAiChatService
+GlobalExceptionHandler ..> AppException
+IOrderService &lt;|.. OrderService
+ICompatibilityService &lt;|.. CompatibilityService
+IAiChatService &lt;|.. AiChatService
+IRealtimeNotifier ..> LiveHub : empuja eventos
+OrderService ..> RowIntegrityKeyRing
+OrderService ..> AppDbContext
+CompatibilityService ..> BuildOptimizer
+AiChatService ..> ICompatibilityService : herramientas
+OutboxDispatcher ..> WatcherAgent
+WatcherAgent ..> IRealtimeNotifier
+AppDbContext ..> Order
+AppDbContext ..> Product
+OrderService ..> Order
+OrderService ..> OutboxMessage
+CompatibilityService ..> ProductSpec
+WatcherAgent ..> WishlistItem
+Product *-- ProductSpec
+</pre><figcaption>Vista integrada de las capas: presentación, API, aplicación, infraestructura y dominio</figcaption></figure>
+
+<table>
+<caption>Responsabilidad y tecnología de cada capa</caption>
+<thead><tr><th>Capa</th><th>Proyecto o carpeta</th><th>Responsabilidad</th><th>Tecnología principal</th></tr></thead>
+<tbody>
+<tr><td>Presentación</td><td><code>frontend/src</code></td><td>Pantallas, navegación por permisos, estado de cliente, caché del servidor, tiempo real e internacionalización.</td><td>React 19, React Router 7, TanStack Query, Zustand, i18next, SignalR, PWA</td></tr>
+<tr><td>API</td><td><code>VentaGamer.Api</code></td><td>Contratos HTTP y WebSocket, autenticación y autorización por políticas, limitación de tasa, ProblemDetails, ETag y versionado.</td><td>ASP.NET Core 10, JWT Bearer, SignalR, OpenAPI</td></tr>
+<tr><td>Aplicación</td><td><code>VentaGamer.Application</code></td><td>Casos de uso expresados como interfaces, DTOs, catálogo de permisos y excepciones de negocio.</td><td>C# 14 sin dependencias de infraestructura</td></tr>
+<tr><td>Infraestructura</td><td><code>VentaGamer.Infrastructure</code></td><td>Persistencia, transacciones, bitácora, integridad, motor de compatibilidad, IA, agentes, bandeja de salida y PDF.</td><td>EF Core 10, SQL Server 2022, QuestPDF, Ollama, RabbitMQ</td></tr>
+<tr><td>Dominio</td><td><code>VentaGamer.Domain</code></td><td>Entidades con invariantes, máquina de estados del pedido y enumerados.</td><td>C# puro</td></tr>
+</tbody>
+</table>

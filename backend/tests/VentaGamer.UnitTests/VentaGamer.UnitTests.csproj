@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Pruebas unitarias (XP: pruebas automatizadas). Logica pura: motor de compatibilidad contra el
+    catalogo en memoria, planner/optimizador, invariantes de dominio y lectura de argumentos de tools.
+    No tocan BD ni red: corren en segundos en cualquier maquina y en CI.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Nombres de test con guiones bajos (CA1707), tipos publicos de test (CA1515) y literales
+         de arrays en asserts (CA1861) son convencion de tests, no deuda. -->
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA1861;CA2007;CA1859;CA1307;CA1309;CA1310</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="VentaGamer.Application.Compatibility" />
+    <Using Include="VentaGamer.Domain.Enums" />
+    <Using Include="VentaGamer.Infrastructure.Compatibility" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VentaGamer.Infrastructure\VentaGamer.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

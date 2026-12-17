@@ -58,7 +58,24 @@ public sealed class CompatibilityProfile
     public bool NeedsM2Slot { get; private set; }
     public int? MotherboardM2Slots { get; private set; }
 
+    /// <summary>Discos NVMe ya elegidos (cada unidad ocupa un slot M.2).</summary>
+    public int NvmeCount { get; private set; }
+
+    /// <summary>Modulos y GB de RAM ya elegidos (R4/R5 en sentido candidato).</summary>
+    public int RamModules { get; private set; }
+    public int RamCapacityGb { get; private set; }
+    public int? MotherboardMemorySlots { get; private set; }
+    public int? MotherboardMaxMemoryGb { get; private set; }
+
+    /// <summary>Sockets que soporta el cooler elegido: restringe CPU y placa (bidireccional R9).</summary>
+    public IReadOnlyList<string> CoolerSockets { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Disipacion del cooler elegido: techo para el TDP del CPU (bidireccional R10).</summary>
+    public int? CoolerTdpRating { get; private set; }
+
     public int CpuTdpWatts { get; private set; }
+
+    /// <summary>Suma de TODAS las GPUs (antes solo contaba la ultima).</summary>
     public int GpuTdpWatts { get; private set; }
 
     /// <summary>CPU + GPU + plataforma, sin margen.</summary>
@@ -92,13 +109,17 @@ public sealed class CompatibilityProfile
         p.Items = items;
         p.PresentTypes = items.Select(i => i.ComponentType).ToHashSet();
 
+        // Para los tipos "uno por PC" (CPU, placa, gabinete, fuente, cooler) manda el PRIMERO, igual
+        // que en CompatibilityRules.Evaluate. Antes el perfil se quedaba con el ultimo y las reglas
+        // con el primero: el filtro y el veredicto podian contradecirse (A8).
         foreach (var it in items)
         {
             switch (it.ComponentType)
             {
                 case ComponentType.Cpu:
-                    p._cpuItem = it;
                     p.FixSocket(it.Socket, it);
+                    if (p._cpuItem is not null) break;
+                    p._cpuItem = it;
                     // Caso especial: un i5-12400F declara "DDR4,DDR5". Ese CPU NO fija el tipo
                     // de memoria (lo define la placa); solo restringe cuando el valor es unico.
                     var mts = SpecValues.Csv(it.MemoryType);
@@ -108,18 +129,24 @@ public sealed class CompatibilityProfile
 
                 case ComponentType.Ram:
                     p.FixMemoryType(it.MemoryType, it);
+                    p.RamModules += SpecValues.Or0(it.MemoryModules);
+                    p.RamCapacityGb += SpecValues.Or0(it.MemoryCapacityGb);
                     break;
 
                 case ComponentType.Motherboard:
-                    p._moboItem = it;
                     p.FixSocket(it.Socket, it);
                     p.FixMemoryType(it.MemoryType, it);
                     p.FixMotherboardFormFactor(it.FormFactor, it);
+                    if (p._moboItem is not null) break;
+                    p._moboItem = it;
                     p.MaxMemorySpeedMhz = it.MemorySpeedMhz;
                     p.MotherboardM2Slots = it.M2Slots;
+                    p.MotherboardMemorySlots = it.MemorySlots;
+                    p.MotherboardMaxMemoryGb = it.MaxMemoryGb;
                     break;
 
                 case ComponentType.Case:
+                    if (p._caseItem is not null) break;
                     p._caseItem = it;
                     p.CaseFormFactors = SpecValues.Csv(it.SupportedFormFactors);
                     p.MaxGpuLengthMm = it.MaxGpuLengthMm;
@@ -127,25 +154,32 @@ public sealed class CompatibilityProfile
                     break;
 
                 case ComponentType.Gpu:
-                    p._gpuItem = it;
+                    p._gpuItem ??= it;
                     p.MinGpuLengthMm = Math.Max(p.MinGpuLengthMm, SpecValues.Or0(it.LengthMm));
                     p.RequiredPsuWatts = Math.Max(p.RequiredPsuWatts, SpecValues.Or0(it.RecommendedPsuWatts));
-                    p.GpuTdpWatts = SpecValues.Or0(it.TdpWatts);
+                    p.GpuTdpWatts += SpecValues.Or0(it.TdpWatts);
                     break;
 
                 case ComponentType.Cooler:
+                    if (p._coolerItem is not null) break;
                     p._coolerItem = it;
-                    p.MinCoolerHeightMm = Math.Max(p.MinCoolerHeightMm, SpecValues.Or0(it.HeightMm));
+                    p.MinCoolerHeightMm = SpecValues.Or0(it.HeightMm);
+                    p.CoolerSockets = SpecValues.Csv(it.SupportedSockets);
+                    p.CoolerTdpRating = it.CoolerTdpRating;
                     break;
 
                 case ComponentType.PowerSupply:
+                    if (p._psuItem is not null) break;
                     p._psuItem = it;
                     p.ChosenPsuWatts = it.PowerWatts;
                     break;
 
                 case ComponentType.Storage:
                     if (string.Equals(it.StorageInterface, "NVMe", StringComparison.OrdinalIgnoreCase))
+                    {
                         p.NeedsM2Slot = true;
+                        p.NvmeCount++;
+                    }
                     break;
             }
         }
@@ -172,6 +206,18 @@ public sealed class CompatibilityProfile
 
         if (ChosenPsuWatts is > 0 && ChosenPsuWatts < RequiredPsuWatts)
             _conflicts.Add($"la fuente de {ChosenPsuWatts}W queda corta: se estiman {RequiredPsuWatts}W");
+
+        if (Socket is not null && CoolerSockets.Count > 0 && !CoolerSockets.Contains(Socket, StringComparer.OrdinalIgnoreCase))
+            _conflicts.Add($"el cooler no soporta el socket {Socket}");
+
+        if (MotherboardMemorySlots is > 0 && RamModules > MotherboardMemorySlots)
+            _conflicts.Add($"son {RamModules} modulos de RAM y la placa tiene {MotherboardMemorySlots} slots");
+
+        if (MotherboardMaxMemoryGb is > 0 && RamCapacityGb > MotherboardMaxMemoryGb)
+            _conflicts.Add($"son {RamCapacityGb}GB de RAM y la placa soporta {MotherboardMaxMemoryGb}GB");
+
+        if (MotherboardM2Slots is { } m2 && NvmeCount > m2)
+            _conflicts.Add($"son {NvmeCount} discos NVMe y la placa tiene {m2} slot(s) M.2");
     }
 
     private void FixSocket(string? value, ComponentSnapshot src)
@@ -226,25 +272,44 @@ public sealed class CompatibilityProfile
                 if (MemoryType is not null && !Eq(p.MemoryType, MemoryType)) return false;
                 if (CaseFormFactors.Count > 0
                     && !CaseFormFactors.Contains(p.FormFactor ?? "", StringComparer.OrdinalIgnoreCase)) return false;
-                if (NeedsM2Slot && SpecValues.Or0(p.M2Slots) < 1) return false;
+                // R12: un slot M.2 por cada NVMe ya elegido (antes alcanzaba con tener uno).
+                if (NvmeCount > 0 && SpecValues.Or0(p.M2Slots) < NvmeCount) return false;
+                // R4/R5 en sentido inverso: la placa tiene que alojar la RAM ya elegida.
+                if (RamModules > 0 && p.MemorySlots is > 0 && p.MemorySlots < RamModules) return false;
+                if (RamCapacityGb > 0 && p.MaxMemoryGb is > 0 && p.MaxMemoryGb < RamCapacityGb) return false;
+                // R9 en sentido inverso: con el cooler elegido, el socket de la placa tiene que estar soportado.
+                if (CoolerSockets.Count > 0 && !SpecValues.CsvContains(string.Join(',', CoolerSockets), p.Socket)) return false;
                 return true;
 
             case ComponentType.Cpu:
                 if (Socket is not null && !Eq(p.Socket, Socket)) return false;
                 // Pertenencia, nunca igualdad: "DDR4,DDR5" soporta ambas.
                 if (MemoryType is not null && !SpecValues.CsvContains(p.MemoryType, MemoryType)) return false;
+                // Bidireccional R9/R10: el cooler ya elegido restringe el CPU (antes solo al reves).
+                if (CoolerSockets.Count > 0 && !SpecValues.CsvContains(string.Join(',', CoolerSockets), p.Socket)) return false;
+                if (CoolerTdpRating is > 0 && SpecValues.Or0(p.TdpWatts) > CoolerTdpRating) return false;
+                if (ChosenPsuWatts is > 0)
+                {
+                    var draw = SpecValues.Or0(p.TdpWatts) + GpuTdpWatts + ConsumoPlataformaWatts;
+                    if (ChosenPsuWatts < draw * MargenPsu) return false;
+                }
                 return true;
 
             case ComponentType.Ram:
                 if (MemoryType is not null && !Eq(p.MemoryType, MemoryType)) return false;
+                // R4/R5 aplicados al candidato: antes se ofrecia un kit de 4 modulos para una placa
+                // ITX de 2 slots, o 128GB para una que soporta 64GB.
+                if (MotherboardMemorySlots is > 0 && RamModules + SpecValues.Or0(p.MemoryModules) > MotherboardMemorySlots) return false;
+                if (MotherboardMaxMemoryGb is > 0 && RamCapacityGb + SpecValues.Or0(p.MemoryCapacityGb) > MotherboardMaxMemoryGb) return false;
                 return true;
 
             case ComponentType.Gpu:
                 if (MaxGpuLengthMm is > 0 && SpecValues.Or0(p.LengthMm) > MaxGpuLengthMm) return false;
                 if (ChosenPsuWatts is > 0)
                 {
-                    // La fuente ya elegida limita que GPU se puede sugerir (sentido inverso de R11).
-                    var draw = CpuTdpWatts + SpecValues.Or0(p.TdpWatts) + ConsumoPlataformaWatts;
+                    // La fuente ya elegida limita que GPU se puede sugerir (sentido inverso de R11),
+                    // sumando las GPUs que ya estan (multi-GPU).
+                    var draw = CpuTdpWatts + GpuTdpWatts + SpecValues.Or0(p.TdpWatts) + ConsumoPlataformaWatts;
                     var needed = Math.Max(draw * MargenPsu, SpecValues.Or0(p.RecommendedPsuWatts));
                     if (ChosenPsuWatts < needed) return false;
                 }
@@ -274,9 +339,10 @@ public sealed class CompatibilityProfile
                 return true;
 
             case ComponentType.Storage:
-                // R12 en sentido candidato: si la placa elegida no tiene M.2, un NVMe no entra.
-                if (MotherboardM2Slots is 0
-                    && string.Equals(p.StorageInterface, "NVMe", StringComparison.OrdinalIgnoreCase)) return false;
+                // R12 en sentido candidato: hace falta un slot M.2 libre para cada NVMe.
+                if (MotherboardM2Slots is { } slots
+                    && string.Equals(p.StorageInterface, "NVMe", StringComparison.OrdinalIgnoreCase)
+                    && NvmeCount + 1 > slots) return false;
                 return true;
 
             default:
@@ -435,7 +501,9 @@ public sealed class CompatibilityProfile
         if (MinCoolerHeightMm > 0) partes.Add($"cooler>={MinCoolerHeightMm}mm");
         if (RequiredPsuWatts > 0) partes.Add($"PSU>={RequiredPsuWatts}W");
         if (ChosenPsuWatts is > 0) partes.Add($"PSU elegida={ChosenPsuWatts}W");
-        if (NeedsM2Slot) partes.Add("necesita slot M.2");
+        if (NeedsM2Slot) partes.Add(NvmeCount > 1 ? $"necesita {NvmeCount} slots M.2" : "necesita slot M.2");
+        if (RamModules > 0) partes.Add($"RAM={RamModules} modulo(s)/{RamCapacityGb}GB");
+        if (CoolerSockets.Count > 0) partes.Add($"cooler soporta {string.Join('/', CoolerSockets)}");
         return partes.Count == 0 ? "(sin restricciones)" : string.Join(" | ", partes);
     }
 

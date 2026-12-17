@@ -125,6 +125,25 @@ Que algo entre no significa que entre bien. Cuando el margen es menor a 15 mm, e
 
 ---
 
+### 2.5 Cantidades, "uno por PC" y reglas en sentido candidato (etapa 13)
+
+- **Las unidades cuentan.** En `POST /api/compatibility/check` y en `context=` de los candidatos,
+  repetir un id es otra unidad: `[43, 43]` son dos kits de RAM (4 módulos, 32 GB) y `[71, 72]` dos
+  NVMe. Antes se deduplicaba y R4/R5/R12 no veían las cantidades. Tope: 40 unidades por armado.
+- **Uno por PC manda el primero.** Para CPU, placa, gabinete, fuente y cooler, el perfil toma el
+  primer ítem, igual que `CompatibilityRules.Evaluate` (antes el perfil tomaba el último y el filtro
+  y el veredicto podían contradecirse). Un segundo ítem con otro socket/memoria igual se informa
+  como conflicto.
+- **Multi-GPU:** el consumo suma el TDP de todas las GPUs; la fuente sugerida y la GPU candidata con
+  fuente elegida usan esa suma.
+- **R4/R5/R12 también filtran candidatos:** una RAM no se ofrece si no quedan slots o se pasa del
+  máximo de la placa; una placa no se ofrece si no aloja la RAM ya elegida o no tiene un M.2 por
+  cada NVMe; un NVMe no se ofrece si no queda slot M.2 libre.
+- **El cooler restringe al CPU (bidireccional R9/R10):** con un cooler elegido solo se ofrecen CPUs
+  y placas de un socket que el cooler soporte y CPUs cuyo TDP no supere su disipación. Con una
+  fuente elegida, el CPU candidato también tiene que entrar en el presupuesto de watts.
+- **Productos dados de baja:** no se cargan en ningún armado (el check es anónimo).
+
 ## 3. Recomendaciones
 
 ### 3.1 Al agregar al carrito

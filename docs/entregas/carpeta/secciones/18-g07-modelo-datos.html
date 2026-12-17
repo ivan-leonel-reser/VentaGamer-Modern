@@ -1,0 +1,312 @@
+<h1 class="no-num">G07. Modelo de datos</h1>
+
+<p>La base de datos <code>VentaGamer</code> corre sobre SQL Server 2022 y su esquema lo genera Entity Framework Core a partir de las configuraciones Fluent API de <code>Infrastructure/Persistence/Configurations</code>, versionado en nueve migraciones: <code>InitialCreate</code>, <code>AddCartsAndOrders</code>, <code>AddAiChatTables</code>, <code>AddSystemSettings</code>, <code>AddSecurityStampLockoutRowHmacAndProductSpecs</code>, <code>Etapa13PedidosEstadosRefreshOutbox</code>, <code>Etapa13AvisosUsuario</code>, <code>Etapa13ListaDeseosArmados</code> y <code>Etapa13PropuestasAsistente</code>. El modelo que se documenta es el de la última instantánea (<code>AppDbContextModelSnapshot.cs</code>): veinticinco tablas más la tabla de historial de migraciones <code>__EFMigrationsHistory</code>.</p>
+
+<p>Los diagramas usan la notación de patas de gallo. Los tipos son los de SQL Server, abreviados sin paréntesis (<code>nvarchar60</code> equivale a <code>nvarchar(60)</code> y <code>decimal18_2</code> a <code>decimal(18,2)</code>). Para no repetir columnas, se omiten en las figuras las marcas <code>CreatedAtUtc</code> y <code>UpdatedAtUtc</code> (<code>datetime2</code>) que llevan todas las tablas de entidades que heredan de <code>EntityBase</code>; las tablas que aparecen en más de un dominio (<code>Users</code> y <code>Products</code>) se muestran completas en uno y solo con su clave en los demás.</p>
+
+<h2 class="no-num">G07.1 – Identidad, seguridad, idiomas y auditoría</h2>
+
+<p>El núcleo de seguridad está formado por <code>Users</code>, <code>Roles</code> y <code>Permissions</code>, con dos tablas asociativas de clave compuesta: <code>RolePermissions</code> (qué permisos otorga cada rol) y <code>RoleHierarchies</code> (de qué roles hereda cada rol, con dos claves foráneas hacia <code>Roles</code>). Las claves foráneas hacia roles y idiomas son restrictivas: no se puede borrar un rol con usuarios ni un idioma en uso. <code>RefreshTokens</code> se borra en cascada con el usuario y su índice único sobre <code>TokenHash</code> garantiza que el hash buscado al renovar identifique una sola sesión. <code>AuditLogs</code> referencia al usuario con borrado que deja el campo en nulo: si una cuenta se elimina, sus asientos de bitácora se conservan.</p>
+
+<figure><pre class="mermaid">erDiagram
+  Users {
+    int Id PK
+    nvarchar60 Username UK "único"
+    nvarchar500 PasswordHash "PBKDF2 de Identity"
+    bit IsBlocked
+    int FailedLoginAttempts
+    datetime2 LockoutEndUtc "nulo si no hay bloqueo"
+    datetime2 LastLoginUtc
+    nvarchar64 SecurityStamp "cambia al bloquear o cambiar rol"
+    int RoleId FK
+    int LanguageId FK
+  }
+  Roles {
+    int Id PK
+    nvarchar60 Name UK
+    nvarchar200 Description
+  }
+  Permissions {
+    int Id PK
+    nvarchar80 Code UK "ej. orders.manage"
+    nvarchar200 Description
+  }
+  RolePermissions {
+    int RoleId PK,FK
+    int PermissionId PK,FK
+  }
+  RoleHierarchies {
+    int ParentRoleId PK,FK
+    int ChildRoleId PK,FK
+  }
+  RefreshTokens {
+    int Id PK
+    int UserId FK
+    nvarchar64 TokenHash UK "SHA-256 del token"
+    uniqueidentifier FamilyId "detección de reuso"
+    nvarchar64 SecurityStamp
+    datetime2 ExpiresAtUtc
+    datetime2 RevokedAtUtc
+    nvarchar64 ReplacedByHash
+    nvarchar45 CreatedByIp
+  }
+  Languages {
+    int Id PK
+    nvarchar8 Code UK "es, en, pt"
+    nvarchar60 Name
+  }
+  Translations {
+    int Id PK
+    int LanguageId FK "UK con TextKey"
+    nvarchar120 TextKey
+    nvarchar1000 Value
+  }
+  AuditLogs {
+    int Id PK
+    datetime2 EventUtc
+    nvarchar60 Module
+    nvarchar500 Message
+    int UserId FK "nulo si el usuario se borró"
+  }
+  SystemSettings {
+    int Id PK
+    nvarchar120 Key UK "ej. Ai:BaseUrl"
+    nvarchar2000 Value
+    nvarchar500 Description
+  }
+  Roles ||--o{ Users : "asigna"
+  Languages ||--o{ Users : "preferido por"
+  Roles ||--o{ RolePermissions : "otorga"
+  Permissions ||--o{ RolePermissions : "incluido en"
+  Roles ||--o{ RoleHierarchies : "es padre en"
+  Roles ||--o{ RoleHierarchies : "es hijo en"
+  Users ||--o{ RefreshTokens : "abre sesiones"
+  Languages ||--o{ Translations : "traduce"
+  Users |o--o{ AuditLogs : "registra"
+</pre><figcaption>Modelo de datos: identidad, seguridad, idiomas, configuración y bitácora</figcaption></figure>
+
+<h2 class="no-num">G07.2 – Catálogo, ventas y bandeja de salida</h2>
+
+<p><code>Products</code> se relaciona uno a cero-o-uno con <code>ProductSpecs</code>, cuya clave primaria es a la vez clave foránea hacia el producto; los índices compuestos por tipo de componente y socket o tipo de memoria aceleran la búsqueda de candidatos compatibles. El carrito es único por usuario (índice único sobre <code>Carts.UserId</code>) y no admite dos líneas del mismo producto (índice único <code>CartId</code> + <code>ProductId</code>). <code>Orders</code> lleva dos índices únicos: el número de pedido y, filtrado a valores no nulos, el par <code>UserId</code> + <code>IdempotencyKey</code>, que es lo que vuelve idempotente el checkout aun ante dos solicitudes simultáneas. <code>RowVersion</code> es una columna <code>rowversion</code> de concurrencia optimista y <code>RowHmac</code> guarda el sello de integridad. Las claves foráneas de las líneas hacia <code>Products</code> son restrictivas; por eso la baja de un producto es lógica (<code>IsActive = 0</code>) y no física.</p>
+
+<figure><pre class="mermaid">erDiagram
+  Users {
+    int Id PK
+  }
+  Products {
+    int Id PK
+    nvarchar200 Title "indexado"
+    nvarchar80 Category "indexado"
+    decimal18_2 Price "USD"
+    int Stock "nunca negativo"
+    nvarchar500 ImageUrl
+    bit IsActive "baja lógica"
+  }
+  ProductSpecs {
+    int ProductId PK,FK
+    nvarchar20 ComponentType "Cpu, Gpu, Ram..."
+    nvarchar40 Brand
+    nvarchar80 Model
+    nvarchar20 Socket
+    nvarchar10 MemoryType "DDR4, DDR5 o ambos"
+    int MemorySpeedMhz
+    int MemoryCapacityGb
+    int MemorySlots
+    nvarchar20 FormFactor
+    nvarchar60 SupportedFormFactors
+    int TdpWatts
+    int PowerWatts
+    int LengthMm
+    int HeightMm
+    int MaxGpuLengthMm
+    int MaxCoolerHeightMm
+    nvarchar80 SupportedSockets
+    int M2Slots
+    nvarchar20 StorageInterface
+  }
+  Carts {
+    int Id PK
+    int UserId FK,UK "un carrito por usuario"
+  }
+  CartItems {
+    int Id PK
+    int CartId FK "UK con ProductId"
+    int ProductId FK
+    int Quantity "1 a 1000"
+  }
+  Orders {
+    int Id PK
+    nvarchar40 OrderNumber UK "VG-fecha-sufijo"
+    int UserId FK
+    datetime2 PlacedAtUtc
+    decimal18_2 Total
+    nvarchar20 Status "Placed, Paid, Shipped, Delivered, Cancelled"
+    nvarchar64 IdempotencyKey "UK con UserId si no es nulo"
+    nvarchar64 RowHmac "HMAC-SHA256"
+    int HmacVersion
+    rowversion RowVersion "ETag"
+  }
+  OrderItems {
+    int Id PK
+    int OrderId FK
+    int ProductId FK
+    nvarchar200 ProductTitle "copia al comprar"
+    decimal18_2 UnitPrice "copia al comprar"
+    int Quantity
+  }
+  OrderStatusChanges {
+    int Id PK
+    int OrderId FK
+    nvarchar20 FromStatus "nulo en el alta"
+    nvarchar20 ToStatus
+    datetime2 ChangedAtUtc
+    int ChangedByUserId "dato histórico sin FK"
+    nvarchar300 Note
+  }
+  OutboxMessages {
+    uniqueidentifier Id PK "Guid v7"
+    nvarchar100 Type "ej. order.placed.v1"
+    nvarcharmax Payload "JSON"
+    datetime2 OccurredAtUtc
+    datetime2 ProcessedAtUtc
+    int Attempts "hasta 8"
+    datetime2 NextAttemptAtUtc "espera exponencial"
+    nvarchar500 LastError
+  }
+  Products ||--o| ProductSpecs : "tiene ficha"
+  Users ||--o| Carts : "posee"
+  Carts ||--o{ CartItems : "contiene"
+  Products ||--o{ CartItems : "en"
+  Users ||--o{ Orders : "realiza"
+  Orders ||--|{ OrderItems : "detalla"
+  Products ||--o{ OrderItems : "vendido en"
+  Orders ||--|{ OrderStatusChanges : "historial"
+</pre><figcaption>Modelo de datos: catálogo, carrito, pedidos e historial de estados, y bandeja de salida</figcaption></figure>
+
+<h2 class="no-num">G07.3 – Asistente inteligente, avisos, deseos y armados</h2>
+
+<p>Todas las tablas de este dominio dependen del usuario y se borran en cascada con él. <code>AiMessages</code> se indexa por conversación y fecha para reconstruir el historial en orden; <code>AiPendingActions</code> usa un <code>Guid</code> como clave para que el identificador de la propuesta no sea adivinable y se indexa por usuario, estado y vencimiento. <code>Notifications</code> tiene un índice único filtrado sobre <code>SourceEventId</code> + <code>UserId</code>: si el despachador reintenta un evento ya procesado, el segundo aviso choca contra el índice y no se duplica. <code>WishlistItems</code> admite un solo seguimiento por usuario y producto, y <code>SavedBuildItems</code> una sola línea por armado y producto.</p>
+
+<figure><pre class="mermaid">erDiagram
+  Users {
+    int Id PK
+  }
+  Products {
+    int Id PK
+  }
+  AiConversations {
+    int Id PK
+    int UserId FK
+    nvarchar120 Title
+  }
+  AiMessages {
+    int Id PK
+    int ConversationId FK
+    int Role "1 usuario, 2 asistente, 3 herramienta, 4 sistema"
+    nvarcharmax Content
+    nvarcharmax ToolCallsJson
+    nvarchar80 ToolName
+  }
+  AiPendingActions {
+    uniqueidentifier Id PK "Guid v7"
+    int UserId FK
+    nvarchar40 Kind "ej. cart.add"
+    nvarchar1000 PayloadJson
+    nvarchar300 Summary
+    nvarchar20 Status "Pending, Confirmed, Rejected, Expired, Failed"
+    datetime2 CreatedAtUtc
+    datetime2 ExpiresAtUtc "alta más 10 minutos"
+    datetime2 ResolvedAtUtc
+    nvarchar60 FailureCode
+  }
+  Notifications {
+    int Id PK
+    int UserId FK
+    nvarchar40 Kind
+    nvarchar120 Title
+    nvarchar500 Body
+    nvarchar200 Link
+    datetime2 CreatedAtUtc
+    datetime2 ReadAtUtc "nulo si no se leyó"
+    uniqueidentifier SourceEventId "UK con UserId si no es nulo"
+  }
+  WishlistItems {
+    int Id PK
+    int UserId FK "UK con ProductId"
+    int ProductId FK
+    bit NotifyPriceDrop
+    bit NotifyBackInStock
+    decimal18_2 TargetPrice
+    decimal18_2 LastSeenPrice "memoria del agente vigía"
+    bit WasOutOfStock "memoria del agente vigía"
+  }
+  SavedBuilds {
+    int Id PK
+    int UserId FK
+    nvarchar80 Name
+  }
+  SavedBuildItems {
+    int Id PK
+    int SavedBuildId FK "UK con ProductId"
+    int ProductId FK
+    int Quantity
+  }
+  Users ||--o{ AiConversations : "conversa"
+  AiConversations ||--o{ AiMessages : "contiene"
+  Users ||--o{ AiPendingActions : "confirma o rechaza"
+  Users ||--o{ Notifications : "recibe"
+  Users ||--o{ WishlistItems : "sigue"
+  Products ||--o{ WishlistItems : "seguido en"
+  Users ||--o{ SavedBuilds : "guarda"
+  SavedBuilds ||--|{ SavedBuildItems : "compone"
+  Products ||--o{ SavedBuildItems : "usado en"
+</pre><figcaption>Modelo de datos: conversaciones y propuestas del asistente, avisos, lista de deseos y armados guardados</figcaption></figure>
+
+<h2 class="no-num">G07.4 – Diccionario de tablas</h2>
+
+<table>
+<caption>Tablas de la base de datos con su clave primaria, claves foráneas e índices únicos</caption>
+<thead><tr><th>Tabla</th><th>Propósito</th><th>PK</th><th>FK (acción al borrar)</th><th>Índices únicos y relevantes</th></tr></thead>
+<tbody>
+<tr><td>Users</td><td>Cuentas de usuario con estado de bloqueo y sello de seguridad.</td><td>Id</td><td>RoleId → Roles (restringe); LanguageId → Languages (restringe)</td><td>Username único</td></tr>
+<tr><td>Roles</td><td>Perfiles del sistema: Admin, WebMaster, User, Tester, Partner y los que cree el administrador.</td><td>Id</td><td>—</td><td>Name único</td></tr>
+<tr><td>Permissions</td><td>Catálogo de diecisiete permisos (fuente única en <code>PermissionCatalog</code>).</td><td>Id</td><td>—</td><td>Code único</td></tr>
+<tr><td>RolePermissions</td><td>Asociación rol–permiso.</td><td>RoleId + PermissionId</td><td>RoleId → Roles (cascada); PermissionId → Permissions (cascada)</td><td>PermissionId</td></tr>
+<tr><td>RoleHierarchies</td><td>Herencia entre roles (patrón Composite).</td><td>ParentRoleId + ChildRoleId</td><td>Ambas → Roles (restringe)</td><td>ChildRoleId</td></tr>
+<tr><td>RefreshTokens</td><td>Sesiones renovables con rotación y familia.</td><td>Id</td><td>UserId → Users (cascada)</td><td>TokenHash único; FamilyId; UserId + ExpiresAtUtc</td></tr>
+<tr><td>Languages</td><td>Idiomas de la interfaz (es, en, pt).</td><td>Id</td><td>—</td><td>Code único</td></tr>
+<tr><td>Translations</td><td>Textos traducibles almacenados en la base.</td><td>Id</td><td>LanguageId → Languages (cascada)</td><td>LanguageId + TextKey único</td></tr>
+<tr><td>AuditLogs</td><td>Bitácora de operaciones y eventos de seguridad.</td><td>Id</td><td>UserId → Users (pone nulo)</td><td>EventUtc; Module; UserId</td></tr>
+<tr><td>SystemSettings</td><td>Configuración persistida (URL, modelo y temperatura de la IA, versión aplicada del RBAC).</td><td>Id</td><td>—</td><td>Key único</td></tr>
+<tr><td>Products</td><td>Catálogo comercial.</td><td>Id</td><td>—</td><td>Title; Category; IsActive</td></tr>
+<tr><td>ProductSpecs</td><td>Ficha técnica del componente para el motor de compatibilidad.</td><td>ProductId</td><td>ProductId → Products (cascada)</td><td>ComponentType; ComponentType + Socket; ComponentType + MemoryType</td></tr>
+<tr><td>Carts</td><td>Carrito persistido del usuario.</td><td>Id</td><td>UserId → Users (cascada)</td><td>UserId único</td></tr>
+<tr><td>CartItems</td><td>Líneas del carrito.</td><td>Id</td><td>CartId → Carts (cascada); ProductId → Products (restringe)</td><td>CartId + ProductId único</td></tr>
+<tr><td>Orders</td><td>Pedidos con estado, sello de integridad y versión.</td><td>Id</td><td>UserId → Users (restringe)</td><td>OrderNumber único; UserId + IdempotencyKey único filtrado; Status; PlacedAtUtc</td></tr>
+<tr><td>OrderItems</td><td>Líneas del pedido con título y precio congelados.</td><td>Id</td><td>OrderId → Orders (cascada); ProductId → Products (restringe)</td><td>OrderId; ProductId</td></tr>
+<tr><td>OrderStatusChanges</td><td>Historial de transiciones del pedido.</td><td>Id</td><td>OrderId → Orders (cascada)</td><td>OrderId + ChangedAtUtc</td></tr>
+<tr><td>OutboxMessages</td><td>Eventos de integración que esperan ser despachados.</td><td>Id (Guid)</td><td>—</td><td>ProcessedAtUtc + NextAttemptAtUtc + OccurredAtUtc</td></tr>
+<tr><td>AiConversations</td><td>Conversaciones con el asistente.</td><td>Id</td><td>UserId → Users (cascada)</td><td>UserId; UpdatedAtUtc</td></tr>
+<tr><td>AiMessages</td><td>Mensajes y llamadas a herramientas.</td><td>Id</td><td>ConversationId → AiConversations (cascada)</td><td>ConversationId + CreatedAtUtc</td></tr>
+<tr><td>AiPendingActions</td><td>Propuestas del asistente que esperan confirmación humana.</td><td>Id (Guid)</td><td>UserId → Users (cascada)</td><td>UserId + Status + ExpiresAtUtc</td></tr>
+<tr><td>Notifications</td><td>Avisos al usuario.</td><td>Id</td><td>UserId → Users (cascada)</td><td>SourceEventId + UserId único filtrado; UserId + ReadAtUtc + CreatedAtUtc</td></tr>
+<tr><td>WishlistItems</td><td>Productos seguidos con condiciones de aviso.</td><td>Id</td><td>UserId → Users (cascada); ProductId → Products (cascada)</td><td>UserId + ProductId único</td></tr>
+<tr><td>SavedBuilds</td><td>Armados de PC guardados.</td><td>Id</td><td>UserId → Users (cascada)</td><td>UserId + UpdatedAtUtc</td></tr>
+<tr><td>SavedBuildItems</td><td>Componentes de cada armado.</td><td>Id</td><td>SavedBuildId → SavedBuilds (cascada); ProductId → Products (restringe)</td><td>SavedBuildId + ProductId único</td></tr>
+</tbody>
+</table>
+
+<h2 class="no-num">G07.5 – Decisiones de normalización y redundancias deliberadas</h2>
+
+<p>El modelo está en tercera forma normal: cada atributo depende solo de la clave de su tabla, las relaciones muchos a muchos (permisos de un rol, herencia de roles) se resuelven con tablas asociativas, y los importes derivados —subtotal de una línea del carrito, total del carrito, cantidad de avisos sin leer, unidades y total de un armado guardado— se calculan en la consulta y no se guardan. Las redundancias que quedan son deliberadas y las mantiene la capa de aplicación dentro de la misma transacción que los datos de los que dependen:</p>
+
+<ul>
+<li><strong>Precio y título congelados en <code>OrderItems</code>.</strong> El pedido es un documento comercial: si mañana cambia el precio o el nombre del producto, el comprobante emitido no debe cambiar. Por eso cada línea copia <code>ProductTitle</code> y <code>UnitPrice</code> al momento del checkout, y el total se recalcula desde esas copias.</li>
+<li><strong><code>Orders.Total</code>.</strong> Es la suma de las líneas, pero se guarda porque forma parte de la carga firmada por el HMAC y es el dato que se lista y filtra; <code>TotalMatchesItems</code> verifica la coherencia en cada verificación de integridad.</li>
+<li><strong><code>RowHmac</code> y <code>HmacVersion</code>.</strong> El sello HMAC-SHA256 de la versión 2 cubre la cabecera y las líneas del pedido en forma canónica; la versión permite cambiar la carga firmada en el futuro sin invalidar los sellos existentes, y el re-sellado vuelve a firmar con la clave y la versión vigentes solo los pedidos cuyo sello es válido pero quedó con una clave anterior o una versión vieja; un sello adulterado nunca se re-sella.</li>
+<li><strong><code>RowVersion</code>.</strong> Columna <code>rowversion</code> que SQL Server incrementa sola; no es un dato de negocio sino el mecanismo de concurrencia optimista que la API expone como <code>ETag</code> para que dos operadores no pisen el estado de un mismo pedido.</li>
+<li><strong>Memoria del agente vigía.</strong> <code>WishlistItems.LastSeenPrice</code> y <code>WasOutOfStock</code> repiten un estado anterior del producto a propósito: sin ellos el agente no podría saber si un precio bajó respecto de lo que el usuario vio, ni si un producto volvió a tener stock.</li>
+<li><strong><code>SecurityStamp</code> en <code>RefreshTokens</code>.</strong> Copia el sello del usuario al emitir la sesión; si después el sello cambia (bloqueo, cambio de rol o de contraseña), la renovación se rechaza aunque el token no haya vencido.</li>
+</ul>
+
+<p>Dos columnas guardan identificadores de usuario sin clave foránea a propósito: <code>OrderStatusChanges.ChangedByUserId</code>, porque el historial de un pedido es un registro histórico que debe sobrevivir a la eliminación de la cuenta del operador, y <code>AuditLogs.UserId</code>, que sí tiene clave foránea pero con acción "poner nulo" por la misma razón. <code>OutboxMessages</code> y <code>SystemSettings</code> son tablas independientes, sin relaciones: la primera es infraestructura de mensajería y la segunda un almacén de claves y valores.</p>

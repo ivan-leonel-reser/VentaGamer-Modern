@@ -1,0 +1,200 @@
+<h1 class="no-num">N0.0 – Proceso de negocios</h1>
+<p>A continuación se especifican los dos procesos de negocio del alcance —la venta online (RFN1) y el armado de PC compatible con asistencia inteligente (RFN2)—, identificando para cada uno los roles que intervienen, su secuencia de interacción, la descripción funcional en términos de entrada, comportamiento y salida, el diagrama de procesos con sus decisiones y el modelo conceptual de las entidades de negocio que manipula. Los nombres de los atributos que figuran entre paréntesis son los del modelo de datos real (G07) y los de los contratos JSON de la API.</p>
+
+<h2 class="no-num">N0.1 – RFN1 – Venta online</h2>
+<p>El proceso cubre el recorrido completo de una compra: el cliente explora el catálogo, arma el carrito, confirma la compra y sigue el pedido hasta su entrega o cancelación, mientras el administrador avanza los estados del pedido y el sistema publica los eventos que mantienen al día los avisos y el stock en vivo.</p>
+
+<h3 class="no-num">N.0.1.A – Identificación de roles intervinientes</h3>
+<p>En este proceso de negocio intervienen los siguientes roles:</p>
+<ul>
+  <li><strong>Visitante</strong> (Persona – Secundario – Usa GUI – Consulta el catálogo público sin iniciar sesión; para comprar debe registrarse o ingresar).</li>
+  <li><strong>Cliente</strong> (Persona – Primario – Usa GUI – Rol <code>User</code> con los permisos <code>cart.use</code> y <code>orders.read.own</code>: arma el carrito, confirma la compra, consulta y cancela sus pedidos y descarga el comprobante).</li>
+  <li><strong>Administrador</strong> (Persona – Primario – Usa GUI – Rol <code>Admin</code> con <code>orders.read.all</code> y <code>orders.manage</code>: consulta todos los pedidos y registra el pago, el envío, la entrega o la cancelación).</li>
+  <li><strong>WebMaster</strong> (Persona – Secundario – Usa GUI – Consulta los pedidos con <code>orders.read.all</code> con fines de diagnóstico; no cambia estados).</li>
+  <li><strong>Despachador del outbox</strong> (Sistema – Interno – Servicio en segundo plano <code>OutboxDispatcher</code> – No usa GUI – Entrega los eventos <code>order.placed.v1</code>, <code>order.status-changed.v1</code> y <code>stock.changed.v1</code> a sus manejadores).</li>
+  <li><strong>Agente de mensajería RabbitMQ</strong> (Sistema – Externo – Opcional, perfil <code>messaging</code> – No usa GUI – Recibe los eventos en el exchange topic <code>ventagamer.events</code> para consumidores externos).</li>
+</ul>
+<aside class="nota">El cobro no se integra con una pasarela de pago: la acreditación la confirma el administrador al pasar el pedido a <code>Paid</code> desde el panel de pedidos. Esa decisión de alcance se explicita en los límites del RFN1 (G02).</aside>
+
+<h3 class="no-num">N.0.1.B – Diagrama de roles</h3>
+<figure><pre class="mermaid">flowchart LR
+  V(["Visitante"])
+  C(["Cliente"])
+  A(["Administrador"])
+  W(["WebMaster"])
+  D[["Despachador del outbox"]]
+  R[("RabbitMQ (opcional)")]
+  S{{"VentaGamer"}}
+  V -- "consulta catálogo y detalle" --> S
+  C -- "arma carrito, confirma compra, cancela" --> S
+  S -- "pedido, comprobante PDF, avisos" --> C
+  A -- "registra pago, envío, entrega o cancelación" --> S
+  W -- "consulta pedidos para diagnóstico" --> S
+  S -- "eventos en la tabla OutboxMessages" --> D
+  D -- "avisos y stock en vivo por SignalR" --> C
+  D -- "order.placed.v1 y otros eventos" --> R</pre><figcaption>Diagrama de roles intervinientes en el RFN1 – Venta online</figcaption></figure>
+
+<h3 class="no-num">N.0.1.C – Diagrama de secuencia de roles</h3>
+<figure><pre class="mermaid">sequenceDiagram
+  actor C as Cliente
+  participant UI as Frontend React
+  participant API as API VentaGamer
+  participant DB as SQL Server
+  participant OB as Despachador outbox
+  actor A as Administrador
+  C->>UI: Busca y filtra el catálogo
+  UI->>API: GET /api/v1/products
+  API-->>UI: Página de productos con stock
+  C->>UI: Agrega productos al carrito
+  UI->>API: POST /api/cart/items
+  API->>DB: Verifica stock y guarda el ítem
+  API-->>UI: Carrito actualizado
+  C->>UI: Confirma la compra
+  UI->>API: POST /api/orders/checkout con Idempotency-Key
+  API->>DB: Lock por usuario, descuento condicional de stock
+  API->>DB: Pedido Placed sellado con HMAC v2 y eventos del outbox
+  API-->>UI: 201 Created con ETag y enlaces
+  OB->>DB: Lee los eventos sin procesar
+  OB-->>C: Aviso de compra y stock en vivo
+  A->>UI: Abre el panel de pedidos
+  UI->>API: PATCH /api/orders/id/status con If-Match
+  API->>DB: Transición Placed a Paid, nuevo sello, evento
+  API-->>UI: Pedido actualizado con nuevo ETag
+  OB-->>C: Aviso del cambio de estado
+  C->>UI: Descarga el comprobante
+  UI->>API: GET /api/orders/id/pdf
+  API-->>UI: PDF generado con QuestPDF</pre><figcaption>Diagrama de secuencia de roles del RFN1 – Venta online</figcaption></figure>
+
+<h3 class="no-num">N.0.1.D – Descripción funcional del proceso: Entrada / Comportamiento / Salida</h3>
+<table>
+  <thead><tr><th>Entrada</th><th>Comportamiento</th><th>Salida</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Término de búsqueda, categoría, tipo de componente, página y tamaño de página (<code>search</code>, <code>category</code>, <code>componentType</code>, <code>page</code>, <code>pageSize</code>).</td>
+      <td>El sistema filtra los productos activos, pagina el resultado y adjunta a cada producto su ficha técnica (<code>ProductSpec</code>) y los chips de especificación. El catálogo es público y se cachea en el service worker con estrategia NetworkFirst.</td>
+      <td>Página de productos (<code>items</code>, <code>page</code>, <code>pageSize</code>, <code>totalItems</code>, <code>totalPages</code>) con precio en USD y stock disponible.</td>
+    </tr>
+    <tr>
+      <td>Producto y cantidad (<code>productId</code>, <code>quantity</code>).</td>
+      <td>Con el permiso <code>cart.use</code>, el sistema toma un lock de aplicación por usuario (<code>sp_getapplock</code>), valida que la cantidad esté entre 1 y el máximo por producto, que el producto esté activo y que haya stock, y agrega o actualiza la línea del carrito persistido en la base. Un cambio de cantidad usa <code>PATCH</code> con <code>merge-patch+json</code>.</td>
+      <td>Carrito con sus líneas, subtotales y total; panel “Completá tu build” con recomendaciones compatibles; error <code>stock_insuficiente</code> o <code>cantidad_maxima</code> si corresponde.</td>
+    </tr>
+    <tr>
+      <td>Carrito del usuario y encabezado <code>Idempotency-Key</code> (uuid generado por el frontend).</td>
+      <td>El sistema resuelve primero la clave de idempotencia: si ya existe un pedido con esa clave lo devuelve sin repetir la compra. Si no, abre una transacción, toma el lock de checkout por usuario con espera cero, descuenta el stock con <code>UPDATE … WHERE Stock &gt;= cantidad</code> en orden de <code>ProductId</code>, crea el pedido en estado <code>Placed</code> con el número <code>VG-aaaammddhhmmss-XXXXXX</code>, lo sella con HMAC v2, vacía el carrito, deja la traza de stock en la bitácora y escribe los eventos <code>order.placed.v1</code> y <code>stock.changed.v1</code> en la misma transacción.</td>
+      <td>Pedido creado (<code>201 Created</code>) con <code>ETag</code>, enlaces <code>_links</code> y las transiciones permitidas; <code>Idempotent-Replayed: true</code> en una repetición; errores <code>carrito_vacio</code>, <code>stock_insuficiente</code>, <code>productos_no_disponibles</code> o <code>checkout_en_curso</code> en formato ProblemDetails.</td>
+    </tr>
+    <tr>
+      <td>Pedido, estado destino, nota opcional y <code>If-Match</code> con el ETag leído (<code>status</code>, <code>note</code>).</td>
+      <td>El sistema verifica que el pedido exista para quien lo pide, que la versión coincida (concurrencia optimista sobre <code>RowVersion</code>), que la transición sea válida según la máquina de estados y que el solicitante tenga la autoridad: el cliente solo cancela lo propio en <code>Placed</code>; el resto exige <code>orders.manage</code>. Antes de cambiar comprueba el sello HMAC vigente; si fue adulterado rechaza el cambio. Una cancelación devuelve el stock. El pedido se vuelve a sellar y se publica <code>order.status-changed.v1</code>.</td>
+      <td>Pedido con el nuevo estado, su historial (<code>StatusHistory</code>) y un nuevo ETag; <code>412</code> si el ETag no coincide, <code>409</code> si la transición no es válida o hubo un cambio concurrente, <code>403</code> si el rol no la autoriza.</td>
+    </tr>
+    <tr>
+      <td>Identificador del pedido.</td>
+      <td>El sistema verifica que el pedido pertenezca al usuario o que este tenga <code>orders.read.all</code> y arma el comprobante en A4 con QuestPDF.</td>
+      <td>Comprobante PDF <code>VentaGamer-{id}.pdf</code> con número de orden, cliente, fecha, estado, líneas y total (A02).</td>
+    </tr>
+    <tr>
+      <td>Eventos sin procesar de la tabla <code>OutboxMessages</code>.</td>
+      <td>El despachador toma un lock de sesión para ser la única instancia activa, procesa en orden de llegada lotes de hasta 50 mensajes, invoca a los manejadores (avisos de pedidos, stock en vivo, agente vigía y RabbitMQ si está habilitado) y reintenta los fallidos con espera exponencial de 2, 4, 8… segundos hasta 8 intentos.</td>
+      <td>Avisos en la campanita del usuario, stock actualizado en vivo por <code>/hubs/live</code> y eventos publicados en el exchange <code>ventagamer.events</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 class="no-num">N.0.1.E – Diagrama de procesos</h3>
+<figure><pre class="mermaid">flowchart TD
+  I(["Inicio"]) --> CAT["Consultar catálogo y detalle; ingresar o registrarse si no hay sesión con cart.use"]
+  CAT --> ADD["Agregar producto al carrito"]
+  ADD --> STK{"¿Hay stock y la cantidad es válida?"}
+  STK -- "No" --> ERR1["Informar stock insuficiente o cantidad máxima"]
+  ERR1 --> CAT
+  STK -- "Sí, agrega otro" --> CAT
+  STK -- "Sí, termina" --> CHK["Confirmar compra con Idempotency-Key"]
+  CHK --> VAL{"Validaciones del checkout"}
+  VAL -- "la clave ya generó un pedido" --> DEV["Devolver el mismo pedido"]
+  VAL -- "otro checkout del usuario en curso" --> ERR2["409 checkout_en_curso"]
+  VAL -- "no alcanza el stock de alguna línea" --> ERR3["409 stock_insuficiente y se revierte la transacción"]
+  VAL -- "todo correcto" --> PED(["Pedido Placed sellado con HMAC v2, carrito vacío y eventos en el outbox"])</pre><figcaption>Diagrama de procesos del RFN1 – Compra</figcaption></figure>
+
+<p>Una vez creado, el pedido sigue el ciclo de vida que se muestra a continuación. Cada transición es un proceso de un solo paso que verifica el permiso, la versión (<code>If-Match</code>) y el sello HMAC antes de aplicarse.</p>
+
+<figure><pre class="mermaid">flowchart TD
+  PED(["Pedido Placed"]) --> EST{"¿Qué ocurre con el pedido?"}
+  EST -- "El cliente o el administrador cancela" --> CAN["Cancelled: se devuelve el stock"]
+  EST -- "El administrador registra el pago" --> PAG["Paid"]
+  PAG --> EST2{"¿Se despacha?"}
+  EST2 -- "Sí" --> ENV["Shipped"]
+  EST2 -- "Se cancela antes de enviar" --> CAN
+  ENV --> ENT["Delivered"]
+  CAN --> FIN(["Fin"])
+  ENT --> FIN</pre><figcaption>Diagrama de procesos del RFN1 – Seguimiento del pedido</figcaption></figure>
+
+<h3 class="no-num">N.0.1.F – Modelo conceptual</h3>
+<p>El modelo conceptual reúne las entidades de negocio que el proceso manipula y sus asociaciones, sin detalle técnico: el pedido conserva una copia del título y del precio unitario de cada producto al momento de la compra, de modo que un cambio posterior del catálogo no altera lo vendido; el historial de estados registra quién y cuándo produjo cada transición.</p>
+<figure><pre class="mermaid">classDiagram
+  direction LR
+  class Usuario {
+    nombreUsuario
+    email
+    bloqueado
+  }
+  class Rol {
+    nombre
+    descripcion
+  }
+  class Producto {
+    titulo
+    categoria
+    precio
+    stock
+    activo
+  }
+  class FichaTecnica {
+    tipoComponente
+    marca
+    modelo
+    socket
+    tipoMemoria
+  }
+  class Carrito {
+    fechaActualizacion
+  }
+  class LineaCarrito {
+    cantidad
+  }
+  class Pedido {
+    numeroOrden
+    fechaCompra
+    total
+    estado
+    claveIdempotencia
+    selloHmac
+  }
+  class LineaPedido {
+    tituloProducto
+    precioUnitario
+    cantidad
+    subtotal
+  }
+  class CambioEstado {
+    estadoAnterior
+    estadoNuevo
+    fecha
+    nota
+  }
+  class Aviso {
+    tipo
+    titulo
+    leido
+  }
+  Usuario "1" --> "1" Rol : tiene
+  Usuario "1" --> "0..1" Carrito : posee
+  Carrito "1" *-- "0..*" LineaCarrito : contiene
+  LineaCarrito "0..*" --> "1" Producto : refiere
+  Producto "1" --> "0..1" FichaTecnica : describe
+  Usuario "1" --> "0..*" Pedido : realiza
+  Pedido "1" *-- "1..*" LineaPedido : detalla
+  LineaPedido "0..*" --> "1" Producto : copia de
+  Pedido "1" *-- "1..*" CambioEstado : historial
+  Usuario "1" --> "0..*" Aviso : recibe</pre><figcaption>Modelo conceptual del RFN1 – Venta online</figcaption></figure>

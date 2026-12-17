@@ -1,0 +1,82 @@
+{
+  "eyebrow": "// Administration",
+  "title": "Administration",
+  "subtitle": "Roles, permissions and users",
+  "loadErrorTitle": "Couldn't load",
+  "tabs": {
+    "label": "Administration sections",
+    "roles": "Roles and permissions",
+    "users": "Users"
+  },
+  "roles": {
+    "loading": "Loading roles…",
+    "loadError": "We couldn't fetch the roles and permissions.",
+    "count_one": "{{count}} role configured",
+    "count_other": "{{count}} roles configured",
+    "new": "New role",
+    "editAria": "Edit the {{name}} role",
+    "deleteAria": "Delete the {{name}} role",
+    "permissions": "Permissions",
+    "noPermissions": "No permissions of its own",
+    "inherits": "Inherits from:",
+    "createTitle": "New role",
+    "editTitle": "Edit · {{name}}",
+    "parentsHint": "The role adds up every permission of the roles you pick here.",
+    "fields": {
+      "name": "Name",
+      "description": "Description",
+      "permissions": "Permissions ({{selected}} of {{total}})",
+      "parents": "Roles it inherits from"
+    },
+    "validation": {
+      "name": "Enter a name for the role."
+    },
+    "delete": {
+      "title": "Delete role",
+      "message": "Users who have it assigned lose those permissions.",
+      "confirm": "Delete role"
+    },
+    "toast": {
+      "created": "The “{{name}}” role was created",
+      "updated": "The “{{name}}” role was updated",
+      "deleted": "The “{{name}}” role was deleted",
+      "deleteFailed": "The “{{name}}” role couldn't be deleted"
+    }
+  },
+  "users": {
+    "loading": "Loading users…",
+    "loadError": "We couldn't fetch the user list.",
+    "readOnly": "Read only: changing roles or blocking users requires permission to manage roles.",
+    "caption": "Registered users",
+    "colRole": "Role",
+    "colLanguage": "Language",
+    "colCreated": "Joined",
+    "colStatus": "Status",
+    "you": "you",
+    "roleAria": "Role of {{username}}",
+    "blocked": "Blocked",
+    "active": "Active",
+    "block": "Block",
+    "unblock": "Unblock",
+    "blockAria": "Block {{username}}",
+    "unblockAria": "Unblock {{username}}",
+    "toast": {
+      "blocked": "{{username}} was blocked",
+      "unblocked": "{{username}} was unblocked",
+      "roleChanged": "{{username}} now has the {{role}} role",
+      "failed": "The user couldn't be updated"
+    },
+    "searchLabel": "Search users",
+    "searchHint": "By username; results filter as you type.",
+    "searchPlaceholder": "e.g. cliente",
+    "results_one": "{{count}} user",
+    "results_other": "{{count}} users",
+    "resultsFor_one": "{{count}} user for “{{search}}”",
+    "resultsFor_other": "{{count}} users for “{{search}}”",
+    "refreshing": "updating…",
+    "emptyTitle": "No users",
+    "emptyDescription": "There are no registered users yet.",
+    "emptySearch": "No user matches “{{search}}”.",
+    "paginationLabel": "User pages"
+  }
+}

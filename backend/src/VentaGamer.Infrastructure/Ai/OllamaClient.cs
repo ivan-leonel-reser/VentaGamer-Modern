@@ -23,6 +23,7 @@ namespace VentaGamer.Infrastructure.Ai;
 public sealed class OllamaUrlValidator
 {
     public const string AllowedHostsKey = "Ollama:AllowedHosts";
+    public const string TestClientName = "ollama-test";
 
     private static readonly string[] DefaultAllowedHosts = { "localhost", "127.0.0.1", "ollama", "host.docker.internal" };
 
@@ -70,43 +71,61 @@ public sealed class OllamaUrlValidator
             return false;
         }
 
-        if (!ResolvedAddressesAreSafe(parsed.Host))
-        {
-            errorCode = "destino_no_permitido";
-            return false;
-        }
-
+        // La resolucion DNS y el chequeo de IPs NO se hacen aca (antes: Dns.GetHostAddresses
+        // sincronico en cada ronda del chat). Se hacen al CONECTAR, en el handler de
+        // CreateGuardedHandler: asi tambien se cubre el DNS rebinding (la IP que se valida es la
+        // misma a la que se conecta) y las redirecciones (desactivadas).
         uri = parsed;
         errorCode = string.Empty;
         return true;
     }
 
-    private bool ResolvedAddressesAreSafe(string host)
+    /// <summary>Chequeo con DNS para dar feedback al admin al guardar/probar una URL.</summary>
+    public async Task<bool> DestinationIsSafeAsync(Uri uri, CancellationToken ct)
     {
-        IPAddress[] addresses;
-        if (IPAddress.TryParse(host, out var literal))
+        try
         {
-            addresses = new[] { literal };
+            var addresses = await ResolveAsync(uri.Host, ct);
+            if (addresses.Length > 0 && addresses.All(a => !IsForbidden(a))) return true;
         }
-        else
-        {
-            try { addresses = Dns.GetHostAddresses(host); }
-            catch (SocketException) { return false; }
-            catch (ArgumentException) { return false; }
-        }
-
-        if (addresses.Length == 0) return false;
-
-        foreach (var ip in addresses)
-        {
-            if (IsForbidden(ip))
-            {
-                _log.LogWarning("URL de IA rechazada: {Host} resuelve a una direccion no permitida", host);
-                return false;
-            }
-        }
-        return true;
+        catch (SocketException) { }
+        catch (ArgumentException) { }
+        _log.LogWarning("URL de IA rechazada: {Host} resuelve a una direccion no permitida", uri.Host);
+        return false;
     }
+
+    private static async Task<IPAddress[]> ResolveAsync(string host, CancellationToken ct)
+        => IPAddress.TryParse(host, out var literal) ? new[] { literal } : await Dns.GetHostAddressesAsync(host, ct);
+
+    /// <summary>
+    /// Handler para todo HttpClient que le pegue a una URL configurable: sin redirecciones (un
+    /// host permitido que responde 302 a 169.254.169.254 esquivaba la guarda) y con la IP
+    /// verificada en el momento de abrir el socket.
+    /// </summary>
+    public static SocketsHttpHandler CreateGuardedHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ConnectCallback = async (context, ct) =>
+        {
+            var addresses = await ResolveAsync(context.DnsEndPoint.Host, ct);
+            if (addresses.Length == 0 || addresses.Any(IsForbidden))
+                throw new HttpRequestException("destino_no_permitido");
+
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, ct);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        },
+    };
 
     private static bool IsForbidden(IPAddress address)
     {
@@ -131,7 +150,7 @@ public sealed class OllamaUrlValidator
 /// con fallback a appsettings.json. Permite cambiar la URL en runtime sin reiniciar
 /// (mismo patron que ConfiguracionSistema en InventarioApp).
 /// </summary>
-public class OllamaClient
+public partial class OllamaClient
 {
     private readonly HttpClient _http;
     private readonly OllamaOptions _opts;
@@ -158,7 +177,15 @@ public class OllamaClient
     /// URL efectiva de Ollama. La de BD la pudo haber puesto un admin, asi que se revalida
     /// contra la allowlist en cada uso: si no pasa, se cae al valor de appsettings (fail-safe).
     /// </summary>
+    // Un OllamaClient vive lo que dura un mensaje (typed client transitorio): URL y modelo se leen
+    // de la BD una sola vez por mensaje, no en cada ronda de tools (A10).
+    private string? _baseUrl;
+    private string? _model;
+
     public async Task<string> GetEffectiveBaseUrlAsync(CancellationToken ct = default)
+        => _baseUrl ??= await ReadEffectiveBaseUrlAsync(ct);
+
+    private async Task<string> ReadEffectiveBaseUrlAsync(CancellationToken ct)
     {
         var stored = (await _settings.GetOrDefaultAsync(SettingKeys.AiBaseUrl, _opts.BaseUrl, ct)).TrimEnd('/');
 
@@ -170,7 +197,7 @@ public class OllamaClient
     }
 
     public async Task<string> GetEffectiveModelAsync(CancellationToken ct = default)
-        => await _settings.GetOrDefaultAsync(SettingKeys.AiModel, _opts.Model, ct);
+        => _model ??= await _settings.GetOrDefaultAsync(SettingKeys.AiModel, _opts.Model, ct);
 
     public async Task<bool> IsAvailableAsync(CancellationToken ct = default)
     {
@@ -182,9 +209,9 @@ public class OllamaClient
             using var res = await _http.GetAsync($"{url}/api/tags", cts.Token);
             return res.IsSuccessStatusCode;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            _log.LogDebug("Ollama no disponible: {Msg}", ex.Message);
+            _log.LogDebug(ex, "Ollama no disponible");
             return false;
         }
     }
@@ -209,18 +236,104 @@ public class OllamaClient
                 if (m.TryGetProperty("name", out var n) && n.GetString() is { } s) names.Add(s);
             return names;
         }
-        catch { return null; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _log.LogDebug(ex, "No se pudo listar los modelos de Ollama");
+            return null;
+        }
     }
 
     public record OllamaMessage(string Role, string Content, List<OllamaToolCall>? ToolCalls = null);
     public record OllamaToolCall(OllamaToolFunction Function);
     public record OllamaToolFunction(string Name, JsonElement Arguments);
-    public record OllamaChatChunk(string? TokenDelta, OllamaMessage? FinalMessage, bool Done);
+    /// <param name="Truncated">El stream termino sin "done": el contenido puede estar incompleto.</param>
+    public record OllamaChatChunk(string? TokenDelta, OllamaMessage? FinalMessage, bool Done, bool Truncated = false);
 
+    /// <summary>
+    /// Chat en streaming (NDJSON). A7: los errores de red, HTTP o del propio Ollama salen como
+    /// <see cref="AiUnavailableException"/>/<see cref="AiTimeoutException"/> (nunca un 500 con el
+    /// detalle), una linea que no llega en <paramref name="idleTimeout"/> corta la espera, y un
+    /// stream que se cierra sin <c>done</c> devuelve lo recibido marcado como truncado.
+    /// </summary>
     public async IAsyncEnumerable<OllamaChatChunk> ChatStreamAsync(
         IEnumerable<OllamaMessage> messages,
         IEnumerable<object>? tools,
+        TimeSpan idleTimeout,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        using var res = await SendChatAsync(messages, tools, ct);
+        await using var stream = await res.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+
+        var fullContent = new System.Text.StringBuilder();
+        List<OllamaToolCall>? finalToolCalls = null;
+        var finalRole = "assistant";
+
+        while (await ReadLineAsync(reader, idleTimeout, ct) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(line); }
+            catch (JsonException) { LogUnparseableLine(line.Length); continue; }
+
+            using (doc)
+            {
+                var root = doc.RootElement;
+                if (root.TryGetProperty("error", out var error))
+                {
+                    // Ej.: modelo inexistente o sin memoria. Va al log; al usuario, el mensaje generico.
+                    LogOllamaError(Truncate(error.ToString(), 300));
+                    throw new AiUnavailableException();
+                }
+
+                var done = root.TryGetProperty("done", out var d) && d.ValueKind == JsonValueKind.True;
+
+                if (root.TryGetProperty("message", out var msg))
+                {
+                    if (msg.TryGetProperty("role", out var rr) && rr.GetString() is { } r) finalRole = r;
+
+                    string? token = null;
+                    if (msg.TryGetProperty("content", out var cc) && cc.GetString() is { } c)
+                    {
+                        token = c;
+                        fullContent.Append(c);
+                    }
+
+                    if (msg.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array)
+                    {
+                        finalToolCalls ??= new();
+                        foreach (var call in tc.EnumerateArray())
+                        {
+                            if (call.TryGetProperty("function", out var fn))
+                            {
+                                var name = fn.TryGetProperty("name", out var nn) ? nn.GetString() ?? "" : "";
+                                var argsEl = fn.TryGetProperty("arguments", out var aa) ? aa.Clone() : default;
+                                finalToolCalls.Add(new OllamaToolCall(new OllamaToolFunction(name, argsEl)));
+                            }
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(token))
+                        yield return new OllamaChatChunk(token, null, false);
+                }
+
+                if (done)
+                {
+                    yield return new OllamaChatChunk(null, new OllamaMessage(finalRole, fullContent.ToString(), finalToolCalls), true);
+                    yield break;
+                }
+            }
+        }
+
+        // EOF sin "done": Ollama se reinicio o un proxy corto la conexion.
+        if (fullContent.Length == 0 && finalToolCalls is null)
+            throw new AiUnavailableException();
+        LogStreamTruncated(fullContent.Length);
+        yield return new OllamaChatChunk(null, new OllamaMessage(finalRole, fullContent.ToString(), finalToolCalls), true, Truncated: true);
+    }
+
+    private async Task<HttpResponseMessage> SendChatAsync(IEnumerable<OllamaMessage> messages, IEnumerable<object>? tools, CancellationToken ct)
     {
         var url = await GetEffectiveBaseUrlAsync(ct);
         var model = await GetEffectiveModelAsync(ct);
@@ -241,66 +354,60 @@ public class OllamaClient
             Content = JsonContent.Create(payload, options: JsonOpts)
         };
 
-        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-        res.EnsureSuccessStatusCode();
-
-        await using var stream = await res.Content.ReadAsStreamAsync(ct);
-        using var reader = new StreamReader(stream);
-
-        var fullContent = new System.Text.StringBuilder();
-        List<OllamaToolCall>? finalToolCalls = null;
-        string finalRole = "assistant";
-
-        while (!reader.EndOfStream && !ct.IsCancellationRequested)
+        HttpResponseMessage res;
+        try
         {
-            var line = await reader.ReadLineAsync(ct);
-            if (string.IsNullOrWhiteSpace(line)) continue;
+            res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new AiUnavailableException(ex);
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // HttpClient.Timeout: Ollama no empezo a responder a tiempo (modelo cargando, sin GPU...).
+            throw new AiTimeoutException(ex);
+        }
 
-            JsonDocument doc;
-            try { doc = JsonDocument.Parse(line); }
-            catch (JsonException ex) { _log.LogWarning(ex, "Linea Ollama no parseable: {Line}", line); continue; }
+        if (!res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadAsStringAsync(ct);
+            LogHttpError((int)res.StatusCode, Truncate(body, 300));
+            res.Dispose();
+            throw new AiUnavailableException();
+        }
+        return res;
+    }
 
-            using (doc)
-            {
-                var root = doc.RootElement;
-                var done = root.TryGetProperty("done", out var d) && d.GetBoolean();
-
-                if (root.TryGetProperty("message", out var msg))
-                {
-                    if (msg.TryGetProperty("role", out var rr) && rr.GetString() is { } r) finalRole = r;
-
-                    string? token = null;
-                    if (msg.TryGetProperty("content", out var cc) && cc.GetString() is { } c)
-                    {
-                        token = c;
-                        fullContent.Append(c);
-                    }
-
-                    if (msg.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array)
-                    {
-                        finalToolCalls = new();
-                        foreach (var call in tc.EnumerateArray())
-                        {
-                            if (call.TryGetProperty("function", out var fn))
-                            {
-                                var name = fn.TryGetProperty("name", out var nn) ? nn.GetString() ?? "" : "";
-                                var argsEl = fn.TryGetProperty("arguments", out var aa) ? aa.Clone() : default;
-                                finalToolCalls.Add(new OllamaToolCall(new OllamaToolFunction(name, argsEl)));
-                            }
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(token))
-                        yield return new OllamaChatChunk(token, null, false);
-                }
-
-                if (done)
-                {
-                    var finalMsg = new OllamaMessage(finalRole, fullContent.ToString(), finalToolCalls);
-                    yield return new OllamaChatChunk(null, finalMsg, true);
-                    yield break;
-                }
-            }
+    private static async Task<string?> ReadLineAsync(StreamReader reader, TimeSpan idleTimeout, CancellationToken ct)
+    {
+        using var lineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lineCts.CancelAfter(idleTimeout);
+        try
+        {
+            return await reader.ReadLineAsync(lineCts.Token);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new AiTimeoutException(ex);
+        }
+        catch (IOException ex)
+        {
+            throw new AiUnavailableException(ex);
         }
     }
+
+    private static string Truncate(string value, int max) => value.Length > max ? value[..max] + "..." : value;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ollama devolvio una linea no parseable ({Length} caracteres)")]
+    private partial void LogUnparseableLine(int length);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ollama devolvio un error en el stream: {Error}")]
+    private partial void LogOllamaError(string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ollama respondio HTTP {Status}: {Body}")]
+    private partial void LogHttpError(int status, string body);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "El stream de Ollama se corto sin 'done' ({Length} caracteres recibidos)")]
+    private partial void LogStreamTruncated(int length);
 }

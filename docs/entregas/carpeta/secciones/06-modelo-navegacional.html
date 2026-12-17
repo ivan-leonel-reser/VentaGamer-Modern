@@ -1,0 +1,119 @@
+<h1 class="no-num">Modelo navegacional (OOHDM), accesibilidad y usabilidad</h1>
+
+<p>OOHDM (<i>Object-Oriented Hypermedia Design Method</i>) separa el diseño de una aplicación web en cinco actividades: obtención de requerimientos, diseño conceptual, diseño navegacional, diseño de interfaz abstracta e implementación. El diseño conceptual de VentaGamer está en G06 y G07; este capítulo documenta el <b>diseño navegacional</b>, es decir, qué ve el usuario como nodos, cómo se enlazan, por qué estructuras de acceso llega a ellos y en qué contexto los recorre. Los conceptos se toman de la Unidad 1 de la materia (nodos, enlaces, estructuras de acceso y contextos navegacionales), junto con las pautas de usabilidad y accesibilidad de la clase 2.</p>
+
+<h2 class="no-num">Nodos y enlaces</h2>
+
+<p>Un <b>nodo</b> es una vista navegacional de una o más clases conceptuales; en una SPA se corresponde con una ruta del enrutador de React. Cada nodo tiene una URL estable que se puede compartir y marcar, y su estado de filtros vive en la propia URL (por ejemplo <code>/?category=Procesadores&amp;search=ryzen&amp;page=2</code>), de modo que el botón Atrás del navegador devuelve exactamente a la vista anterior.</p>
+
+<table>
+  <caption>Nodos navegacionales</caption>
+  <thead><tr><th style="width:22%">Nodo (ruta)</th><th>Clases conceptuales</th><th>Enlaces salientes</th><th style="width:18%">Acceso</th></tr></thead>
+  <tbody>
+    <tr><td>Catálogo (<code>/</code>)</td><td>Product, ProductSpec</td><td>Detalle de producto, filtro por categoría y tipo, página anterior y siguiente</td><td>Público</td></tr>
+    <tr><td>Producto (<code>/product/:id</code>)</td><td>Product, ProductSpec, compatibilidad</td><td>Catálogo, catálogo filtrado por su categoría (migas de pan), agregar al carrito, vigilar en la lista de deseos</td><td>Público</td></tr>
+    <tr><td>Armador (<code>/build</code>)</td><td>Armado, candidatos, reglas</td><td>Detalle de cada pieza, agregar armado al carrito, guardar armado</td><td>Público; guardar exige <code>wishlist.use</code></td></tr>
+    <tr><td>Carrito (<code>/cart</code>)</td><td>Cart, CartItem, recomendaciones</td><td>Producto, confirmar compra, detalle del pedido creado</td><td><code>cart.use</code></td></tr>
+    <tr><td>Mis compras (<code>/orders</code>)</td><td>Order</td><td>Detalle del pedido, página anterior y siguiente</td><td><code>cart.use</code></td></tr>
+    <tr><td>Pedido (<code>/orders/:id</code>)</td><td>Order, OrderItem, OrderStatusChange</td><td>Comprobante PDF, transiciones permitidas (hipermedia), producto de cada línea</td><td>Dueño u <code>orders.read.all</code></td></tr>
+    <tr><td>Lista de deseos y armados (<code>/wishlist</code>, <code>/builds</code>, <code>/builds/:id</code>)</td><td>WishlistItem, SavedBuild</td><td>Producto, abrir armado, agregar armado al carrito</td><td><code>wishlist.use</code></td></tr>
+    <tr><td>Productos (<code>/admin/products</code>)</td><td>Product, ProductSpec</td><td>Alta y edición en diálogo modal, página anterior y siguiente</td><td><code>products.write</code></td></tr>
+    <tr><td>Ventas (<code>/admin/orders</code>)</td><td>Order</td><td>Pedido, filtro por usuario y estado</td><td><code>orders.read.all</code></td></tr>
+    <tr><td>Administración (<code>/admin</code>)</td><td>Role, Permission, RoleHierarchy, AppUser</td><td>Pestañas Roles y Usuarios</td><td><code>roles.read</code> o <code>users.register</code></td></tr>
+    <tr><td>IA (<code>/admin/ai</code>)</td><td>SystemSetting</td><td>Probar conexión</td><td><code>roles.write</code></td></tr>
+    <tr><td>Bitácora (<code>/audit</code>)</td><td>AuditLog</td><td>Filtros, página anterior y siguiente</td><td><code>audit.read</code></td></tr>
+    <tr><td>Mantenimiento (<code>/maintenance</code>)</td><td>Backups, sellos HMAC</td><td>Generar backup, listar backups, verificar integridad</td><td><code>backup.manage</code> o <code>integrity.check</code></td></tr>
+    <tr><td>Preferencias (<code>/config</code>) y Ayuda (<code>/help</code>)</td><td>Usuario, idioma, tema</td><td>Accesos rápidos a catálogo, armador, carrito y pedidos</td><td>Ayuda pública; preferencias <code>profile.read</code></td></tr>
+    <tr><td>Ingreso, registro y recuperación</td><td>AppUser</td><td>Volver a la ruta pedida tras ingresar</td><td>Público</td></tr>
+  </tbody>
+</table>
+
+<h2 class="no-num">Estructuras de acceso</h2>
+
+<ul>
+  <li><b>Menú global:</b> la barra superior es un índice de acceso a los nodos de primer nivel. Cada enlace se muestra solo si el usuario tiene el permiso correspondiente, y el enlace activo se marca con <code>aria-current="page"</code>. En pantallas angostas se pliega en un menú desplegable.</li>
+  <li><b>Índice paginado:</b> el catálogo, Mis compras, Ventas, Productos y Bitácora son índices con paginación anterior/siguiente; la API acompaña la página con el total y, en pedidos, con el encabezado <code>Link</code> (<code>first</code>, <code>prev</code>, <code>next</code>, <code>last</code>).</li>
+  <li><b>Índice filtrado:</b> el catálogo se filtra por categoría, tipo de componente y búsqueda de texto; los chips de especificación funcionan como índices por atributo.</li>
+  <li><b>Migas de pan:</b> el detalle de producto muestra <i>Catálogo / Categoría / Producto</i>; el segundo nivel lleva al catálogo filtrado por esa categoría y el último está marcado como página actual.</li>
+  <li><b>Recorrido guiado:</b> el armador paso a paso es un recorrido secuencial por los ocho tipos de componente, donde cada paso restringe los siguientes.</li>
+  <li><b>Accesos rápidos y avisos:</b> la ayuda ofrece accesos directos a las cuatro tareas principales, y cada aviso de la campanita enlaza al nodo que lo originó (el pedido o el producto).</li>
+</ul>
+
+<h2 class="no-num">Contextos navegacionales</h2>
+
+<p>Un <b>contexto navegacional</b> es un conjunto de nodos que se recorren juntos con un criterio común; el mismo nodo puede aparecer en varios contextos y su vecindario (qué es “anterior” y “siguiente”) depende del contexto desde el que se llegó.</p>
+
+<table>
+  <caption>Contextos navegacionales</caption>
+  <thead><tr><th style="width:26%">Contexto</th><th>Criterio</th><th>Navegación interna</th></tr></thead>
+  <tbody>
+    <tr><td>Productos por categoría</td><td>Productos activos de una categoría.</td><td>Índice paginado; el detalle vuelve al contexto por las migas de pan.</td></tr>
+    <tr><td>Productos por búsqueda</td><td>Productos cuyo título o especificación coincide con el término.</td><td>Índice paginado con el término en la URL.</td></tr>
+    <tr><td>Componentes compatibles con el armado</td><td>Candidatos de un tipo que cumplen el perfil acumulado.</td><td>Paso anterior y siguiente del armador; elegir una pieza recalcula el contexto de los pasos restantes.</td></tr>
+    <tr><td>Pedidos del cliente</td><td>Pedidos del usuario actual, del más reciente al más antiguo.</td><td>Anterior y siguiente por página; detalle con sus transiciones.</td></tr>
+    <tr><td>Pedidos por estado (gestión)</td><td>Pedidos de todos los usuarios filtrados por estado y usuario.</td><td>Índice paginado; desde el detalle, la transición devuelve al índice actualizado.</td></tr>
+    <tr><td>Bitácora filtrada</td><td>Entradas por usuario, módulo y rango de fechas.</td><td>Índice paginado con los filtros conservados.</td></tr>
+  </tbody>
+</table>
+
+<figure>
+<pre class="mermaid">flowchart TB
+    subgraph Publico["Contextos públicos"]
+        direction LR
+        HELP["Ayuda: accesos rápidos"] --> CAT["Catálogo: índice paginado y filtrado"]
+        CAT --> PROD["Producto con migas de pan"]
+        PROD -->|"categoría"| CAT
+        BUILD["Armador: recorrido guiado por tipo"] --> PROD
+    end
+    subgraph Cliente["Contexto del cliente, cart.use"]
+        direction LR
+        CART["Carrito"] -->|"confirmar compra"| ORD["Pedido con transiciones hipermedia"]
+        MINE["Mis compras: anterior y siguiente"] --> ORD
+        ORD -->|"comprobante"| PDF["PDF"]
+        WISH["Lista de deseos y armados"]
+    end
+    GES["Contexto de gestión, permisos privilegiados: Ventas por estado, Productos, Roles y usuarios, Bitácora filtrada, Mantenimiento, Configuración IA"]
+    Publico -->|"agregar producto o armado al carrito"| Cliente
+    GES -->|"abrir pedido desde Ventas"| Cliente</pre>
+<figcaption>Esquema de contextos navegacionales de VentaGamer</figcaption>
+</figure>
+
+<p>En la implementación, cada contexto se materializa en la URL y en la caché del servidor: los filtros y la página son parámetros de búsqueda, TanStack Query guarda cada combinación con su propia clave y el GET condicional evita volver a transferir un índice que no cambió. Las rutas de gestión se protegen con <code>&lt;RequirePermission&gt;</code> y se cargan con división de código, de modo que un cliente nunca descarga el código de las pantallas que no puede usar.</p>
+
+<h2 class="no-num">Declaración de accesibilidad</h2>
+
+<p>VentaGamer apunta a la conformidad con las <b>Pautas de Accesibilidad para el Contenido Web (WCAG) 2.2, nivel AA</b>. Las medidas aplicadas son:</p>
+<ul>
+  <li>Enlace “Saltar al contenido” como primer elemento enfocable y región principal identificada (<code>#main</code>).</li>
+  <li>Navegación completa con teclado, foco visible en todos los controles y orden de tabulación coherente con el orden visual.</li>
+  <li>Diálogos modales con foco atrapado, cierre con Escape y devolución del foco al control que los abrió (<code>useDialogA11y</code>); confirmaciones accesibles en lugar de <code>window.confirm</code>.</li>
+  <li>Nombre accesible que contiene el texto visible (criterio 2.5.3), etiquetas asociadas a cada campo y errores vinculados con <code>aria-describedby</code>.</li>
+  <li>Regiones en vivo para avisos, errores y respuestas del asistente, de modo que un lector de pantalla las anuncie sin mover el foco.</li>
+  <li>Imágenes de producto con texto alternativo y decoraciones con <code>alt</code> vacío o <code>aria-hidden</code>, para no saturar al lector de pantalla.</li>
+  <li>Contraste suficiente en los tres temas, respeto de <code>prefers-reduced-motion</code> en las animaciones y tipografías alojadas en el propio servidor.</li>
+  <li>Idioma del documento declarado y actualizado al cambiar de idioma.</li>
+</ul>
+<p>La verificación automática se hace con <code>@axe-core/playwright</code> en la prueba <code>e2e/a11y.spec.ts</code>, que analiza el catálogo, el ingreso y el carrito (vacío y con productos) y falla ante cualquier violación de las reglas de WCAG 2.0 y 2.1 de nivel A y AA que axe puede comprobar; los criterios nuevos de la versión 2.2 (como el tamaño mínimo de los objetivos y el foco no oculto) se revisan manualmente. La verificación automática no reemplaza la prueba con usuarios: el plan siguiente incluye participantes que usan tecnologías de asistencia.</p>
+
+<h2 class="no-num">Plan de evaluación de usabilidad</h2>
+
+<p>La evaluación se organiza según los cinco atributos de usabilidad vistos en la materia, conocidos por su sigla <b>MEELS</b>: memorabilidad, eficiencia, errores, aprendizaje (<i>learnability</i>) y satisfacción. Para cada atributo se define una tarea, una métrica y un umbral de aceptación.</p>
+
+<table>
+  <caption>Atributos MEELS, métricas y umbrales</caption>
+  <thead><tr><th style="width:18%">Atributo</th><th>Tarea de evaluación</th><th>Métrica</th><th style="width:18%">Umbral</th></tr></thead>
+  <tbody>
+    <tr><td>Aprendizaje</td><td>Un participante que nunca usó la tienda compra un producto desde el catálogo.</td><td>Tiempo hasta completar la compra y cantidad de ayudas pedidas.</td><td>Menos de 3 minutos, sin ayuda.</td></tr>
+    <tr><td>Eficiencia</td><td>Un participante con experiencia arma una PC por presupuesto y la agrega al carrito.</td><td>Tiempo y cantidad de clics.</td><td>Menos de 90 segundos.</td></tr>
+    <tr><td>Memorabilidad</td><td>Una semana después, el mismo participante descarga el comprobante de un pedido anterior.</td><td>Tiempo y tasa de éxito sin ayuda.</td><td>Éxito en el 90 % de los casos.</td></tr>
+    <tr><td>Errores</td><td>Armar una PC paso a paso intentando forzar una pieza incompatible; confirmar dos veces la misma compra.</td><td>Errores cometidos, errores recuperados y compras duplicadas.</td><td>Cero piezas incompatibles en el carrito y cero pedidos duplicados.</td></tr>
+    <tr><td>Satisfacción</td><td>Cuestionario SUS al terminar las tareas.</td><td>Puntaje SUS de 0 a 100.</td><td>68 o más.</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><b>Participantes:</b> entre cinco y ocho por ronda, con perfiles de comprador ocasional, entusiasta del hardware y administrador; al menos uno navega solo con teclado y otro con lector de pantalla (VoiceOver o NVDA), siguiendo la pauta de incluir personas con discapacidad en las pruebas.</li>
+  <li><b>Dispositivos:</b> escritorio a 1440×900, tableta a 820×1180 y teléfono a 390×844, en los tres idiomas.</li>
+  <li><b>Procedimiento:</b> prueba moderada con pensamiento en voz alta, grabación de pantalla y registro de tiempos; las tareas se presentan en orden aleatorio para evitar el efecto aprendizaje entre ellas, salvo la de memorabilidad, que se repite a la semana.</li>
+  <li><b>Análisis:</b> cada problema se clasifica por severidad (cosmético, menor, mayor, bloqueante) y por atributo MEELS afectado; los mayores y bloqueantes ingresan al backlog con su criterio de aceptación para el sprint siguiente.</li>
+</ul>

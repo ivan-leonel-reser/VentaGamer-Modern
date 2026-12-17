@@ -11,4 +11,7 @@ public class JwtOptions
     public string Audience { get; set; } = default!;
     public string SigningKey { get; set; } = default!;
     public int AccessTokenMinutes { get; set; } = 30;
+
+    /// <summary>Vida del refresh token (cookie HttpOnly). Cada uso lo rota.</summary>
+    public int RefreshTokenDays { get; set; } = 14;
 }

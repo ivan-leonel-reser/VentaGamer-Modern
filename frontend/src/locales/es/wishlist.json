@@ -1,0 +1,47 @@
+{
+  "eyebrow": "// Lista de deseos",
+  "title": "Lista de deseos",
+  "subtitle_one": "{{count}} producto en la mira",
+  "subtitle_other": "{{count}} productos en la mira",
+  "subtitleEmpty": "Guardá lo que te interesa y te avisamos cuando convenga",
+  "tag": "Deseos",
+  "loading": "Cargando tu lista…",
+  "listLabel": "Productos en tu lista de deseos",
+  "emptyTitle": "Tu lista está vacía",
+  "emptyDescription": "Tocá el corazón de cualquier producto del catálogo para seguirlo.",
+  "agent": {
+    "title": "El agente vigía cuida tu lista",
+    "description": "Revisa los precios y el stock de estos productos y te avisa por la campanita cuando baja el precio, cuando llega a tu precio objetivo o cuando vuelve a haber stock."
+  },
+  "stock_one": "{{count}} en stock",
+  "stock_other": "{{count}} en stock",
+  "targetReached": "Llegó a tu precio",
+  "addedAt": "Desde el {{date}}",
+  "watch": {
+    "formLabel": "Avisos para {{title}}",
+    "legend": "Avisame cuando",
+    "priceDrop": "Baje el precio",
+    "backInStock": "Vuelva a haber stock",
+    "target": "Precio objetivo (opcional)",
+    "targetPlaceholder": "Ej.: 150",
+    "targetHint": "Te avisamos cuando el precio llegue a este valor o menos.",
+    "targetInvalid": "Ingresá un monto mayor a cero o dejalo vacío.",
+    "save": "Guardar avisos",
+    "saving": "Guardando…"
+  },
+  "addToCartShort": "Al carrito",
+  "addToCart": "Al carrito: {{title}}",
+  "button": {
+    "addShort": "Agregar a deseos",
+    "removeShort": "Quitar de deseos",
+    "add": "Agregar a deseos: {{title}}",
+    "remove": "Quitar de deseos: {{title}}"
+  },
+  "toast": {
+    "title": "Lista de deseos",
+    "added": "Agregaste {{title}} a tu lista: el agente vigía te avisa si baja de precio o vuelve el stock.",
+    "removed": "Quitaste {{title}} de tu lista.",
+    "saved": "Se guardaron los avisos de {{title}}.",
+    "failed": "No se pudo actualizar {{title}}"
+  }
+}

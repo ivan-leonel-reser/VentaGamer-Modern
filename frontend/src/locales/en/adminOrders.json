@@ -1,0 +1,20 @@
+{
+  "eyebrow": "// Sales",
+  "title": "All orders",
+  "subtitle": "Store-wide view of every purchase",
+  "filterLabel": "Filter by user",
+  "filterPlaceholder": "username",
+  "loading": "Loading orders…",
+  "errorTitle": "The orders couldn't be loaded",
+  "errorDescription": "The server rejected the request or didn't respond.",
+  "emptyTitle": "No orders",
+  "emptyFiltered": "There are no orders for \"{{filter}}\".",
+  "emptyDescription": "No purchases have been recorded yet.",
+  "statOrders": "Orders",
+  "statVolume": "Total volume",
+  "caption": "Orders from every customer",
+  "colNumber": "Order no.",
+  "colActions": "Actions",
+  "viewAria": "View order {{number}}",
+  "pdfAria": "Download the PDF for order {{number}}"
+}

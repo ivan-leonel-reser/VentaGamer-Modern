@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace VentaGamer.Infrastructure.Ai.Tools;
@@ -11,7 +12,7 @@ internal static class ToolArgs
 {
     public static IReadOnlyList<string> StringArray(JsonElement args, string name)
     {
-        if (!args.TryGetProperty(name, out var el)) return Array.Empty<string>();
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var el)) return Array.Empty<string>();
 
         return el.ValueKind switch
         {
@@ -34,13 +35,13 @@ internal static class ToolArgs
 
     public static IReadOnlyList<int> IntArray(JsonElement args, string name)
     {
-        if (!args.TryGetProperty(name, out var el)) return Array.Empty<int>();
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var el)) return Array.Empty<int>();
 
         if (el.ValueKind == JsonValueKind.Array)
         {
             return el.EnumerateArray()
                 .Select(x => x.ValueKind == JsonValueKind.Number && x.TryGetInt32(out var n) ? n
-                    : int.TryParse(x.ToString(), out var m) ? m : 0)
+                    : int.TryParse(x.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) ? m : 0)
                 .Where(x => x > 0)
                 .Take(30)
                 .ToList();
@@ -50,7 +51,7 @@ internal static class ToolArgs
         {
             return (el.GetString() ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(s => int.TryParse(s, out var n) ? n : 0)
+                .Select(s => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0)
                 .Where(x => x > 0)
                 .Take(30)
                 .ToList();
@@ -62,14 +63,70 @@ internal static class ToolArgs
         return Array.Empty<int>();
     }
 
-    public static string? String(JsonElement args, string name) =>
-        args.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+    /// <summary>Texto; si el modelo mando un numero ("query": 4060) se usa su representacion.</summary>
+    public static string? String(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var el)) return null;
+        return el.ValueKind switch
+        {
+            JsonValueKind.String => el.GetString(),
+            JsonValueKind.Number => el.GetRawText(),
+            _ => null,
+        };
+    }
 
+    /// <summary>
+    /// Entero que puede venir como numero o como texto ("12"). <c>JsonElement.TryGetInt32</c> TIRA
+    /// si el valor es un string, y los modelos chicos mandan muchos numeros entre comillas.
+    /// </summary>
+    public static int? Int(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var el)) return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var n)) return n;
+        if (el.ValueKind == JsonValueKind.String
+            && int.TryParse(el.GetString()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var m)) return m;
+        return null;
+    }
+
+    /// <summary>
+    /// Monto que puede venir como numero o texto. A10: antes se parseaba con la cultura del
+    /// servidor; en es-AR "1500.50" se leia como 150050. Ahora: invariante ("1500.50"), y si
+    /// solo trae coma se toma como decimal ("1500,50"). Se ignoran "$", "US$", "USD" y espacios.
+    /// </summary>
     public static decimal? Decimal(JsonElement args, string name)
     {
-        if (!args.TryGetProperty(name, out var el)) return null;
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var el)) return null;
         if (el.ValueKind == JsonValueKind.Number && el.TryGetDecimal(out var d)) return d;
-        if (el.ValueKind == JsonValueKind.String && decimal.TryParse(el.GetString(), out var s)) return s;
-        return null;
+        return el.ValueKind == JsonValueKind.String ? ParseAmount(el.GetString()) : null;
+    }
+
+    internal static decimal? ParseAmount(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var text = raw.Replace("US$", "", StringComparison.OrdinalIgnoreCase)
+                      .Replace("USD", "", StringComparison.OrdinalIgnoreCase)
+                      .Replace("$", "", StringComparison.Ordinal)
+                      .Replace(" ", "", StringComparison.Ordinal)
+                      .Trim();
+        // "1.500,50" (es-AR) -> "1500.50"; "1500,50" -> "1500.50"; "1,500.50" (en) -> "1500.50"
+        var lastDot = text.LastIndexOf('.');
+        var lastComma = text.LastIndexOf(',');
+        if (lastComma > lastDot)
+            text = text.Replace(".", "", StringComparison.Ordinal).Replace(',', '.');
+        else if (lastComma < 0 && IsThousandsGrouping(text, '.'))
+            // "1.200" / "$1.200.000" sin coma: un precio no tiene 3 decimales, son miles (es-AR).
+            text = text.Replace(".", "", StringComparison.Ordinal);
+        else
+            text = text.Replace(",", "", StringComparison.Ordinal);
+        return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    /// <summary>"1.200", "12.500.000": todos los grupos despues del primero tienen exactamente 3 digitos.</summary>
+    private static bool IsThousandsGrouping(string text, char separator)
+    {
+        var parts = text.Split(separator);
+        return parts.Length > 1
+            && parts[0].Length is >= 1 and <= 3 && parts[0].All(char.IsAsciiDigit)
+            && parts.Skip(1).All(g => g.Length == 3 && g.All(char.IsAsciiDigit));
     }
 }

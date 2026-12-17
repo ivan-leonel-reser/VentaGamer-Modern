@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Pruebas de integracion (XP: integracion continua). La API real (WebApplicationFactory) contra un
+    SQL Server real y descartable (Testcontainers, misma imagen que docker-compose). Prueban lo que
+    un test unitario no puede: concurrencia, transacciones, locks, ETags e idempotencia de punta a punta.
+    Sin Docker se saltean (no fallan).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA1861;CA2007;CA1859;CA2234;CA1054;CA1056;CA2000;CA1001;CA1063;CA1816;CA1031;CA1848</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.MsSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VentaGamer.Api\VentaGamer.Api.csproj" />
+  </ItemGroup>
+</Project>

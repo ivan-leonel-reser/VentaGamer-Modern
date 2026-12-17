@@ -1,171 +1,141 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Chip } from "../components/ui/Chip";
-import { GlitchText } from "../components/ui/GlitchText";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Panel } from "../components/ui/Panel";
 
-const FAQ = [
-  {
-    q: "¿Cómo creo una cuenta?",
-    a: "Tocá CREAR AVATAR en el login o entrá a /register. Solo necesitás un nombre de jugador y una contraseña.",
-  },
-  {
-    q: "¿Cómo agrego algo al carrito?",
-    a: "Iniciá sesión con un usuario que tenga permiso cart.use, andá al catálogo y tocá + AÑADIR en cualquier producto en stock.",
-  },
-  {
-    q: "¿Por qué no puedo ver el panel de admin?",
-    a: "Tu rol no incluye los permisos roles.read o users.register. Pedile al webmaster que te asigne un rol con esos claims.",
-  },
-  {
-    q: "¿Dónde descargo el comprobante?",
-    a: "En Mis Pedidos, abrí el detalle de la orden y tocá DESCARGAR PDF. Se genera con QuestPDF en el backend.",
-  },
-  {
-    q: "¿Qué es el check de integridad?",
-    a: "Verifica las firmas HMAC-SHA256 de las filas críticas (Users, Roles, Orders). Si algo fue modificado fuera del sistema, lo detecta.",
-  },
-  {
-    q: "¿Por qué se cierra mi sesión sola?",
-    a: "El JWT dura 60 minutos. Cuando expire, volvé a iniciar sesión.",
-  },
-];
-
-const SHORTCUTS = [
-  { k: "ESC", d: "Cerrar modal abierto" },
-  { k: "TAB", d: "Navegar entre campos del formulario" },
-  { k: "↵", d: "Confirmar acción primaria" },
-  { k: "/ + texto", d: "Búsqueda en catálogo" },
-];
+const FAQ_IDS = ["account", "cart", "builder", "receipt", "admin", "session", "install"] as const;
+const SHORTCUT_IDS = ["esc", "tab", "enter", "arrows"] as const;
+const SHORTCUT_KEYS: Record<(typeof SHORTCUT_IDS)[number], string> = {
+  esc: "Esc",
+  tab: "Tab",
+  enter: "↵",
+  arrows: "← →",
+};
 
 export function HelpPage() {
+  const { t } = useTranslation();
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const baseId = useId();
+
+  const quickLinks = [
+    { to: "/", title: t("nav.catalog"), description: t("help.quick.catalog") },
+    { to: "/build", title: t("nav.build"), description: t("help.quick.build") },
+    { to: "/cart", title: t("nav.cart"), description: t("help.quick.cart") },
+    { to: "/orders", title: t("nav.myOrders"), description: t("help.quick.orders") },
+  ];
 
   return (
     <div className="space-y-10">
-      <PageHeader
-        eyebrow="// MANUAL_DEL_JUGADOR"
-        title={<GlitchText className="text-neon-cyan">Ayuda</GlitchText>}
-        subtitle="Guía rápida del arcade y soporte técnico"
-        accent="cyan"
-      />
+      <PageHeader eyebrow={t("help.eyebrow")} title={t("help.title")} subtitle={t("help.subtitle")} accent="cyan" />
 
-      {/* Atajos rápidos */}
-      <section>
-        <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-cyan mb-3">
-          // QUICK_LINKS
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { to: "/", t: "Catálogo", d: "Explorar productos" },
-            { to: "/cart", t: "Carrito", d: "Tu loot pendiente" },
-            { to: "/orders", t: "Mis pedidos", d: "Historial + PDFs" },
-            { to: "/login", t: "Login", d: "Acceder con tu cuenta" },
-          ].map((q) => (
-            <Link
-              key={q.to}
-              to={q.to}
-              className="panel corners px-4 py-4 hover:panel-glow group transition-all"
-            >
-              <div className="font-display font-bold text-sm group-hover:text-neon-cyan transition-colors">
-                {q.t}
-              </div>
-              <div className="font-mono text-xs text-fg-muted mt-1">{q.d}</div>
-            </Link>
+      <section aria-labelledby={`${baseId}-quick`}>
+        <h2 id={`${baseId}-quick`} className="font-mono text-xs uppercase tracking-widest2 text-neon-cyan mb-3">
+          {t("help.quickTitle")}
+        </h2>
+        <ul className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {quickLinks.map((q) => (
+            <li key={q.to}>
+              <Link to={q.to} className="panel corners block h-full px-4 py-4 hover:panel-glow group transition-all">
+                <span className="block font-display font-bold text-sm group-hover:text-neon-cyan transition-colors">
+                  {q.title}
+                </span>
+                <span className="block text-xs text-fg-muted mt-1">{q.description}</span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
-      {/* FAQ */}
-      <section id="faq">
-        <div className="flex items-end justify-between mb-4">
-          <div>
-            <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta">
-              // FAQ
-            </div>
-            <h2 className="h-display text-3xl">Preguntas frecuentes</h2>
-          </div>
-          <Chip tone="muted">{FAQ.length} entradas</Chip>
+      <section id="faq" aria-labelledby={`${baseId}-faq`}>
+        <div className="flex items-end justify-between mb-4 gap-3">
+          <h2 id={`${baseId}-faq`} className="h-display text-3xl">
+            {t("help.faqTitle")}
+          </h2>
+          <Chip tone="muted">{t("help.faqCount", { count: FAQ_IDS.length })}</Chip>
         </div>
 
         <div className="space-y-2">
-          {FAQ.map((item, i) => {
+          {FAQ_IDS.map((id, i) => {
             const open = openIdx === i;
+            const panelId = `${baseId}-faq-${id}`;
             return (
-              <Panel
-                key={i}
-                padding="none"
-                className={open ? "panel-glow" : ""}
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenIdx(open ? null : i)}
-                  className="w-full text-left px-5 py-4 flex items-center justify-between gap-3"
-                >
-                  <span className="font-display font-semibold">{item.q}</span>
-                  <span
-                    className={`font-mono text-xs uppercase tracking-widest2 transition-colors ${
-                      open ? "text-neon-cyan" : "text-fg-muted"
-                    }`}
+              <Panel key={id} padding="none" className={open ? "panel-glow" : ""}>
+                <h3>
+                  <button
+                    type="button"
+                    onClick={() => setOpenIdx(open ? null : i)}
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    className="w-full text-left px-5 py-4 flex items-center justify-between gap-3"
                   >
-                    {open ? "[ — ]" : "[ + ]"}
-                  </span>
-                </button>
-                {open && (
-                  <div className="px-5 pb-4 text-fg-muted border-t border-line/60 pt-3">
-                    {item.a}
-                  </div>
-                )}
+                    <span className="font-display font-semibold">{t(`help.faq.${id}.q`)}</span>
+                    <span
+                      aria-hidden
+                      className={`font-mono text-xs transition-colors ${open ? "text-neon-cyan" : "text-fg-muted"}`}
+                    >
+                      {open ? "[ — ]" : "[ + ]"}
+                    </span>
+                  </button>
+                </h3>
+                <div id={panelId} hidden={!open} className="px-5 pb-4 text-fg-muted border-t border-line/60 pt-3">
+                  {t(`help.faq.${id}.a`)}
+                </div>
               </Panel>
             );
           })}
         </div>
       </section>
 
-      {/* Atajos */}
-      <section>
-        <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-cyan mb-3">
-          // KEYBOARD_SHORTCUTS
-        </div>
+      <section aria-labelledby={`${baseId}-keys`}>
+        <h2 id={`${baseId}-keys`} className="font-mono text-xs uppercase tracking-widest2 text-neon-cyan mb-3">
+          {t("help.shortcutsTitle")}
+        </h2>
         <Panel padding="md">
-          <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2">
-            {SHORTCUTS.map((s) => (
-              <div key={s.k} className="flex items-center justify-between">
-                <kbd className="px-2 py-0.5 border border-line bg-ink-900 font-mono text-xs text-neon-cyan">
-                  {s.k}
-                </kbd>
-                <span className="text-fg-muted text-sm">{s.d}</span>
+          <dl className="grid sm:grid-cols-2 gap-x-8 gap-y-2">
+            {SHORTCUT_IDS.map((id) => (
+              <div key={id} className="flex items-center justify-between gap-3">
+                <dt>
+                  <kbd className="px-2 py-0.5 border border-line bg-ink-900 font-mono text-xs text-neon-cyan">
+                    {SHORTCUT_KEYS[id]}
+                  </kbd>
+                </dt>
+                <dd className="text-fg-muted text-sm text-right">{t(`help.shortcuts.${id}`)}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </Panel>
       </section>
 
-      {/* Soporte */}
-      <section id="tos">
+      <section id="tos" aria-labelledby={`${baseId}-tos`}>
+        <Panel padding="lg" className="space-y-2">
+          <h2 id={`${baseId}-tos`} className="h-display text-2xl">
+            {t("help.termsTitle")}
+          </h2>
+          <p className="text-fg-muted">{t("help.terms1")}</p>
+          <p className="text-fg-muted">{t("help.terms2")}</p>
+        </Panel>
+      </section>
+
+      <section aria-labelledby={`${baseId}-support`}>
         <Panel corners glow padding="lg">
-          <div className="font-mono text-[0.65rem] uppercase tracking-widest2 text-neon-magenta mb-2">
-            // SUPPORT_CHANNEL
-          </div>
-          <h2 className="h-display text-2xl mb-2">¿Necesitás ayuda humana?</h2>
-          <p className="text-fg-muted">
-            Escribinos y un webmaster te responde en menos de 24h hábiles.
-          </p>
+          <h2 id={`${baseId}-support`} className="h-display text-2xl mb-2">
+            {t("help.supportTitle")}
+          </h2>
+          <p className="text-fg-muted">{t("help.supportDescription")}</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <a
-              href="mailto:soporte@ventagamer.dev"
-              className="btn btn-primary"
-            >
-              ✉ soporte@ventagamer.dev
+            <a href="mailto:soporte@ventagamer.dev" className="btn btn-primary">
+              <span aria-hidden>✉</span> {t("help.supportEmail")}
             </a>
             <a
               href="https://github.com/BabyPop666/VentaGamer-Modern/issues"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="btn btn-ghost"
             >
-              ⌘ Reportar bug en GitHub
+              {t("help.reportBug")}
+              <span className="sr-only"> {t("help.newTab")}</span>
             </a>
           </div>
         </Panel>

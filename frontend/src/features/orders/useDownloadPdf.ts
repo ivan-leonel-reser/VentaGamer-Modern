@@ -1,15 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
-import { useToast } from "../../components/ui/ToastProvider";
-import { toErrorMessage } from "../../lib/api";
+import { useTranslation } from "react-i18next";
+import { useToast } from "../../components/ui/toastContext";
+import { toErrorMessage } from "../../lib/errors";
 import { downloadOrderPdf } from "../cart/cart.api";
 
 /**
- * Descarga el comprobante PDF de una orden (bug M7 / mejora 1.6).
- *
- * Antes esto estaba duplicado en `OrderDetailPage` y `AdminOrdersPage` como un
- * `async function` sin try/catch: si el token vencía, el 401 quedaba como
- * unhandled rejection y el botón "no hacía nada". Ahora hay estado de carga y
- * toast de error.
+ * Descarga el comprobante PDF de una orden (bug M7 / mejora 1.6), con estado
+ * de carga y toast de error (antes un 401 quedaba como unhandled rejection y
+ * el boton "no hacia nada").
  *
  * ```tsx
  * const pdf = useDownloadPdf();
@@ -17,6 +15,7 @@ import { downloadOrderPdf } from "../cart/cart.api";
  * ```
  */
 export function useDownloadPdf() {
+  const { t } = useTranslation();
   const toast = useToast();
 
   const mutation = useMutation({
@@ -36,15 +35,13 @@ export function useDownloadPdf() {
       }
       return orderId;
     },
-    onError: (err) =>
-      toast.error(toErrorMessage(err), { title: "No se pudo bajar el PDF" }),
+    onError: (err) => toast.error(toErrorMessage(err), { title: t("orders.pdfFailed") }),
   });
 
   return {
     download: (orderId: number) => mutation.mutate(orderId),
     isPending: mutation.isPending,
-    /** `true` solo para la orden que se está descargando (tablas con N botones). */
-    isPendingFor: (orderId: number) =>
-      mutation.isPending && mutation.variables === orderId,
+    /** `true` solo para la orden que se esta descargando (tablas con N botones). */
+    isPendingFor: (orderId: number) => mutation.isPending && mutation.variables === orderId,
   };
 }

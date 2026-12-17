@@ -1,0 +1,14 @@
+{
+  "button": "Avisos",
+  "buttonUnread_one": "Avisos, {{count}} sin leer",
+  "buttonUnread_other": "Avisos, {{count}} sin leer",
+  "title": "Avisos",
+  "markAll": "Marcar todo como leído",
+  "markRead": "Marcar leído",
+  "markReadAria": "Marcar como leído: {{title}}",
+  "open": "Ver",
+  "unread": "Sin leer",
+  "empty": "No tenés avisos por ahora.",
+  "loadError": "No pudimos cargar los avisos.",
+  "markFailed": "No se pudo marcar el aviso"
+}

@@ -1,0 +1,20 @@
+{
+  "titulo": "VentaGamer",
+  "subtitulo": "Carpeta de Proyecto — Carpeta Técnica",
+  "version": "1.0",
+  "fecha": "27/11/2026",
+  "salida": "Carpeta-Tecnica-VentaGamer.pdf",
+  "toc": true,
+  "historial": [
+    { "fecha": "07/05/2026", "version": "0.1", "autor": "Reser", "descripcion": "Etapas 0 y 1: monorepo con Clean Architecture (Domain, Application, Infrastructure, Api), SQL Server en Docker, EF Core con nueve entidades, migración inicial y datos semilla (idiomas, permisos, roles y administrador)." },
+    { "fecha": "07/05/2026", "version": "0.2", "autor": "Reser", "descripcion": "Etapas 2 y 3: autenticación con PBKDF2 y JWT, autorización por políticas basadas en permisos, API de productos con veinte productos de demostración y primer frontend React (catálogo e ingreso)." },
+    { "fecha": "07/05/2026", "version": "0.3", "autor": "Reser", "descripcion": "Etapa 4: carrito persistido, checkout transaccional con estrategia de reintento, pedidos y comprobante PDF con QuestPDF; pantallas de carrito, mis compras y detalle del pedido." },
+    { "fecha": "07/05/2026", "version": "0.4", "autor": "Reser", "descripcion": "Etapas 5 y 6: administración de roles, permisos jerárquicos y usuarios; bitácora automática con SaveChangesInterceptor y consulta filtrable." },
+    { "fecha": "07/05/2026", "version": "0.5", "autor": "Reser", "descripcion": "Etapas 7 a 9: multi-idioma desde la base de datos (es, en, pt), backups e integridad HMAC-SHA256, rate limiting, Dockerfiles multi-stage y docker compose completo." },
+    { "fecha": "08/05/2026", "version": "0.6", "autor": "Reser", "descripcion": "Etapa 10: sistema de diseño cyber-arcade, asistente de IA GG con Ollama, herramientas, streaming por SignalR y configuración persistida; reorganización del catálogo de permisos." },
+    { "fecha": "09/07/2026", "version": "0.7", "autor": "Reser", "descripcion": "Documentación técnica del integrador, guía de despliegue con Docker y Ollama, PDFs de entrega y script SQL de demostración." },
+    { "fecha": "30/07/2026", "version": "0.8", "autor": "Reser, Fazzari", "descripcion": "Etapas 11 y 12: multiauditoría de seguridad, bugs y frontend con su remediación; catálogo de 85 componentes de PC y motor de compatibilidad acumulativo (reglas R1 a R16)." },
+    { "fecha": "27/11/2026", "version": "0.9", "autor": "Reser, Fazzari", "descripcion": "Etapa 13: .NET 10 LTS, errores ProblemDetails, ciclo de vida del pedido con ETag/If-Match, checkout idempotente, refresh rotativo, outbox con RabbitMQ, PWA, lista de deseos, agente vigía, optimizador exacto en paralelo, accesibilidad WCAG 2.2 y pruebas unitarias, e2e y de carga." },
+    { "fecha": "27/11/2026", "version": "1.0", "autor": "Reser, Fazzari", "descripcion": "Carpeta técnica completa para la materia Metodologías y Desarrollos Web: especificación funcional, modelo navegacional OOHDM, diagramas de clases y de datos, procesos de negocio, casos de uso, bitácora y seguridad, despliegue y material de ayuda." }
+  ]
+}
